@@ -27,6 +27,9 @@ import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.DockView
+import app.songhome.launcher.ui.EditController
+import app.songhome.launcher.ui.EditOverlay
+import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
@@ -51,6 +54,10 @@ class HomeActivity : Activity() {
     private var banner: View? = null
     private var packageReceiver: BroadcastReceiver? = null
     private val listeners = ArrayList<(StartupState) -> Unit>()
+
+    /** Edit mode for this instance; null until the home views exist. */
+    var editController: EditController? = null
+        private set
 
     /** Calls [listener] once when the startup state is decided; immediately if it already is. */
     fun onStartupDecided(listener: (StartupState) -> Unit) {
@@ -92,7 +99,30 @@ class HomeActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        editController?.onNewIntent() // HOME while already home
+    }
+
+    override fun onResume() {
+        super.onResume()
+        editController?.onResume()
+    }
+
+    override fun onStop() {
+        editController?.onStop()
+        super.onStop()
+    }
+
+    @Deprecated("Activity result API (androidx.activity) is not on the classpath")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (editController?.onActivityResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     override fun onDestroy() {
+        editController?.onDestroy()
         packageReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
         packageReceiver = null
         listeners.clear()
@@ -100,9 +130,10 @@ class HomeActivity : Activity() {
         super.onDestroy()
     }
 
-    @Deprecated("Home screen: back does nothing")
+    @Deprecated("Home screen: back only leaves edit mode")
     override fun onBackPressed() {
-        // launcher convention: back on home does nothing
+        // launcher convention: back on home does nothing (except leave edit mode)
+        editController?.onBackPressed()
     }
 
     /** The orientation this instance was created for (rotation recreates the activity). */
@@ -112,19 +143,22 @@ class HomeActivity : Activity() {
 
     /**
      * Cards and dock show without waiting for the startup verdict (they are light). The layout file is
-     * read off the main thread; the grid stays empty for those few ms.
+     * read off the main thread; the grid stays empty for those few ms. A layout committed earlier in this
+     * process wins over the file (its write may still be queued).
      */
     private fun setUpHome(ctx: Context) {
         val grid = findViewById<CardGridView>(R.id.card_area)
         val dock = findViewById<DockView>(R.id.dock)
         val o = orientation
         grid.grid = GridSpec.forOrientation(o)
+        val edit = EditController(this, grid, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
+        editController = edit
         Background.run {
-            val layout = try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
+            val layout = LayoutSaves.latest(o)
+                ?: try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
             Background.post {
                 if (isFinishing || isDestroyed) return@post
-                grid.bind(layout, ::createCard)
-                dock.setApps(layout.dock)
+                edit.bind(layout)
             }
         }
         registerPackageReceiver(grid, dock)

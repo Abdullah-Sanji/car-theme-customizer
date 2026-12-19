@@ -95,4 +95,9 @@ class ManifestTest {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppDrawerActivity"), 0)
         assertFalse(info.exported)
     }
+
+    @Test fun appPickerIsNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppPickerActivity"), 0)
+        assertFalse(info.exported)
+    }
 }

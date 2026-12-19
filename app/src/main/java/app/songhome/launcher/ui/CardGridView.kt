@@ -1,14 +1,22 @@
 package app.songhome.launcher.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import app.songhome.launcher.layout.Card
+import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.LayoutEngine
 
 /**
  * Lays cards out on a [grid]: the space inside the padding is split into equal cells with a 16 dp gutter
@@ -23,8 +31,20 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
             requestLayout()
         }
 
-    /** Task 8 implements editing; stored here so the activity can toggle it. */
+    /** While true the free cells are outlined faintly. Editing itself lives in [EditController]. */
     var editMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    /** Sees every touch first; returning true takes the rest of the gesture from the cards. */
+    var touchInterceptor: ((MotionEvent) -> Boolean)? = null
+    private val steal = TouchSteal()
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        steal.dispatch(ev, touchInterceptor) { super.dispatchTouchEvent(it) }
 
     var onLayoutChanged: (HomeLayout) -> Unit = {}
 
@@ -33,10 +53,29 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
 
     val gutterPx: Int = dpi(16)
 
+    /**
+     * Shows [layout]. A card whose id, type and apps are unchanged keeps its view (only its position is
+     * updated), so moving or resizing does not rebuild cards or restart their media/icon loading.
+     */
     fun bind(layout: HomeLayout, factory: (Card) -> View) {
         this.layout = layout
-        removeAllViews()
+        val keep = HashMap<String, View>()
+        for (i in childCount - 1 downTo 0) {
+            val child = getChildAt(i)
+            val old = cardOf(child)
+            val now = old?.let { o -> layout.cards.firstOrNull { it.id == o.id } }
+            if (old != null && now != null && now.type == old.type && now.apps == old.apps && old.id !in keep) {
+                keep[old.id] = child
+            } else {
+                removeViewAt(i)
+            }
+        }
         for (card in layout.cards) {
+            val existing = keep[card.id]
+            if (existing != null) {
+                existing.layoutParams = LayoutParams(card)
+                continue
+            }
             val v = try {
                 factory(card)
             } catch (e: RuntimeException) {
@@ -69,6 +108,42 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
             Math.round(y(card.row + card.h) - g),
         )
         return out
+    }
+
+    private fun cellW(width: Int) = ((width - paddingLeft - paddingRight) - gutterPx * (grid.cols + 1f)) / grid.cols
+    private fun cellH(height: Int) = ((height - paddingTop - paddingBottom) - gutterPx * (grid.rows + 1f)) / grid.rows
+
+    /** The cell whose top-left corner is nearest to ([x], [y]); may lie outside the grid. */
+    fun nearestCell(x: Float, y: Float): Point = Point(
+        Math.round((x - paddingLeft - gutterPx) / (cellW(width) + gutterPx)),
+        Math.round((y - paddingTop - gutterPx) / (cellH(height) + gutterPx)),
+    )
+
+    /** How many cells (rounded, at least 1) a card [w] x [h] px large spans. */
+    fun spanFor(w: Float, h: Float): Point = Point(
+        maxOf(1, Math.round((w + gutterPx) / (cellW(width) + gutterPx))),
+        maxOf(1, Math.round((h + gutterPx) / (cellH(height) + gutterPx))),
+    )
+
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dpi(1).toFloat()
+        color = Color.parseColor("#2A313B")
+    }
+    private val cellRectF = RectF()
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (editMode) {
+            val radius = dpi(12).toFloat()
+            val cards = layout?.cards.orEmpty()
+            for (row in 0 until grid.rows) for (col in 0 until grid.cols) {
+                val cell = Card("", CardType.CLOCK, col, row, 1, 1)
+                if (cards.any { LayoutEngine.overlaps(it, cell) }) continue // only free cells are outlined
+                cellRectF.set(cardRect(cell, out = tmp))
+                canvas.drawRoundRect(cellRectF, radius, radius, gridPaint)
+            }
+        }
+        super.dispatchDraw(canvas)
     }
 
     private fun fits(card: Card?) = card != null &&

@@ -1,0 +1,245 @@
+package app.songhome.launcher.ui
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import app.songhome.launcher.Background
+import app.songhome.launcher.R
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.apps.AppEntry
+import app.songhome.launcher.apps.ShortcutResolver
+
+/**
+ * Chooses apps for a shortcuts card ([EXTRA_MULTI] true: checkboxes, "Save"/"Cancel") or one app for the
+ * dock (single select: a tap returns it). Launchable apps, alphabetical. In multi mode the result keeps the
+ * order apps were checked in: [EXTRA_SELECTED] entries already on the card stay first, newly checked ones
+ * are appended, unchecked ones removed. The result echoes the request's extras plus [EXTRA_SELECTED] as
+ * "package/activity" strings.
+ */
+class AppPickerActivity : Activity() {
+
+    val adapter = Adapter()
+    lateinit var list: ListView
+        private set
+    lateinit var saveButton: TextView
+        private set
+    lateinit var cancelButton: TextView
+        private set
+
+    private var multi = true
+    private val chosen = ArrayList<String>()
+    private var loaded = false
+
+    /** The current selection, in order. */
+    val selected: List<String> get() = chosen
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        multi = intent.getBooleanExtra(EXTRA_MULTI, true)
+        val restored = savedInstanceState?.getStringArrayList(STATE_SELECTED)
+        val initial = restored ?: intent.getStringArrayListExtra(EXTRA_SELECTED) ?: arrayListOf()
+        val catalog = AppCatalog.get(this)
+        adapter.catalog = catalog
+        adapter.multi = multi
+        adapter.isChecked = { it in chosen }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Palette.background)
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+        }
+        bar.addView(TextView(this).apply {
+            text = if (multi) "Choose apps" else "Choose an app"
+            setTextColor(Palette.textPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cancelButton = button("Cancel", filled = false).apply {
+            setOnClickListener {
+                setResult(RESULT_CANCELED)
+                finish()
+            }
+        }
+        bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
+        saveButton = button("Save", filled = true).apply {
+            isEnabled = false // until the app list is loaded
+            alpha = 0.5f
+            setOnClickListener { if (loaded) finishWith(chosen) }
+            visibility = if (multi) View.VISIBLE else View.GONE
+        }
+        bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
+        root.addView(bar)
+
+        list = ListView(this).apply {
+            adapter = this@AppPickerActivity.adapter
+            divider = ColorDrawable(Palette.placeholder)
+            dividerHeight = 1
+            selector = ColorDrawable(Color.TRANSPARENT)
+            setPadding(dpi(24), 0, dpi(24), dpi(24))
+            clipToPadding = false
+            setOnItemClickListener { _, _, pos, _ -> toggle(pos) }
+        }
+        root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
+
+        Background.run(onError = { if (!isDestroyed) show(emptyList(), initial, restored != null) }) {
+            val apps = catalog.launchable()
+            Background.post { if (!isDestroyed) show(apps, initial, restored != null) }
+        }
+    }
+
+    private fun show(apps: List<AppEntry>, initial: List<String>, alreadyMatched: Boolean) {
+        chosen.clear()
+        chosen.addAll(if (alreadyMatched) initial else match(initial, apps))
+        loaded = true
+        saveButton.isEnabled = true
+        saveButton.alpha = 1f
+        adapter.set(apps)
+    }
+
+    /** Card entries as components of listed apps; a bare package means its first listed activity. Others drop. */
+    private fun match(entries: List<String>, apps: List<AppEntry>): List<String> {
+        val components = apps.map { it.component }
+        return entries.mapNotNull { raw ->
+            val e = ShortcutResolver.normalize(raw)
+            if ('/' in e) e.takeIf { it in components } else components.firstOrNull { it.substringBefore('/') == e }
+        }.distinct()
+    }
+
+    /** Row tap: multi mode toggles (appending when checked); single mode returns the app. */
+    fun toggle(position: Int) {
+        if (!loaded) return
+        val c = adapter.getItem(position).component
+        if (!multi) return finishWith(listOf(c))
+        if (!chosen.remove(c)) chosen.add(c)
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun finishWith(result: List<String>) {
+        val data = Intent()
+        intent.extras?.let { data.putExtras(it) }
+        data.putStringArrayListExtra(EXTRA_SELECTED, ArrayList(result))
+        setResult(RESULT_OK, data)
+        finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (loaded) outState.putStringArrayList(STATE_SELECTED, ArrayList(chosen))
+    }
+
+    private fun button(label: String, filled: Boolean) = TextView(this).apply {
+        text = label
+        gravity = Gravity.CENTER
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setPadding(dpi(32), 0, dpi(32), 0)
+        val r = dp(32f)
+        if (filled) {
+            setTextColor(Palette.background)
+            background = ripple(r, roundRect(Palette.accent, r))
+        } else {
+            setTextColor(Palette.textPrimary)
+            background = ripple(r, roundRect(Palette.placeholder, r))
+        }
+        isClickable = true
+    }
+
+    class Adapter : BaseAdapter() {
+        internal var catalog: AppCatalog? = null
+        internal var multi = true
+        internal var isChecked: (String) -> Boolean = { false }
+        var apps: List<AppEntry> = emptyList()
+            private set
+
+        fun set(list: List<AppEntry>) {
+            apps = list
+            notifyDataSetChanged()
+        }
+
+        override fun getCount() = apps.size
+        override fun getItem(position: Int) = apps[position]
+        override fun getItemId(position: Int) = apps[position].component.hashCode().toLong()
+        override fun hasStableIds() = true
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = (convertView as? Row) ?: Row(parent)
+            row.bind(apps[position], catalog!!, multi, isChecked(apps[position].component))
+            return row
+        }
+    }
+
+    /** Icon, label and (multi mode) a checkbox; 88 dp tall. The whole row is the touch target. */
+    @SuppressLint("ViewConstructor")
+    class Row(parent: ViewGroup) : LinearLayout(parent.context) {
+        val icon = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        val label = TextView(context).apply {
+            setTextColor(Palette.textPrimary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val check = CheckBox(context).apply {
+            isClickable = false
+            isFocusable = false
+            buttonTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Palette.accent, Palette.textSecondary),
+            )
+            scaleX = 1.5f
+            scaleY = 1.5f
+        }
+        private var token = Any()
+
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpi(16), 0, dpi(16), 0)
+            background = ripple(0f)
+            layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(88))
+            addView(icon, LayoutParams(dpi(56), dpi(56)))
+            addView(label, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dpi(24) })
+            addView(check, LayoutParams(dpi(64), dpi(64)))
+        }
+
+        fun bind(e: AppEntry, catalog: AppCatalog, multi: Boolean, checked: Boolean) {
+            label.text = e.label
+            check.visibility = if (multi) View.VISIBLE else View.GONE
+            check.isChecked = checked
+            contentDescription = if (multi) "${e.label}, ${if (checked) "selected" else "not selected"}" else e.label
+            val px = dpi(72) // same key as the home screen tiles, so the icon cache is shared
+            val t = Any()
+            token = t
+            val cached = catalog.cachedIcon(e.component, px)
+            if (cached != null) icon.setImageBitmap(cached) else {
+                icon.setImageResource(R.drawable.ic_app_placeholder)
+                catalog.loadIcon(e.component, px) { bmp -> if (token === t && bmp != null) icon.setImageBitmap(bmp) }
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_MULTI = "app.songhome.launcher.extra.MULTI"
+        const val EXTRA_SELECTED = "app.songhome.launcher.extra.SELECTED"
+        const val EXTRA_CARD_ID = "app.songhome.launcher.extra.CARD_ID"
+        const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
+        private const val STATE_SELECTED = "selected"
+    }
+}

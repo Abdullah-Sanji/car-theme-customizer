@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -12,10 +13,13 @@ import app.songhome.launcher.R
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.AppLauncher
+import app.songhome.launcher.apps.ShortcutResolver
 
 /**
  * Bar along the bottom: up to [MAX_APPS] app icons (72 dp) and an "All apps" button in the last slot.
  * Slots are equally wide (a seventh of the bar) and the row is centred. Missing apps are dropped.
+ * In [editMode] apps get a remove button ([onRemove]) and empty slots up to [MAX_APPS] a "+" ([onAdd]);
+ * icons and All apps do nothing then.
  */
 class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : ViewGroup(ctx, attrs) {
 
@@ -29,8 +33,36 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         setImageResource(R.drawable.ic_all_apps)
         contentDescription = "All apps"
         scaleType = ImageView.ScaleType.FIT_CENTER
-        setOnClickListener { onAllApps() }
+        setOnClickListener { if (!editMode) onAllApps() }
     }
+
+    var editMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            syncEditViews()
+        }
+
+    /** Called with the layout entry (normalized) of the app whose remove button was tapped. */
+    var onRemove: (String) -> Unit = {}
+    var onAdd: () -> Unit = {}
+
+    /** Sees every touch first (long-press to edit); returning true takes the gesture from the icons. */
+    var touchInterceptor: ((MotionEvent) -> Boolean)? = null
+    private val steal = TouchSteal()
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        steal.dispatch(ev, touchInterceptor) { super.dispatchTouchEvent(it) }
+
+    /** Edit mode only: one per shown app, in order. */
+    val removeBadges = ArrayList<View>()
+
+    /** Edit mode only: the empty slots up to [MAX_APPS]. */
+    val addSlots = ArrayList<View>()
+
+    /** The layout entries (normalized) of [apps], same order. */
+    var shownEntries: List<String> = emptyList()
+        private set
 
     /** Apps currently shown, in order. */
     var apps: List<AppEntry> = emptyList()
@@ -59,24 +91,26 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private fun load(force: Boolean) {
         val r = ++request
         val wanted = entries
-        if (wanted.isEmpty()) return show(emptyList(), force)
+        if (wanted.isEmpty()) return show(emptyList(), emptyList(), force)
         val cat = catalog!!
-        Background.run(onError = { if (r == request) show(emptyList(), force) }) {
-            val resolved = cat.resolve(wanted).take(MAX_APPS)
-            Background.post { if (r == request) show(resolved, force) }
+        Background.run(onError = { if (r == request) show(emptyList(), emptyList(), force) }) {
+            val targets = ShortcutResolver.targets(wanted, cat).take(MAX_APPS)
+            val resolved = targets.map { AppEntry(it.component, cat.label(it.component)) }
+            Background.post { if (r == request) show(resolved, targets.map { it.entry }, force) }
         }
     }
 
-    private fun show(list: List<AppEntry>, force: Boolean) {
+    private fun show(list: List<AppEntry>, shown: List<String>, force: Boolean) {
         apps = list
+        shownEntries = shown
         while (items.size < list.size) {
             val v = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 background = ripple(-1f)
-                setOnClickListener { (tag as? AppEntry)?.let { AppLauncher.launch(context, it.component) } }
+                setOnClickListener { if (!editMode) (tag as? AppEntry)?.let { AppLauncher.launch(context, it.component) } }
             }
+            addView(v, items.size) // apps first, All apps after them
             items.add(v)
-            addView(v, childCount - 1) // keep All apps last
         }
         while (items.size > list.size) removeView(items.removeAt(items.size - 1))
         val cat = catalog!!
@@ -96,6 +130,28 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             }
         }
         tintAllApps()
+        syncEditViews()
+    }
+
+    private fun syncEditViews() {
+        (removeBadges + addSlots).forEach { removeView(it) }
+        removeBadges.clear()
+        addSlots.clear()
+        if (editMode) {
+            repeat(MAX_APPS - items.size) {
+                val slot = AddSlot(context).apply { setOnClickListener { onAdd() } }
+                addSlots.add(slot)
+                addView(slot, indexOfChild(allApps))
+            }
+            apps.forEachIndexed { i, e ->
+                val b = RemoveBadge(context).apply {
+                    contentDescription = "Remove ${e.label} from dock"
+                    setOnClickListener { shownEntries.getOrNull(i)?.let { entry -> onRemove(ShortcutResolver.normalize(entry)) } }
+                }
+                removeBadges.add(b)
+                addView(b) // drawn over the icons
+            }
+        }
         requestLayout()
     }
 
@@ -105,7 +161,8 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     }
 
     private var slotW = 0
-    private val slots: List<View> get() = items + allApps
+    private val slots: List<View> get() = items + addSlots + allApps
+    private val badgePx = dpi(64)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -113,11 +170,13 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         setMeasuredDimension(w, h)
         slotW = (w - paddingLeft - paddingRight) / (MAX_APPS + 1)
         val size = minOf(iconPx, slotW, h)
-        for (v in items) v.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+        for (v in items + addSlots) v.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
         // The All apps glyph sits inside a 72 dp rounded tile.
         val pad = size / 5
         allApps.setPadding(pad, pad, pad, pad)
         allApps.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+        val badge = MeasureSpec.makeMeasureSpec(minOf(badgePx, h), MeasureSpec.EXACTLY)
+        for (b in removeBadges) b.measure(badge, badge)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -130,6 +189,13 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             val cy = (h - v.measuredHeight) / 2
             v.layout(cx, cy, cx + v.measuredWidth, cy + v.measuredHeight)
             x += slotW
+        }
+        // Remove button centred on the icon's top-right corner, kept inside the bar.
+        removeBadges.forEachIndexed { i, b ->
+            val icon = items.getOrNull(i) ?: return@forEachIndexed
+            val bx = icon.right - b.measuredWidth / 2
+            val by = maxOf(0, icon.top - b.measuredHeight / 2)
+            b.layout(bx, by, bx + b.measuredWidth, by + b.measuredHeight)
         }
     }
 

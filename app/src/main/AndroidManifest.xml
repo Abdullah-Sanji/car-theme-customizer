@@ -59,6 +59,12 @@
             android:label="All apps"
             android:theme="@style/Theme.SongHome.Drawer" />
 
+        <activity
+            android:name=".ui.AppPickerActivity"
+            android:exported="false"
+            android:label="Choose apps"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
         <!-- Only so the user can grant notification access: MediaSessionManager needs it to show
              other apps' media sessions. The permission attribute is required by Android (only the
              system may bind); it is not a uses-permission. -->

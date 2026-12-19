@@ -61,6 +61,20 @@ class ShortcutsCardView(
         load(force = false)
     }
 
+    private var editing = false
+
+    /** While editing the hint makes way for the "Edit apps" button and the tiles dim behind it. */
+    override fun onEditModeChanged(editing: Boolean) {
+        this.editing = editing
+        updateHint()
+        tiles.forEach { it.alpha = if (editing) EDIT_ALPHA else 1f }
+        more.alpha = if (editing) EDIT_ALPHA else 1f
+    }
+
+    private fun updateHint() {
+        hint.visibility = if (apps.isEmpty() && !editing) View.VISIBLE else View.GONE
+    }
+
     /** Re-resolves the entries and reloads icons (after an install, update or uninstall). */
     fun refresh() = load(force = true)
 
@@ -78,13 +92,14 @@ class ShortcutsCardView(
         apps = list
         while (tiles.size < list.size) {
             val t = AppTileView(context)
+            t.alpha = if (editing) EDIT_ALPHA else 1f
             t.setOnClickListener { v -> (v as AppTileView).entry?.let { AppLauncher.launch(context, it.component) } }
             tiles.add(t)
             addView(t)
         }
         while (tiles.size > list.size) removeView(tiles.removeAt(tiles.size - 1))
         list.forEachIndexed { i, e -> tiles[i].bind(e, catalog, force) }
-        hint.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+        updateHint()
         requestLayout()
     }
 
@@ -136,5 +151,6 @@ class ShortcutsCardView(
 
     companion object {
         const val HINT = "Long-press to add apps"
+        private const val EDIT_ALPHA = 0.3f
     }
 }

@@ -97,6 +97,32 @@ class DockViewTest {
         assertEquals(AppDrawerActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
     }
 
+    @Test fun editModeAddsRemoveButtonsAndPlusSlotsThenRemovesThem() {
+        dock.setApps(listOf("app.n1", "app.n2/.Main"))
+        TestSupport.idleMain()
+        val removed = ArrayList<String>()
+        var adds = 0
+        dock.onRemove = { removed.add(it) }
+        dock.onAdd = { adds++ }
+        dock.editMode = true
+        dock.measure(android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(168, android.view.View.MeasureSpec.EXACTLY))
+        dock.layout(0, 0, 1920, 168)
+        assertEquals(2, dock.removeBadges.size)
+        assertEquals(4, dock.addSlots.size)
+        dock.removeBadges.forEach { assertEquals(96, it.width); assertEquals(96, it.height); assertTrue(it.top >= 0) }
+        // Seven slots: 2 apps, 4 "+", All apps; evenly spaced like normal mode.
+        val icons = slots().filter { it !in dock.removeBadges }
+        assertEquals(7, icons.size)
+        assertSame(dock.allApps, icons.last())
+        dock.removeBadges[1].performClick()
+        assertEquals(listOf("app.n2/app.n2.Main"), removed)
+        dock.addSlots[0].performClick()
+        assertEquals(1, adds)
+        dock.editMode = false
+        assertEquals(listOf(slots()[0], slots()[1], dock.allApps), slots())
+        assertTrue(dock.removeBadges.isEmpty() && dock.addSlots.isEmpty())
+    }
+
     @Test fun tapLaunchesApp() {
         dock.setApps(listOf("app.n3"))
         TestSupport.idleMain()

@@ -16,11 +16,23 @@
         android:textSize="22sp"
         android:visibility="gone" />
 
-    <app.songhome.launcher.ui.CardGridView
-        android:id="@+id/card_area"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <app.songhome.launcher.ui.CardGridView
+            android:id="@+id/card_area"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Edit mode only: top bar and card buttons over the grid. -->
+        <app.songhome.launcher.ui.EditOverlay
+            android:id="@+id/edit_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <app.songhome.launcher.ui.DockView
         android:id="@+id/dock"

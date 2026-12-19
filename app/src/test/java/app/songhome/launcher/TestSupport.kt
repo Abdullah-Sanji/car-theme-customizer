@@ -50,6 +50,7 @@ object TestSupport {
         controllers.clear()
         Background.resetForTest()
         AppCatalog.resetForTest()
+        app.songhome.launcher.ui.LayoutSaves.resetForTest()
     }
 
     fun idleMain() = shadowOf(Looper.getMainLooper()).idle()

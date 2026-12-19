@@ -44,5 +44,8 @@ abstract class CardView(ctx: Context) : ViewGroup(ctx) {
 
     protected fun View.place(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
 
+    /** Edit mode started or ended; the edit buttons are drawn over the card by the edit overlay. */
+    open fun onEditModeChanged(editing: Boolean) {}
+
     override fun shouldDelayChildPressedState() = false
 }

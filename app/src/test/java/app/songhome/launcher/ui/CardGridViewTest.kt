@@ -86,6 +86,31 @@ class CardGridViewLandscapeTest : CardGridViewTestBase() {
         assertNull((plain.layoutParams as CardGridView.LayoutParams).card)
     }
 
+    @Test fun rebindKeepsViewsOfUnchangedCardsAndMovesThem() {
+        val v = laidOut(GridSpec.LANDSCAPE, 1920, 912, listOf(Card("a", CardType.CLOCK, 0, 0, 1, 1), Card("s", CardType.SHORTCUTS, 1, 0, 1, 1)))
+        val a = v.viewFor("a")
+        val s = v.viewFor("s")
+        var built = 0
+        v.bind(HomeLayout(listOf(Card("a", CardType.CLOCK, 3, 1, 2, 1), Card("s", CardType.SHORTCUTS, 1, 0, 1, 1, apps = listOf("x/y.Z"))), emptyList())) { built++; View(app) }
+        assertEquals(1, built) // only the shortcuts card whose apps changed is rebuilt
+        org.junit.Assert.assertSame(a, v.viewFor("a"))
+        org.junit.Assert.assertNotSame(s, v.viewFor("s"))
+        v.measure(MeasureSpec.makeMeasureSpec(1920, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(912, MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1920, 912)
+        assertEquals(v.cardRect(Card("a", CardType.CLOCK, 3, 1, 2, 1)), rect(a!!))
+    }
+
+    @Test fun nearestCellAndSpanRoundToCells() {
+        val v = laidOut(GridSpec.LANDSCAPE, 1920, 912, emptyList())
+        // pitch = 213 + 24 = 237 px across, 198 + 24 = 222 px down
+        assertEquals(android.graphics.Point(2, 1), v.nearestCell(24 + 2 * 237 + 100f, 24 + 222 - 100f))
+        assertEquals(android.graphics.Point(3, 1), v.nearestCell(24 + 2 * 237 + 130f, 24 + 222f))
+        assertEquals(android.graphics.Point(-1, 0), v.nearestCell(-200f, 0f))
+        assertEquals(android.graphics.Point(2, 1), v.spanFor(213 * 2 + 24f, 198f))
+        assertEquals(android.graphics.Point(1, 1), v.spanFor(10f, 10f))
+        assertEquals(android.graphics.Point(3, 2), v.spanFor(213 * 2 + 24 + 130f, 198 + 120f))
+    }
+
     @Test fun rebindReplacesCards() {
         val v = laidOut(GridSpec.LANDSCAPE, 1920, 912, listOf(Card("a", CardType.CLOCK, 0, 0, 1, 1)))
         v.bind(HomeLayout(listOf(Card("b", CardType.CLOCK, 1, 1, 1, 1), Card("c", CardType.CLOCK, 2, 2, 1, 1)), emptyList())) { View(app) }
