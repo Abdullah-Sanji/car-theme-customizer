@@ -33,7 +33,18 @@ class GuardMonitor(
     /** [clock] at the previous tick; 0 = none yet. */
     private var lastTick = 0L
 
+    /**
+     * A UI process connected. If the log already holds enough recent trouble (e.g. crashes recorded by a
+     * UI that died before it could hand back), hand HOME back now: this must not depend on the UI getting
+     * far enough to do it. events() takes no lock, so this cannot hang the guard.
+     */
     fun onHello(pid: Int, now: Long = clock()) {
+        arm(pid, now)
+        val verdict = try { SafetyPolicy.verdict(log.events(), wallClock()) } catch (t: Throwable) { Verdict.NORMAL }
+        if (verdict == Verdict.HAND_BACK) safeHandBack(REASON_REPEATED)
+    }
+
+    private fun arm(pid: Int, now: Long) {
         uiPid = pid
         lastBeat = now
         gotHeartbeat = false
@@ -45,7 +56,7 @@ class GuardMonitor(
         if (pid == killedPid) return // late message from the process we just killed
         if (pid != uiPid || !armed) {
             // Beat without (or before) its HELLO, e.g. guard restarted: watch this pid from now.
-            onHello(pid, now)
+            arm(pid, now)
         }
         lastBeat = now
         gotHeartbeat = true
@@ -83,12 +94,12 @@ class GuardMonitor(
         // 2. If this freeze tips the verdict, give HOME back before touching the (lockable) log.
         //    events() takes no lock, so this cannot hang.
         if (SafetyPolicy.verdict(log.events() + event, event.atMillis) == Verdict.HAND_BACK) {
-            safeHandBack()
+            safeHandBack(REASON_FROZE_TWICE)
             log.record(event)
         } else {
             log.record(event)
             // Another process may have recorded meanwhile (e.g. a CRASH).
-            if (SafetyPolicy.verdict(log.events(), wallClock()) == Verdict.HAND_BACK) safeHandBack()
+            if (SafetyPolicy.verdict(log.events(), wallClock()) == Verdict.HAND_BACK) safeHandBack(REASON_FROZE_TWICE)
         }
     }
 
@@ -109,8 +120,8 @@ class GuardMonitor(
         try { killUi(pid) } catch (t: Throwable) { /* still record and evaluate */ }
     }
 
-    private fun safeHandBack() {
-        try { handBack(REASON_FROZE_TWICE) } catch (t: Throwable) { /* never crash the guard */ }
+    private fun safeHandBack(reason: String) {
+        try { handBack(reason) } catch (t: Throwable) { /* never crash the guard */ }
     }
 
     internal val lastPidForTest: Int get() = uiPid
@@ -118,6 +129,7 @@ class GuardMonitor(
 
     companion object {
         const val REASON_FROZE_TWICE = "screen froze twice"
+        const val REASON_REPEATED = "Song Home had repeated problems"
         const val STARTUP_GRACE_MS = 15_000L
         const val KILL_RETRY_MS = 3_000L
         /** Must match GuardService's tick period. */

@@ -209,7 +209,7 @@ class SettingsActivity : Activity() {
             val blocked = RescueScanner.factory().findRescueFile() != null
             if (!blocked) {
                 // A deliberate re-enable acknowledges past events; otherwise 2 recent ones hand straight back.
-                SafetyLog.forContext(ctx).clear()
+                HomeActivity.clearSafetyLog(ctx)
                 HomeSwitch.enableOurHome(ctx)
             }
             Background.post {
@@ -265,7 +265,7 @@ class SettingsActivity : Activity() {
     private fun clearLog() {
         val ctx = applicationContext
         Background.run {
-            SafetyLog.forContext(ctx).clear()
+            HomeActivity.clearSafetyLog(ctx)
             Background.post { if (!isDestroyed) refreshLog() }
         }
     }

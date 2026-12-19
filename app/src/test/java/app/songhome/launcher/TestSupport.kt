@@ -49,6 +49,7 @@ object TestSupport {
         }
         controllers.clear()
         Background.resetForTest()
+        HomeActivity.resetForTest()
         AppCatalog.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
         app.songhome.launcher.settings.Prefs.resetForTest()
@@ -56,6 +57,20 @@ object TestSupport {
     }
 
     fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
+
+    /**
+     * Delivers ACTION_PACKAGE_CHANGED for [pkg] to the dynamically registered receivers that want it
+     * (what the system does when a component of [pkg] is enabled or disabled), without the console
+     * logging of Robolectric's sendBroadcast.
+     */
+    fun deliverPackageChanged(ctx: Context, pkg: String) {
+        val intent = Intent(Intent.ACTION_PACKAGE_CHANGED, android.net.Uri.parse("package:$pkg"))
+        val app = ctx.applicationContext as android.app.Application
+        shadowOf(app).registeredReceivers
+            .filter { it.intentFilter.match(app.contentResolver, intent, false, "test") >= 0 }
+            .forEach { it.broadcastReceiver.onReceive(it.context, intent) }
+        idleMain()
+    }
 
     /** Installs a package with one launcher activity. */
     fun installApp(ctx: Context, pkg: String, cls: String = "$pkg.Main", label: String = pkg) {

@@ -17,7 +17,8 @@ import java.io.File
  * Runs in the separate `:guard` process. The UI process binds (from SongHomeApp), says HELLO and
  * sends heartbeats; a tick every second on our own thread lets [GuardMonitor] kill a frozen UI and,
  * after repeated trouble, hand HOME back to BYD. Messages and ticks share one HandlerThread, so the
- * monitor needs no locks and nothing here touches the disk on the main thread.
+ * monitor needs no locks and nothing here touches the disk on the main thread. USB file IO never runs
+ * on that thread (see [startStartupScan]).
  */
 class GuardService : Service() {
     private lateinit var thread: HandlerThread
@@ -27,6 +28,9 @@ class GuardService : Service() {
 
     internal val workLooper: Looper get() = thread.looper
     internal val monitorForTest: GuardMonitor get() = monitor
+    /** The start-up USB scan's thread, so tests can wait for it. */
+    @Volatile internal var startupScanThread: Thread? = null
+        private set
 
     private val tick = object : Runnable {
         override fun run() {
@@ -65,8 +69,26 @@ class GuardService : Service() {
                 isAlive = { pid -> File("/proc/$pid").exists() },
             )
             handler.postDelayed(tick, TICK_MS)
-            // A stick already plugged in when the guard starts counts too.
-            UsbRescue.scanAndHandBack(applicationContext, RescueScanner.factory())
+        }
+        startStartupScan()
+    }
+
+    /**
+     * A stick already plugged in when the guard starts counts too. The scan lists USB volumes, which can
+     * hang on a bad stick, so it runs on its own daemon thread: never on the guard thread, where a hung
+     * listFiles() would stop the ticks and blind the watchdog.
+     */
+    private fun startStartupScan() {
+        val ctx = applicationContext
+        startupScanThread = Thread({
+            try {
+                UsbRescue.scanAndHandBack(ctx, RescueScanner.factory())
+            } catch (t: Throwable) {
+                Log.w(TAG, "start-up USB rescue scan failed", t)
+            }
+        }, "songhome-guard-usb-scan").apply {
+            isDaemon = true
+            start()
         }
     }
 

@@ -296,4 +296,47 @@ class GuardMonitorTest {
         advance(1_000)
         assertEquals(listOf("kill:42", "record:FREEZE"), calls)
     }
+
+    /**
+     * Every tick arrives 3 s late (4 s apart) while the UI is truly frozen. Each late tick credits the UI
+     * with 3 s, so the gap still grows 1 s per tick: killed after exactly 5 ticks.
+     * The first tick after construction is never credited (there is no previous tick to measure
+     * lateness against), so it is spent priming the monitor before the UI connects.
+     */
+    @Test fun stallRuleStillDetectsFrozenUiWhenEveryTickIsLate() {
+        monitor.tick() // first tick after construction: never credited
+        connect(42)
+        repeat(4) {
+            now += GuardMonitor.TICK_MS + 3_000
+            monitor.tick()
+        }
+        assertEquals(emptyList<String>(), calls)
+        now += GuardMonitor.TICK_MS + 3_000
+        monitor.tick()
+        assertEquals(listOf("kill:42", "record:FREEZE"), calls)
+    }
+
+    @Test fun helloWithTwoRecentProblemsHandsBack() {
+        log.record(SafetyEvent(EventKind.CRASH, now + wallOffset - 2_000))
+        log.record(SafetyEvent(EventKind.CRASH, now + wallOffset - 1_000))
+        calls.clear()
+        monitor.onHello(42, now)
+        assertEquals(listOf("handBack:${GuardMonitor.REASON_REPEATED}"), calls)
+        assertTrue("still watches the new UI", monitor.armedForTest)
+    }
+
+    @Test fun helloWithOneRecentProblemDoesNotHandBack() {
+        log.record(SafetyEvent(EventKind.CRASH, now + wallOffset - 1_000))
+        calls.clear()
+        monitor.onHello(42, now)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun throwingHandBackOnHelloDoesNotCrashTheGuard() {
+        log.record(SafetyEvent(EventKind.CRASH, now + wallOffset - 2_000))
+        log.record(SafetyEvent(EventKind.CRASH, now + wallOffset - 1_000))
+        val m = GuardMonitor({ now }, {}, log, { throw IllegalStateException("pm gone") }, { now + wallOffset })
+        m.onHello(42, now)
+        assertTrue(m.armedForTest)
+    }
 }

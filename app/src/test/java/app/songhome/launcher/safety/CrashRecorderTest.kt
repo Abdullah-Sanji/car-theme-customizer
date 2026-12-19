@@ -1,6 +1,7 @@
 package app.songhome.launcher.safety
 
 import android.app.Application
+import android.app.NotificationManager
 import android.os.StrictMode
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -9,6 +10,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -76,5 +78,40 @@ class CrashRecorderTest {
         Thread.getDefaultUncaughtExceptionHandler()!!
             .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
         assertEquals(EventKind.CRASH, SafetyLog.forContext(app).events().single().kind)
+    }
+
+    @Test fun singleCrashDoesNotHandBack() {
+        CrashRecorder.install(app)
+        Thread.getDefaultUncaughtExceptionHandler()!!
+            .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
+        assertTrue(HomeSwitch.isOurHomeEnabled(app))
+    }
+
+    /** I2(a): a crash loop hands back from the crash handler itself, before the process dies. */
+    @Test fun secondRecentCrashHandsBackBeforePreviousHandler() {
+        SafetyLog.forContext(app).record(SafetyEvent(EventKind.CRASH, System.currentTimeMillis() - 1_000))
+        var enabledInPrevious: Boolean? = null
+        Thread.setDefaultUncaughtExceptionHandler { _, _ -> enabledInPrevious = HomeSwitch.isOurHomeEnabled(app) }
+        CrashRecorder.install(app)
+        Thread.getDefaultUncaughtExceptionHandler()!!
+            .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
+        assertEquals(false, enabledInPrevious)
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
+        val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertEquals(
+            "Song Home switched you back to the BYD home screen: Song Home crashed repeatedly",
+            n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+        )
+        assertEquals(2, SafetyLog.forContext(app).events().size)
+    }
+
+    @Test fun oldCrashOutsideWindowDoesNotHandBack() {
+        SafetyLog.forContext(app).record(
+            SafetyEvent(EventKind.CRASH, System.currentTimeMillis() - SafetyPolicy.WINDOW_MS - 60_000)
+        )
+        CrashRecorder.install(app)
+        Thread.getDefaultUncaughtExceptionHandler()!!
+            .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
+        assertTrue(HomeSwitch.isOurHomeEnabled(app))
     }
 }

@@ -27,19 +27,29 @@ object HomeSwitch {
 
     fun enableOurHome(ctx: Context) = setAlias(ctx, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
 
-    /** Safe from any process and thread; never throws. */
+    /**
+     * Safe from any process and thread; never throws. Several paths may hand back for the same trouble
+     * (guard, crash handler, HomeActivity, USB scan); only the call that actually switches the alias off
+     * posts the notification. The check-and-disable is atomic within a process.
+     */
     fun handBackToByd(ctx: Context, reason: String) {
         // 1. The real mechanism: once the alias is off, HOME resolves to BYD's launcher.
-        try {
-            setAlias(ctx, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-        } catch (t: Throwable) {
-            // nothing else we can do; still tell the user and try to go home
+        val wasEnabled = synchronized(this) {
+            val before = try { isOurHomeEnabled(ctx) } catch (t: Throwable) { true }
+            try {
+                setAlias(ctx, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+            } catch (t: Throwable) {
+                // nothing else we can do; still tell the user and try to go home
+            }
+            before
         }
-        // 2. Tell the user why.
-        try {
-            postNotification(ctx, reason)
-        } catch (t: Throwable) {
-            // notifications blocked: hand-back still happened
+        // 2. Tell the user why, once.
+        if (wasEnabled) {
+            try {
+                postNotification(ctx, reason)
+            } catch (t: Throwable) {
+                // notifications blocked: hand-back still happened
+            }
         }
         // 3. Best effort: Android 10 may block background activity starts from :guard. That's fine,
         //    the system relaunches HOME (now BYD's) after our UI dies.

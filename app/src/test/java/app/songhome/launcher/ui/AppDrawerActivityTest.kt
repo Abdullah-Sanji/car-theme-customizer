@@ -57,6 +57,7 @@ abstract class AppDrawerActivityTestBase {
         assertTrue(a.isFinishing)
     }
 
+    @Suppress("DEPRECATION")
     @Test fun backCloses() {
         val a = drawer()
         a.onBackPressed()

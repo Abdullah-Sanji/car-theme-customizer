@@ -226,25 +226,138 @@ abstract class HomeActivityTestBase {
         assertEquals(1, io { SafetyLog.forContext(app).events() }.size)
     }
 
-    @Test fun rescueFinishesCurrentInstanceAfterRotation() {
+    /** M2: the guard's start-up scan and the manifest receiver own USB rescue; Home does no scan of its own. */
+    @Test fun homeDoesNoUsbScanOfItsOwn() {
+        var scans = 0
+        RescueScanner.factory = { scans++; RescueScanner(File(tmp.root, "storage")) }
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
-        File(tmp.root, "storage/ABCD-1234").mkdirs()
-        File(tmp.root, "storage/ABCD-1234/restore_byd_home.TXT").writeText("x")
         val c = create().start().resume()
-        val old = c.get()
-        c.recreate()
-        val new = c.get()
         runBackground()
-        assertTrue(new.isFinishing)
-        assertFalse(HomeSwitch.isOurHomeEnabled(app))
-        assertNotSame(old, new)
+        c.recreate()
+        runBackground()
+        assertEquals(0, scans)
+        assertFalse(c.get().isFinishing)
     }
 
-    @Test fun noRescueFileKeepsActivity() {
-        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
-        val a = create().get()
+    private fun disableAliasFromAnotherProcess() {
+        // What the guard does in :guard. No HomeSwitch call here, so nothing in this process is notified.
+        app.packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(app, "app.songhome.launcher.HomeAlias"),
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP,
+        )
+    }
+
+    private fun assertLeftForHome(a: HomeActivity) {
+        assertTrue(a.isFinishing)
+        val started = generateSequence { shadowOf(a).nextStartedActivity }.toList()
+        assertTrue("sent HOME: $started", started.any { it.action == Intent.ACTION_MAIN && it.hasCategory(Intent.CATEGORY_HOME) })
+    }
+
+    /** M1: handed back while Home was in the background; coming back to it must not show Song Home. */
+    @Test fun aliasDisabledWhileAwayLeavesOnResume() {
+        val c = create().start().resume()
         runBackground()
-        assertFalse(a.isFinishing)
+        val a = c.get()
+        c.pause().stop()
+        disableAliasFromAnotherProcess()
+        shadowOf(a).clearNextStartedActivities()
+        c.restart().start().resume()
+        runBackground()
+        assertLeftForHome(a)
+    }
+
+    @Test fun resumeWithAliasEnabledStays() {
+        val c = create().start().resume()
+        runBackground()
+        c.pause().resume()
+        runBackground()
+        assertFalse(c.get().isFinishing)
+    }
+
+    /** M1: the guard disables HomeAlias while Home is on screen; our own PACKAGE_CHANGED makes Home leave. */
+    @Test fun ownPackageChangedWithAliasDisabledLeaves() {
+        val c = create().start().resume().visible()
+        runBackground()
+        val a = c.get()
+        disableAliasFromAnotherProcess()
+        shadowOf(a).clearNextStartedActivities()
+        TestSupport.deliverPackageChanged(app, app.packageName)
+        shadowOf(Looper.getMainLooper()).idle()
+        runBackground()
+        assertLeftForHome(a)
+    }
+
+    @Test fun otherPackageChangedDoesNotCheckHome() {
+        val c = create().start().resume().visible()
+        runBackground()
+        disableAliasFromAnotherProcess()
+        TestSupport.deliverPackageChanged(app, "com.waze")
+        shadowOf(Looper.getMainLooper()).idle()
+        runBackground()
+        assertFalse(c.get().isFinishing)
+    }
+
+    /** M1: a delivered HAND_BACK verdict sends HOME from the activity too, not only finishes. */
+    @Test fun handBackVerdictSendsHomeAndFinishes() {
+        HomeActivity.verdictProvider = { Verdict.HAND_BACK }
+        val a = create().start().resume().get()
+        shadowOf(a).clearNextStartedActivities()
+        runBackground()
+        assertLeftForHome(a)
+    }
+
+    /** M3: cached SAFE_MODE, then Use Song Home (clears the log): the next Home shows no banner. */
+    @Test fun clearingTheLogForgetsCachedSafeMode() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        val c = create().start().resume()
+        runBackground()
+        assertEquals(StartupState.SAFE_MODE, HomeActivity.cachedDecision)
+        c.pause().stop().destroy()
+        io { HomeActivity.clearSafetyLog(app) } // what Settings' Use Song Home / Clear do
+        assertNull(HomeActivity.cachedDecision)
+        HomeActivity.verdictProvider = { Verdict.NORMAL }
+        val next = create().start().resume().get()
+        assertEquals(View.GONE, banner(next).visibility)
+        runBackground()
+        assertEquals(StartupState.NORMAL, next.startupState)
+        assertEquals(View.GONE, banner(next).visibility)
+    }
+
+    /** M3: Settings → Clear while a Home instance is in safe mode behind it: back on Home, the banner goes. */
+    @Test fun clearingTheLogWhileAwayRemovesTheBannerOnResume() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        val c = create().start().resume()
+        runBackground()
+        val a = c.get()
+        assertTrue(a.safeMode)
+        c.pause()
+        io { HomeActivity.clearSafetyLog(app) }
+        HomeActivity.verdictProvider = { Verdict.NORMAL }
+        c.resume()
+        runBackground()
+        assertFalse(a.safeMode)
+        assertEquals(View.GONE, banner(a).visibility)
+    }
+
+    /** M3: a verdict computed before the log was cleared is stale and is computed again. */
+    @Test fun verdictComputedBeforeAClearIsRecomputed() {
+        var calls = 0
+        HomeActivity.verdictProvider = {
+            calls++
+            if (calls == 1) {
+                HomeActivity.clearSafetyLog(app) // Settings clears while the first answer is being computed
+                Verdict.SAFE_MODE
+            } else {
+                Verdict.NORMAL
+            }
+        }
+        val a = create().start().resume().get()
+        runBackground()
+        assertEquals(2, calls)
+        assertEquals(StartupState.NORMAL, a.startupState)
+        assertEquals(StartupState.NORMAL, HomeActivity.cachedDecision)
+        assertEquals(View.GONE, banner(a).visibility)
     }
 
     @Test fun onStartupDecidedFiresOnceAndImmediatelyIfDecided() {
@@ -260,6 +373,7 @@ abstract class HomeActivityTestBase {
         assertEquals(2, seen.size)
     }
 
+    @Suppress("DEPRECATION") // onBackPressed is what a launcher must handle on API 29
     @Test fun backPressDoesNothing() {
         val a = create().get()
         a.onBackPressed()

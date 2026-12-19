@@ -25,8 +25,8 @@ android {
 
     signingConfigs {
         create("release") {
-            enableV1Signing = true
-            enableV2Signing = true
+            // AGP signs v2 only (it skips v1 for minSdk >= 24 whatever enableV1Signing says).
+            // The release APK is re-signed with v1+v2 by scripts/sign-release.sh.
             if (keystoreProps.isNotEmpty()) {
                 storeFile = rootProject.file("signing/" + keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")

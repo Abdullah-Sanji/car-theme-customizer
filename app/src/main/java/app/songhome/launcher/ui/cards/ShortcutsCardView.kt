@@ -108,6 +108,9 @@ class ShortcutsCardView(
     private var cellW = 0
     private var cellH = 0
 
+    /** The hidden count [more] currently shows; -1 = not set yet. */
+    private var shownHidden = -1
+
     /** Tiles that get a cell; the rest are summed up in [more]. */
     var visibleTiles = 0
         private set
@@ -126,8 +129,12 @@ class ShortcutsCardView(
         val capacity = cols * rows
         visibleTiles = if (tiles.size > capacity) capacity - 1 else tiles.size
         val hidden = tiles.size - visibleTiles
-        more.text = "+$hidden"
-        more.contentDescription = "$hidden more apps"
+        if (hidden != shownHidden) {
+            // setText during measure requests another layout pass; only do it when the count changes.
+            shownHidden = hidden
+            more.text = "+$hidden"
+            more.contentDescription = "$hidden more apps"
+        }
         more.visibility = if (hidden > 0) View.VISIBLE else View.INVISIBLE
         more.measureExactly(cellW, cellH)
         tiles.forEachIndexed { i, t ->

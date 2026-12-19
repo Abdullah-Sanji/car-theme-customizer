@@ -108,6 +108,13 @@
             android:authorities="${applicationId}.androidx-startup"
             tools:node="remove"
             tools:ignore="MissingClass" />
+
+        <!-- ProfileInstaller's exported receiver (merged from androidx.profileinstaller): we ship no
+             baseline profile, and no exported entry point beyond the ones above should exist. -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove"
+            tools:ignore="MissingClass" />
     </application>
 
 </manifest>

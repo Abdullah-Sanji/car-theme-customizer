@@ -1,6 +1,7 @@
 # Song Home v0.1.0 release notes
 
 Package `app.songhome.launcher`, versionName 0.1.0, versionCode 1. Android 10 (minSdk 29, targetSdk 29). Signed with the project key (APK signature schemes v1 and v2).
+Release signing: `./gradlew assembleRelease && scripts/sign-release.sh` (apksigner, v1+v2) writes `dist/SongHome-v0.1.apk` and `dist/SHA256SUMS.txt`.
 
 ## Features
 - Card home screen: clock, music (needs music access), shortcut cards.
@@ -22,6 +23,6 @@ Package `app.songhome.launcher`, versionName 0.1.0, versionCode 1. Android 10 (m
 Vehicle data, animated background, instrument cluster (dropped for safety).
 
 ## Tests
-- 401 unit and Robolectric tests (Android API 29, landscape and portrait car-sized screens), 0 failures, 0 skipped.
+- 437 unit and Robolectric tests (Android API 29, landscape and portrait car-sized screens), 0 failures, 0 skipped.
 - Android lint (release): no errors.
 - Emulator scenarios run on a real Android 10 emulator (1920x1080, 240 dpi, software emulation): cold start; first freeze then safe-mode banner; second freeze then automatic hand-back to BYD; recovery (clear log, Use Song Home); Use BYD home screen and back; wallpaper (normal and 12000x1500 panorama, both orientations); first run with storage prompt; release build first run and DEBUG_FREEZE ignored in release; manifest permission check. Not testable on the emulator: real USB mount, music access, reverse camera.

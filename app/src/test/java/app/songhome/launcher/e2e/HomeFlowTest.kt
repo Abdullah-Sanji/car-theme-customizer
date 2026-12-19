@@ -27,6 +27,7 @@ import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.safety.EventKind
+import app.songhome.launcher.safety.GuardService
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyEvent
@@ -290,13 +291,39 @@ abstract class HomeFlowTestBase {
         assertTrue(aliasEnabled())
     }
 
+    /** App start binds the guard, whose start-up scan finds the stick; Home then never stays on screen. */
     @Test fun rescueFileOnStartHandsBack() {
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         File(tmp.root, "storage/ABCD-1234").mkdirs()
         File(tmp.root, "storage/ABCD-1234/Restore_BYD_Home.txt").writeText("")
+        val guard = Robolectric.buildService(GuardService::class.java).create()
+        try {
+            guard.get().startupScanThread!!.join(5_000)
+            assertFalse(aliasEnabled())
+            val a = launch()
+            assertTrue(a.isFinishing)
+        } finally {
+            guard.destroy()
+        }
+    }
+
+    /** The guard's scan hands back while Home is already on screen: our own PACKAGE_CHANGED makes it leave. */
+    @Test fun rescueFileWhileHomeIsShownMakesHomeLeave() {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         val a = launch()
-        assertFalse(aliasEnabled())
-        assertTrue(a.isFinishing)
+        assertFalse(a.isFinishing)
+        File(tmp.root, "storage/ABCD-1234").mkdirs()
+        File(tmp.root, "storage/ABCD-1234/RESTORE_BYD_HOME.txt").writeText("")
+        val guard = Robolectric.buildService(GuardService::class.java).create()
+        try {
+            guard.get().startupScanThread!!.join(5_000)
+            assertFalse(aliasEnabled())
+            TestSupport.deliverPackageChanged(app, app.packageName)
+            idle()
+            assertTrue(a.isFinishing)
+        } finally {
+            guard.destroy()
+        }
     }
 
     @Test fun rescueFileOnEmulatedStorageIsIgnored() {
@@ -325,7 +352,11 @@ abstract class HomeFlowTestBase {
         texts(c.get().window.decorView).first { it.text.toString() == "Use BYD home screen" }.performClick()
         idle()
         assertFalse(aliasEnabled())
-        ctl.pause().resume() // back on Home: still shows (it was already running); a fresh HOME launch hands back
+        shadowOf(home).clearNextStartedActivities()
+        ctl.pause().resume() // back on the running Home: it sees HomeAlias is off and leaves for BYD's
+        idle()
+        assertTrue(home.isFinishing)
+        assertTrue(generateSequence { shadowOf(home).nextStartedActivity }.any { it.hasCategory(Intent.CATEGORY_HOME) })
         shadowOf(app).clearNextStartedActivities()
         val again = TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).create())
         assertTrue(again.get().isFinishing)

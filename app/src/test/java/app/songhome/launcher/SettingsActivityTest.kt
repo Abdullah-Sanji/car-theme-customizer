@@ -144,6 +144,22 @@ abstract class SettingsActivityTestBase {
         assertEquals(emptyList<SafetyEvent>(), io { SafetyLog.forContext(app).events() })
     }
 
+    /** M3: Use Song Home forgets Home's cached safe-mode decision along with the log. */
+    @Test fun useSongHomeForgetsCachedSafeMode() {
+        HomeSwitch.handBackToByd(app, "x")
+        HomeActivity.cachedDecision = StartupState.SAFE_MODE
+        click(open(), "Use Song Home")
+        assertNull(HomeActivity.cachedDecision)
+    }
+
+    @Test fun clearForgetsCachedSafeMode() {
+        io { SafetyLog.forContext(app).record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000)) }
+        HomeActivity.cachedDecision = StartupState.SAFE_MODE
+        click(open(), "Clear")
+        assertNull(HomeActivity.cachedDecision)
+        assertEquals(emptyList<SafetyEvent>(), io { SafetyLog.forContext(app).events() })
+    }
+
     @Test fun rescueFileBlockKeepsTheSafetyLog() {
         io { SafetyLog.forContext(app).record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000)) }
         HomeSwitch.handBackToByd(app, "x")

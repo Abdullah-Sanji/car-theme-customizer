@@ -87,7 +87,7 @@ Song Home is built so that a freeze should never trap you.
 - **Watchdog.** A second small process watches Song Home. While Song Home is starting, it waits up to 15 seconds. After that, if Song Home stops responding for 5 seconds, it is restarted.
 - **Safe mode banner.** After one problem in the last 10 minutes, a red banner appears at the top. It says: "Safe mode: Song Home recovered from a problem. Tap to return to normal." In safe mode your wallpaper is hidden. Tap the banner to clear the problem record and bring everything back. If a second problem happened meanwhile, the BYD home screen returns instead.
 - **Automatic switch back to BYD.** After 2 problems within 10 minutes, Song Home switches itself off and the BYD home screen returns. A notification tells you why.
-- **USB rescue file.** Plug in the stick with `RESTORE_BYD_HOME.txt`. Song Home switches itself off and BYD returns. This only works once storage permission is granted (section 5).
+- **USB rescue file.** Plug in the stick with `RESTORE_BYD_HOME.txt`. Song Home switches itself off and BYD returns. If BYD's home screen does not come back within a few seconds, restart the screen with the stick still plugged in. This only works once storage permission is granted (section 5).
 - **"Use BYD home screen" button.** In Song Home Settings. You can also open Settings from the app list; the icon is called "Song Home Settings".
 - **Last resort, from a phone (optional).** This only works if you set it up in advance, while the car screen still works:
   1. Leave the car's "Wireless adb debug switch" ON. You have already turned it on.
@@ -98,7 +98,7 @@ Song Home is built so that a freeze should never trap you.
 
 **Getting Song Home back after a switch-back:** open Song Home Settings and tap **Use Song Home**, then choose Song Home. This clears the old problem record by itself.
 - If the rescue stick is still plugged in, it refuses and says "Remove RESTORE_BYD_HOME.txt from the USB drive first". Unplug the stick first.
-- If you switch Song Home back on another way (the Home-button chooser or ADB), tap **Clear** next to Safety log in Settings first. Otherwise it switches back again, because the problems are still recent.
+- **Use Song Home** is the only way back from the car screen: after a switch-back, the Home-button chooser does not list Song Home. (With ADB from a phone, tap **Clear** next to Safety log in Settings first; otherwise it switches back again, because the problems are still recent.)
 
 ## 8. First-install checklist (do it parked)
 

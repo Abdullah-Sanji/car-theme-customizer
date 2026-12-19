@@ -591,6 +591,7 @@ class EditControllerTest {
         assertNull(shadowOf(home).nextStartedActivity)
     }
 
+    @Suppress("DEPRECATION")
     @Test fun backExitsEditModeOnly() {
         start()
         enterEdit()

@@ -91,4 +91,52 @@ class HomeSwitchTest {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, aliasState())
         assertEquals(1, notifications().size)
     }
+
+    /** Counts notification posts (each post looks up the NotificationManager once). */
+    private class CountingContext(base: Context) : ContextWrapper(base) {
+        val posts = java.util.concurrent.atomic.AtomicInteger()
+        override fun getApplicationContext(): Context = this
+        override fun getSystemService(name: String): Any? {
+            if (name == Context.NOTIFICATION_SERVICE) posts.incrementAndGet()
+            return super.getSystemService(name)
+        }
+    }
+
+    /** M2: several paths may hand back for the same trouble; the user gets one notification. */
+    @Test fun secondHandBackPostsNoSecondNotification() {
+        val ctx = CountingContext(app)
+        HomeSwitch.handBackToByd(ctx, "screen froze twice")
+        HomeSwitch.handBackToByd(ctx, "USB rescue file found")
+        assertEquals(1, ctx.posts.get())
+        assertEquals(
+            "the first reason stays",
+            "Song Home switched you back to the BYD home screen: screen froze twice",
+            notifications().single().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString()
+        )
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
+    }
+
+    @Test fun handBackWhileAlreadyDisabledStillSendsHome() {
+        HomeSwitch.handBackToByd(app, "x")
+        shadowOf(app).clearNextStartedActivities()
+        HomeSwitch.handBackToByd(app, "y")
+        val started = shadowOf(app).nextStartedActivity
+        assertTrue(started.hasCategory(Intent.CATEGORY_HOME))
+    }
+
+    @Test fun reEnableThenHandBackNotifiesAgain() {
+        val ctx = CountingContext(app)
+        HomeSwitch.handBackToByd(ctx, "x")
+        HomeSwitch.enableOurHome(ctx)
+        HomeSwitch.handBackToByd(ctx, "y")
+        assertEquals(2, ctx.posts.get())
+    }
+
+    @Test fun concurrentHandBacksPostOneNotification() {
+        val ctx = CountingContext(app)
+        val threads = (1..8).map { Thread { HomeSwitch.handBackToByd(ctx, "r$it") } }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(1, ctx.posts.get())
+    }
 }

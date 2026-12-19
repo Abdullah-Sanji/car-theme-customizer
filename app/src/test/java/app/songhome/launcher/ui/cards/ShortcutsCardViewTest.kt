@@ -9,6 +9,7 @@ import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.ui.AppTileView
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -116,6 +117,23 @@ class ShortcutsCardViewTest {
         assertTrue(v.more.right <= v.width && v.more.width > 0)
         v.more.performClick()
         assertEquals(app.songhome.launcher.ui.AppDrawerActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+    }
+
+    /** M6: re-measuring with the same hidden count must not set the text again (that requests another layout). */
+    @Test fun plusNTextIsSetOnlyWhenTheCountChanges() {
+        for (i in 1..9) TestSupport.installApp(activity, "x.app$i", label = "X$i")
+        val v = card((1..9).map { "x.app$it" })
+        val text = v.more.text
+        val description = v.more.contentDescription
+        v.requestLayout()
+        TestSupport.idleMain()
+        assertSame("same count: text untouched", text, v.more.text)
+        assertSame(description, v.more.contentDescription)
+        v.layoutParams = v.layoutParams.apply { width = 462 } // 2 columns x 1 row
+        TestSupport.idleMain()
+        assertEquals(1, v.visibleTiles)
+        assertEquals("+8", v.more.text.toString())
+        assertEquals("8 more apps", v.more.contentDescription.toString())
     }
 
     @Test fun noPlusNWhenEverythingFits() {

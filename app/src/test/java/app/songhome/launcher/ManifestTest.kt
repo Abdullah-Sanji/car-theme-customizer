@@ -106,4 +106,24 @@ class ManifestTest {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppPickerActivity"), 0)
         assertFalse(info.exported)
     }
+
+    /** M7: the only exported receiver is the USB rescue one (ProfileInstallReceiver is removed). */
+    @Test fun onlyExportedReceiverIsUsbRescue() {
+        val receivers = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_RECEIVERS)
+            .receivers.orEmpty()
+        assertTrue(receivers.none { it.name.contains("ProfileInstall") })
+        assertEquals(
+            listOf("app.songhome.launcher.safety.UsbRescueReceiver"),
+            receivers.filter { it.exported }.map { it.name }
+        )
+    }
+
+    /** Exported services: only the notification listener, which only the system can bind. */
+    @Test fun onlyExportedServiceIsTheSystemBoundListener() {
+        val services = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SERVICES)
+            .services.orEmpty()
+        val exported = services.filter { it.exported }
+        assertEquals(listOf("app.songhome.launcher.media.MediaListenerService"), exported.map { it.name })
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", exported.single().permission)
+    }
 }
