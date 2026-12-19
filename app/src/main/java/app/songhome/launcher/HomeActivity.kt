@@ -192,7 +192,8 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
-        showWallpaper(ctx, prefs.wallpaperPath)
+        wantedWallpaper = prefs.wallpaperPath
+        updateWallpaper()
         if (!prefs.firstRunDone) {
             // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
             prefs.firstRunDone = true
@@ -204,8 +205,19 @@ class HomeActivity : Activity() {
         }
     }
 
-    /** Decodes off the main thread to at most about screen size; any failure leaves the plain background. */
-    private fun showWallpaper(ctx: Context, path: String?) {
+    private var wantedWallpaper: String? = null
+
+    /** Wallpaper only once the startup decision is NORMAL: never in safe mode, nothing extra while pending. */
+    private fun updateWallpaper() {
+        when (startupState) {
+            StartupState.NORMAL -> showWallpaper(wantedWallpaper)
+            StartupState.SAFE_MODE -> showWallpaper(null)
+            StartupState.PENDING -> {}
+        }
+    }
+
+    /** Decodes off the main thread (capped, see [WallpaperFiles.plan]); any failure leaves the plain background. */
+    private fun showWallpaper(path: String?) {
         val view = findViewById<ImageView>(R.id.wallpaper) ?: return
         if (path == null) {
             view.visibility = View.GONE
@@ -218,7 +230,7 @@ class HomeActivity : Activity() {
         Background.run {
             val bmp = WallpaperFiles.decode(path, dm.widthPixels, dm.heightPixels)
             Background.post {
-                if (isFinishing || isDestroyed || shownWallpaper != path) return@post
+                if (isFinishing || isDestroyed || shownWallpaper != path || safeMode) return@post
                 if (bmp == null) {
                     view.visibility = View.GONE
                 } else {
@@ -260,6 +272,7 @@ class HomeActivity : Activity() {
         if (startupState == state) return
         startupState = state
         banner?.visibility = if (state == StartupState.SAFE_MODE) View.VISIBLE else View.GONE
+        updateWallpaper()
         val pending = ArrayList(listeners)
         listeners.clear()
         pending.forEach { it(state) }
@@ -269,6 +282,7 @@ class HomeActivity : Activity() {
         cachedDecision = StartupState.NORMAL
         startupState = StartupState.NORMAL
         banner?.visibility = View.GONE
+        updateWallpaper()
         background {
             val verdict = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.NORMAL }
             if (verdict == Verdict.HAND_BACK) {

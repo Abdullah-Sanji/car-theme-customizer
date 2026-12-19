@@ -13,7 +13,7 @@ import java.nio.file.StandardCopyOption
 /**
  * Everything the wallpaper feature does with files. All of it is disk work: never on the main thread.
  */
-class WallpaperFiles(
+open class WallpaperFiles(
     private val storageRoot: File = File("/storage"),
     private val pictures: File = File("/sdcard/Pictures"),
 ) {
@@ -21,7 +21,7 @@ class WallpaperFiles(
      * Images found at the top level and one folder down in every USB volume (all of /storage except
      * `emulated` and `self`) and in the Pictures folder. Unreadable places are skipped.
      */
-    fun list(): List<File> {
+    open fun list(): List<File> {
         val roots = ArrayList<File>()
         for (v in safeList(storageRoot)) {
             if (v.name != "emulated" && v.name != "self") roots.add(v)
@@ -63,25 +63,31 @@ class WallpaperFiles(
         @Volatile
         var factory: () -> WallpaperFiles = { WallpaperFiles() }
 
+        private val installLock = Any()
+
         /**
-         * Copies [source] into app storage as the wallpaper (tmp file + rename, so a failure never
-         * damages the current wallpaper) and returns the stored file. Throws if [source] is not a
-         * decodable image.
+         * Copies [source] into app storage as the wallpaper (unique temp file + atomic rename under a
+         * process-wide lock, so a failure or a concurrent install never damages the current wallpaper)
+         * and returns the stored file. Throws if [source] is not an image that [decode] would accept
+         * on this screen.
          */
         fun install(ctx: Context, source: File): File {
+            val dm = ctx.resources.displayMetrics
             val dir = ctx.filesDir
             dir.mkdirs()
             val target = File(dir, STORED_NAME)
-            val tmp = File(dir, "$STORED_NAME.tmp")
+            val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
             try {
                 source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(tmp.path, b)
-                if (b.outWidth <= 0 || b.outHeight <= 0) throw IOException("not an image: ${source.name}")
-                try {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (e: AtomicMoveNotSupportedException) {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                if (plan(tmp.path, dm.widthPixels, dm.heightPixels) == null) {
+                    throw IOException("not a usable image: ${source.name}")
+                }
+                synchronized(installLock) {
+                    try {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    } catch (e: AtomicMoveNotSupportedException) {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
                 }
             } finally {
                 tmp.delete() // no-op after a successful move
@@ -89,27 +95,60 @@ class WallpaperFiles(
             return target
         }
 
+        const val MAX_BITMAP_BYTES = 24L * 1024 * 1024
+
+        /** True if the first bytes look like PNG, JPEG or WebP; keeps junk away from the native decoder. */
+        private fun looksLikeImage(path: String): Boolean = try {
+            java.io.FileInputStream(path).use { f ->
+                val h = ByteArray(12)
+                val n = f.read(h)
+                n >= 12 && (
+                    (h[0] == 0x89.toByte() && h[1] == 'P'.code.toByte() && h[2] == 'N'.code.toByte() && h[3] == 'G'.code.toByte()) ||
+                        (h[0] == 0xFF.toByte() && h[1] == 0xD8.toByte()) ||
+                        (String(h, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(h, 8, 4, Charsets.ISO_8859_1) == "WEBP")
+                    )
+            }
+        } catch (t: Throwable) {
+            false
+        }
+
+        const val MAX_SOURCE_PIXELS = 100_000_000L
+
+        /**
+         * The inSampleSize to decode [path] with, or null if it is not a usable image. The smallest power of
+         * two that leaves both sides at most 2 x the larger screen side AND the ARGB_8888 result within
+         * [MAX_BITMAP_BYTES]. Sources over [MAX_SOURCE_PIXELS] are rejected (too slow and heavy for the unit).
+         * Reads only the image header.
+         */
+        fun plan(path: String, screenW: Int, screenH: Int): Int? {
+            if (!looksLikeImage(path)) return null
+            val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            try { BitmapFactory.decodeFile(path, b) } catch (t: Throwable) { return null }
+            if (b.outWidth <= 0 || b.outHeight <= 0) return null
+            if (b.outWidth.toLong() * b.outHeight > MAX_SOURCE_PIXELS) return null
+            val cap = 2L * maxOf(screenW, screenH, 1)
+            var sample = 1
+            while (true) {
+                val w = (b.outWidth + sample - 1) / sample
+                val h = (b.outHeight + sample - 1) / sample
+                if (w <= cap && h <= cap && w.toLong() * h * 4 <= MAX_BITMAP_BYTES) return sample
+                sample *= 2
+            }
+        }
+
+        /** Decodes [path] as [plan] says. Null if unusable or unreadable (the plain background is shown). */
+        fun decode(path: String, screenW: Int, screenH: Int): Bitmap? = try {
+            plan(path, screenW, screenH)?.let { sample ->
+                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        } catch (t: Throwable) { // includes OutOfMemoryError
+            Log.w(TAG, "wallpaper decode failed", t)
+            null
+        }
+
         /** Removes the stored copy (best effort). */
         fun deleteStored(ctx: Context) {
             try { File(ctx.filesDir, STORED_NAME).delete() } catch (t: Throwable) { }
-        }
-
-        /**
-         * Decodes [path] downsampled by the largest power of two that still leaves both sides at least
-         * [maxW] x [maxH] (so centre-cropping never upscales more than 2x). Null if unreadable.
-         */
-        fun decode(path: String, maxW: Int, maxH: Int): Bitmap? = try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
-            else {
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= maxW && bounds.outHeight / (sample * 2) >= maxH) sample *= 2
-                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
-            }
-        } catch (t: Throwable) { // includes OutOfMemoryError: fall back to the plain background
-            Log.w(TAG, "wallpaper decode failed", t)
-            null
         }
     }
 }

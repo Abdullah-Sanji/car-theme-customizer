@@ -36,6 +36,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 abstract class SettingsActivityTestBase {
     @get:Rule val tmp = TemporaryFolder()
+    private val realResolver = SettingsActivity.homeResolver
     protected val app: Application = ApplicationProvider.getApplicationContext()
     protected abstract val expectedOrientation: Int
 
@@ -46,13 +47,14 @@ abstract class SettingsActivityTestBase {
         io {
             app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
             SafetyLog.forContext(app).clear()
-            Prefs.load(app)
+            Prefs.load(app).firstRunDone = true // first-run prompt has its own tests
         }
     }
 
     @After fun tearDown() {
         TestSupport.reset()
         RescueScanner.factory = { RescueScanner() }
+        SettingsActivity.homeResolver = realResolver
         io { SafetyLog.forContext(app).clear() }
     }
 
@@ -189,6 +191,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun firstRunExtraAsksForPermissionOnce() {
+        Prefs.get(app)!!.firstRunDone = false
         val a = open(Intent().putExtra(SettingsActivity.EXTRA_FIRST_RUN, true))
         assertNotNull(shadowOf(a).lastRequestedPermission)
         assertEquals(true, Prefs.get(app)!!.firstRunDone)
@@ -196,6 +199,129 @@ abstract class SettingsActivityTestBase {
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         val b = open(Intent().putExtra(SettingsActivity.EXTRA_FIRST_RUN, true))
         assertNull("already granted: no prompt", shadowOf(b).lastRequestedPermission)
+    }
+
+    @Test fun firstOpenFromOwnIconAlsoAsksAndRemembers() {
+        Prefs.get(app)!!.firstRunDone = false
+        val a = open() // no first-run extra: Settings was opened from its launcher icon
+        assertArrayEquals(
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
+            shadowOf(a).lastRequestedPermission.requestedPermissions
+        )
+        assertTrue(Prefs.get(app)!!.firstRunDone)
+        val b = open()
+        shadowOf(b).lastRequestedPermission.let { assertNull("only once", it) }
+    }
+
+    @Test fun firstOpenWithPermissionAlreadyGrantedDoesNotAsk() {
+        Prefs.get(app)!!.firstRunDone = false
+        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val a = open()
+        assertNull(shadowOf(a).lastRequestedPermission)
+        assertTrue(Prefs.get(app)!!.firstRunDone)
+    }
+
+    private fun visible(a: SettingsActivity, label: String) =
+        texts(a.window.decorView).first { it.text.toString() == label }.let { t ->
+            var v: View? = t
+            while (v != null && v !== a.window.decorView) { if (v.visibility != View.VISIBLE) return false; v = v.parent as? View }
+            true
+        }
+
+    @Test fun homeStateIsYourHomeScreenShowsOnlyUseByd() {
+        val a = open() // our alias is the only HOME candidate
+        assertNotNull(find(a, "Song Home is your home screen."))
+        assertTrue(visible(a, "Use BYD home screen"))
+        assertFalse(visible(a, "Use Song Home"))
+    }
+
+    @Test fun homeStateSwitchedOffShowsOnlyUseSongHome() {
+        HomeSwitch.handBackToByd(app, "x")
+        val a = open()
+        assertNotNull(find(a, "Song Home is switched off."))
+        assertFalse(visible(a, "Use BYD home screen"))
+        assertTrue(visible(a, "Use Song Home"))
+    }
+
+    @Test fun homeStateNotChosenShowsOnlyUseSongHome() {
+        SettingsActivity.homeResolver = { "com.byd.launcher" }
+        val a = open()
+        assertNotNull(find(a, "Song Home isn't chosen as your home screen yet."))
+        assertFalse(visible(a, "Use BYD home screen"))
+        assertTrue(visible(a, "Use Song Home"))
+    }
+
+    @Test fun homeStateFollowsTheSwitchAfterClicks() {
+        val a = open()
+        click(a, "Use BYD home screen")
+        SettingsActivity.homeResolver = { "com.byd.launcher" }
+        TestSupport.idleMain()
+        assertNotNull(find(a, "Song Home is switched off."))
+        assertTrue(visible(a, "Use Song Home"))
+        assertFalse(visible(a, "Use BYD home screen"))
+    }
+
+    @Test fun missingHomeSettingsExplainsClearDefaults() {
+        HomeSwitch.handBackToByd(app, "x")
+        val a = open()
+        shadowOf(app).checkActivities(true)
+        click(a, "Use Song Home")
+        val m = findContaining(a, "Clear defaults")!!
+        assertEquals(
+            "If BYD's home screen opens instead of a list, go to Settings \u2192 Apps \u2192 BYD launcher \u2192 " +
+                "Open by default \u2192 Clear defaults, then press Home and choose Song Home.",
+            m.text.toString()
+        )
+        assertTrue(m.isTextSelectable)
+        assertEquals(View.VISIBLE, m.visibility)
+    }
+
+    @Test fun lookControlsAreDisabledUntilPrefsLoad() {
+        Prefs.resetForTest()
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        val a = open()
+        val controls = listOf("Choose wallpaper", "Default wallpaper").map { find(a, it) } +
+            Prefs.ACCENTS.map { findDescription(a, it.name) }
+        assertTrue(controls.all { !it.isEnabled })
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertTrue(controls.all { it.isEnabled })
+    }
+
+    @Test fun settingsNoDiskIoOnMain() {
+        val main = android.os.Looper.getMainLooper()
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = android.os.StrictMode.getThreadPolicy()
+        android.os.StrictMode.setThreadPolicy(
+            android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        val onMain = java.util.concurrent.CopyOnWriteArrayList<String>()
+        RescueScanner.factory = {
+            object : RescueScanner(File(tmp.root, "storage")) {
+                override fun findRescueFile(): File? {
+                    if (android.os.Looper.myLooper() == main) onMain.add("rescueScan")
+                    return super.findRescueFile()
+                }
+            }
+        }
+        SettingsActivity.homeResolver = {
+            if (android.os.Looper.myLooper() == main) onMain.add("homeResolver")
+            realResolver(it)
+        }
+        try {
+            val a = open()
+            click(a, "Use BYD home screen")
+            click(a, "Use Song Home")
+            click(a, "Clear")
+            click(a, "Default wallpaper")
+            click(a, "Grant")
+        } finally {
+            android.os.StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(emptyList<String>(), onMain)
+        assertEquals(emptyList<Any>(), violations)
     }
 
     @Test fun plainOpenDoesNotPrompt() {

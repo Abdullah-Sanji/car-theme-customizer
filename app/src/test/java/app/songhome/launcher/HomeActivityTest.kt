@@ -43,6 +43,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.android.controller.ActivityController
 import java.io.File
 
@@ -372,8 +373,26 @@ abstract class HomeActivityTestBase {
         assertEquals(emptyList<Intent>(), drainStarted())
     }
 
+    private fun realPng(): File = io {
+        File(tmp.root, "wp.png").also { f ->
+            val b = android.graphics.Bitmap.createBitmap(64, 32, android.graphics.Bitmap.Config.ARGB_8888)
+            b.eraseColor(0xFF336699.toInt())
+            f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun safeModeHidesWallpaper() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        val pic = realPng()
+        prefsLoaded { it.firstRunDone = true; it.wallpaperPath = pic.path }
+        val a = create().start().resume().get()
+        runBackground()
+        assertTrue(a.safeMode)
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
     @Test fun wallpaperAppliedFromPrefs() {
-        val pic = File(tmp.root, "wp.png").apply { writeBytes(ByteArray(64) { 1 }) }
+        val pic = realPng()
         prefsLoaded { it.firstRunDone = true; it.wallpaperPath = pic.path }
         val a = create().start().resume().visible().get()
         val view = a.findViewById<ImageView>(R.id.wallpaper)
@@ -433,11 +452,13 @@ abstract class HomeActivityTestBase {
 }
 
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeActivityLandscapeTest : HomeActivityTestBase() {
     override val expectedOrientation = Configuration.ORIENTATION_LANDSCAPE
 }
 
 @Config(sdk = [29], qualifiers = "w720dp-h1280dp-port-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeActivityPortraitTest : HomeActivityTestBase() {
     override val expectedOrientation = Configuration.ORIENTATION_PORTRAIT
 }

@@ -112,19 +112,102 @@ class WallpaperPickerTest {
         assertArrayEquals(second.readBytes(), stored.readBytes())
     }
 
-    @Test fun decodeDownsamplesTowardsScreenSize() {
-        val big = png("big.png", 1920, 1080)
-        val bmp = io { WallpaperFiles.decode(big.path, 480, 270) }!!
-        assertEquals(480, bmp.width) // 1920 / 4: the largest step that stays >= the target
-        assertEquals(270, bmp.height)
-        val small = png("small.png", 100, 50)
-        val same = io { WallpaperFiles.decode(small.path, 480, 270) }!!
-        assertEquals(100, same.width) // never upsampled
+    private fun writePng(path: String, w: Int, h: Int, withPixels: Boolean): File {
+        val f = File(tmp.root, path).apply { parentFile!!.mkdirs() }
+        val ihdr = java.io.ByteArrayOutputStream().also { o ->
+            java.io.DataOutputStream(o).apply { writeInt(w); writeInt(h); writeByte(8); writeByte(0); writeByte(0); writeByte(0); writeByte(0) }
+        }.toByteArray()
+        fun chunk(out: java.io.DataOutputStream, type: String, data: ByteArray) {
+            out.writeInt(data.size)
+            out.writeBytes(type)
+            out.write(data)
+            val crc = java.util.zip.CRC32().apply { update(type.toByteArray()); update(data) }
+            out.writeInt(crc.value.toInt())
+        }
+        java.io.DataOutputStream(f.outputStream()).use { o ->
+            o.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+            chunk(o, "IHDR", ihdr)
+            if (withPixels) {
+                val z = java.io.ByteArrayOutputStream()
+                java.util.zip.DeflaterOutputStream(z).use { d ->
+                    val row = ByteArray(w + 1) // filter 0 + grey pixels
+                    repeat(h) { d.write(row) }
+                }
+                chunk(o, "IDAT", z.toByteArray())
+            }
+            chunk(o, "IEND", ByteArray(0))
+        }
+        return f
+    }
+
+    /** A real, fully decodable grey PNG (uniform: tiny on disk). */
+    private fun bigPng(path: String, w: Int, h: Int) = writePng(path, w, h, true)
+
+    /** Same as [bigPng]; named for tests that only read the header. */
+    private fun headerPng(path: String, w: Int, h: Int) = writePng(path, w, h, true)
+
+    // Robolectric screen for these tests: 1920 x 1080, so the side cap is 3840.
+    private val dm get() = app.resources.displayMetrics
+
+    @Test fun panoramaIsDownsampledWithinCap() {
+        val p = headerPng("pano.png", 20000, 3000)
+        val s = WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels)!!
+        assertEquals(8, s) // 2500 x 375
+        assertTrue(20000 / s <= 2 * 1920)
+        val real = bigPng("pano_real.png", 12000, 1500)
+        val bmp = io { WallpaperFiles.decode(real.path, dm.widthPixels, dm.heightPixels) }!!
+        assertEquals(3000, bmp.width)
+        assertEquals(375, bmp.height)
+    }
+
+    @Test fun tallImageIsDownsampledWithinCap() {
+        val p = headerPng("tall.png", 3000, 20000)
+        assertEquals(8, WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels))
+        val real = bigPng("tall_real.png", 1500, 12000)
+        val bmp = io { WallpaperFiles.decode(real.path, dm.widthPixels, dm.heightPixels) }!!
+        assertEquals(375, bmp.width)
+        assertEquals(3000, bmp.height)
+    }
+
+    @Test fun ordinaryLargePhotoIsDownsampled() {
+        val p = headerPng("photo.png", 3800, 2100)
+        val s = WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels)!!
+        assertTrue("sample $s", s >= 2)
+        assertTrue(3800 / s >= dm.widthPixels / 2 && 2100 / s >= dm.heightPixels / 2)
+        assertTrue((3800 / s).toLong() * (2100 / s) * 4 <= WallpaperFiles.MAX_BITMAP_BYTES)
+        val real = bigPng("photo_real.png", 3800, 2100)
+        val bmp = io { WallpaperFiles.decode(real.path, dm.widthPixels, dm.heightPixels) }!!
+        assertEquals(1900, bmp.width)
+        assertEquals(1050, bmp.height)
+    }
+
+    @Test fun screenSizedImageIsNotSampled() {
+        assertEquals(1, WallpaperFiles.plan(headerPng("hd.png", 1920, 1080).path, dm.widthPixels, dm.heightPixels))
+    }
+
+    @Test fun oversizedAfterCapIsRejected() {
+        val p = headerPng("huge.png", 12000, 9000)
+        assertNull(WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels))
+        assertNull(io { WallpaperFiles.decode(p.path, dm.widthPixels, dm.heightPixels) })
+        assertThrows(Exception::class.java) { io { WallpaperFiles.install(app, p) } }
+        assertFalse(File(filesDir, "wallpaper").exists())
     }
 
     @Test fun decodeOfGarbageIsNull() {
-        assertNull(io { WallpaperFiles.decode(file("x.png", "nope").path, 480, 270) })
-        assertNull(io { WallpaperFiles.decode(File(tmp.root, "missing.png").path, 480, 270) })
+        assertNull(io { WallpaperFiles.decode(file("x.png", "nope nope nope nope").path, 1920, 1080) })
+        assertNull(io { WallpaperFiles.decode(File(tmp.root, "missing.png").path, 1920, 1080) })
+    }
+
+    @Test fun concurrentInstallsLeaveOneCompleteFile() {
+        val a = png("a.png", 300, 200, 0xFFFF0000.toInt())
+        val b = png("b.png", 200, 300, 0xFF00FF00.toInt())
+        val threads = (0 until 8).map { i ->
+            Thread { WallpaperFiles.install(app, if (i % 2 == 0) a else b) }.apply { start() }
+        }
+        threads.forEach { it.join() }
+        val final = File(filesDir, "wallpaper").readBytes()
+        assertTrue(final.contentEquals(a.readBytes()) || final.contentEquals(b.readBytes()))
+        assertEquals(listOf("wallpaper"), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }
 
     @Test fun pickerListsFilesAndTapInstallsSetsPrefAndFinishes() {
@@ -158,5 +241,38 @@ class WallpaperPickerTest {
         TestSupport.idleMain()
         assertFalse(a.isFinishing)
         assertNull(Prefs.get(app)!!.wallpaperPath)
+    }
+
+    @Test fun pickerNoDiskIoOnMain() {
+        io { Prefs.load(app) }
+        val src = png("storage/ABCD-1234/a.png", 32, 16)
+        val main = android.os.Looper.getMainLooper()
+        val onMain = java.util.concurrent.CopyOnWriteArrayList<String>()
+        WallpaperFiles.factory = {
+            object : WallpaperFiles(storage, pictures) {
+                override fun list(): List<File> {
+                    if (android.os.Looper.myLooper() == main) onMain.add("list")
+                    return super.list()
+                }
+            }
+        }
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = android.os.StrictMode.getThreadPolicy()
+        android.os.StrictMode.setThreadPolicy(
+            android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        try {
+            val a = TestSupport.setUp(WallpaperPickerActivity::class.java).get()
+            TestSupport.idleMain()
+            a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+            TestSupport.idleMain()
+            assertTrue(a.isFinishing)
+        } finally {
+            android.os.StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(emptyList<String>(), onMain)
+        assertEquals(emptyList<Any>(), violations)
+        assertTrue(src.isFile)
     }
 }

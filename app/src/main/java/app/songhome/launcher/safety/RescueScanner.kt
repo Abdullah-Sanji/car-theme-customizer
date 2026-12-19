@@ -8,8 +8,8 @@ import java.io.File
  * [storageRoot] (`/storage`). `emulated` and `self` are internal storage, not a USB stick. This does
  * file IO: never call it on a main thread.
  */
-class RescueScanner(private val storageRoot: File = File("/storage")) {
-    fun findRescueFile(): File? {
+open class RescueScanner(private val storageRoot: File = File("/storage")) {
+    open fun findRescueFile(): File? {
         val volumes = try {
             storageRoot.listFiles()
         } catch (t: Throwable) {

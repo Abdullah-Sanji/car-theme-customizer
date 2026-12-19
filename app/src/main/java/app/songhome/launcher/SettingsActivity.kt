@@ -46,20 +46,41 @@ class SettingsActivity : Activity() {
     private lateinit var logText: TextView
     private lateinit var wallpaperText: TextView
     private val swatches = ArrayList<Pair<Int, View>>()
+    private lateinit var byd: TextView
+    private lateinit var song: TextView
+    private lateinit var bydRow: View
+    private lateinit var songRow: View
+    private val needsPrefs = ArrayList<View>()
     private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
+        var asked = false
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_FIRST_RUN, false) == true && !storageGranted()) {
+            asked = true
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
         }
+        setPrefsControls(false)
         Prefs.whenLoaded(this) {
             if (isDestroyed) return@whenLoaded
-            Prefs.get(this)?.let { if (!it.firstRunDone) it.firstRunDone = true }
+            Prefs.get(this)?.let {
+                if (!it.firstRunDone) {
+                    // Opened first from its own icon: still ask once, then remember.
+                    if (!asked && savedInstanceState == null && !storageGranted()) {
+                        requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+                    }
+                    it.firstRunDone = true
+                }
+            }
+            setPrefsControls(true)
             refreshLook()
         }
+    }
+
+    private fun setPrefsControls(enabled: Boolean) {
+        for (v in needsPrefs) { v.isEnabled = enabled; v.alpha = if (enabled) 1f else 0.4f }
     }
 
     override fun onResume() {
@@ -103,9 +124,30 @@ class SettingsActivity : Activity() {
         refreshLook()
     }
 
+    private enum class HomeState { CHECKING, IS_HOME, OFF, NOT_CHOSEN }
+
+    /** Which home screen is in charge. The PackageManager lookups run off the main thread. */
     private fun refreshHome() {
-        homeStatus.text = if (HomeSwitch.isOurHomeEnabled(this)) "Song Home is switched on."
-        else "Song Home is switched off. BYD's home screen is in use."
+        val ctx = applicationContext
+        Background.run {
+            val state = when {
+                !HomeSwitch.isOurHomeEnabled(ctx) -> HomeState.OFF
+                homeResolver(ctx) == ctx.packageName -> HomeState.IS_HOME
+                else -> HomeState.NOT_CHOSEN
+            }
+            Background.post { if (!isDestroyed) showHomeState(state) }
+        }
+    }
+
+    private fun showHomeState(state: HomeState) {
+        homeStatus.text = when (state) {
+            HomeState.CHECKING -> ""
+            HomeState.IS_HOME -> "Song Home is your home screen."
+            HomeState.OFF -> "Song Home is switched off."
+            HomeState.NOT_CHOSEN -> "Song Home isn't chosen as your home screen yet."
+        }
+        bydRow.visibility = if (state == HomeState.IS_HOME) View.VISIBLE else View.GONE
+        songRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN) View.VISIBLE else View.GONE
     }
 
     private fun refreshStorage() {
@@ -170,7 +212,6 @@ class SettingsActivity : Activity() {
                 if (blocked) {
                     setHomeMessage("Remove ${RescueScanner.RESCUE_FILE_NAME} from the USB drive first")
                 } else {
-                    setHomeMessage("Now choose Song Home in the list that opens.")
                     openHomeChooser()
                 }
                 refreshHome()
@@ -186,9 +227,14 @@ class SettingsActivity : Activity() {
     private fun openHomeChooser() {
         try {
             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+            setHomeMessage("Now choose Song Home in the list that opens.")
         } catch (t: Exception) { // ActivityNotFoundException (not on every DiLink build) or SecurityException
             try {
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                setHomeMessage(
+                    "If BYD's home screen opens instead of a list, go to Settings \u2192 Apps \u2192 BYD launcher \u2192 " +
+                        "Open by default \u2192 Clear defaults, then press Home and choose Song Home."
+                )
             } catch (t2: Exception) {
                 setHomeMessage("Press the Home button to choose Song Home.")
             }
@@ -248,8 +294,12 @@ class SettingsActivity : Activity() {
         val home = group()
         homeStatus = text("", 18f, Palette.textSecondary)
         home.addView(row(null, homeStatus))
-        home.addView(row(null, button("Use BYD home screen") { useByd() }))
-        home.addView(row(null, button("Use Song Home") { useSongHome() }), rowLp().apply { bottomMargin = dpi(12) })
+        byd = button("Use BYD home screen") { useByd() }
+        song = button("Use Song Home") { useSongHome() }
+        bydRow = row(null, byd).apply { visibility = View.GONE }
+        songRow = row(null, song).apply { visibility = View.GONE }
+        home.addView(bydRow, rowLp().apply { bottomMargin = dpi(12) })
+        home.addView(songRow, rowLp().apply { bottomMargin = dpi(12) })
         homeMessage = text("", 18f, Palette.textPrimary).apply { setTextIsSelectable(true) }
         homeMessage.visibility = View.GONE
         home.addView(homeMessage, rowLp().apply { bottomMargin = dpi(16) })
@@ -286,7 +336,11 @@ class SettingsActivity : Activity() {
         val look = group()
         wallpaperText = text("", 18f, Palette.textSecondary)
         look.addView(row("Wallpaper", null, wallpaperText))
-        look.addView(row(null, button("Choose wallpaper") { chooseWallpaper() }, button("Default wallpaper") { defaultWallpaper() }))
+        val chooseBtn = button("Choose wallpaper") { chooseWallpaper() }
+        val defaultBtn = button("Default wallpaper") { defaultWallpaper() }
+        needsPrefs.add(chooseBtn)
+        needsPrefs.add(defaultBtn)
+        look.addView(row(null, chooseBtn, defaultBtn))
         look.addView(text("Accent colour", 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
         val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         for (p in Prefs.ACCENTS) {
@@ -297,6 +351,7 @@ class SettingsActivity : Activity() {
                 setOnClickListener { pickAccent(p.color) }
             }
             swatches.add(p.color to v)
+            needsPrefs.add(v)
             sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
         }
         look.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
@@ -397,5 +452,13 @@ class SettingsActivity : Activity() {
         private const val REQ_STORAGE = 1
         private const val REQ_WALLPAPER = 2
         private val PROBLEM = 0xFFFF5A5F.toInt()
+
+        /** Package of the activity HOME currently resolves to (null if none). Test seam. */
+        @Volatile
+        var homeResolver: (android.content.Context) -> String? = { c ->
+            c.packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
+            )?.activityInfo?.packageName
+        }
     }
 }

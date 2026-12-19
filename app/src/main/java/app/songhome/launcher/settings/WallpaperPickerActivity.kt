@@ -74,7 +74,7 @@ class WallpaperPickerActivity : Activity() {
         val ctx = applicationContext
         Background.run(onError = {
             busy = false
-            if (!isDestroyed) status.text = "Could not use ${file.name}. Choose another picture."
+            if (!isDestroyed) status.text = "Could not use ${file.name} (not a picture, or too big). Choose another picture."
         }) {
             val stored = WallpaperFiles.install(ctx, file)
             Background.post {
