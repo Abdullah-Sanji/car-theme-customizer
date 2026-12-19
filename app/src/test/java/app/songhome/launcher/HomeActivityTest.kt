@@ -29,6 +29,9 @@ import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.ui.Palette
+import android.widget.ImageView
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -337,6 +340,88 @@ abstract class HomeActivityTestBase {
         }
         assertEquals(emptyList<String>(), onMain)
         assertEquals(emptyList<Any>(), violations)
+    }
+
+    private fun prefsLoaded(block: (Prefs) -> Unit = {}): Prefs = io {
+        app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+        Prefs.load(app).also(block)
+    }
+
+    private fun drainStarted(): List<Intent> {
+        val l = ArrayList<Intent>()
+        while (true) l.add(shadowOf(app).nextStartedActivity ?: return l)
+    }
+
+    @Test fun firstRunOpensSettingsOnce() {
+        val c = create().start().resume()
+        runBackground() // prefs load off the main thread, then Home reacts
+        val started = drainStarted()
+        assertEquals(1, started.size)
+        assertEquals(SettingsActivity::class.java.name, started[0].component!!.className)
+        assertTrue(started[0].getBooleanExtra(SettingsActivity.EXTRA_FIRST_RUN, false))
+        assertTrue(Prefs.get(app)!!.firstRunDone)
+        c.recreate() // rotation before Settings even shows
+        runBackground()
+        assertEquals(emptyList<Intent>(), drainStarted())
+    }
+
+    @Test fun noFirstRunSettingsOnceDone() {
+        prefsLoaded { it.firstRunDone = true }
+        create().start().resume()
+        runBackground()
+        assertEquals(emptyList<Intent>(), drainStarted())
+    }
+
+    @Test fun wallpaperAppliedFromPrefs() {
+        val pic = File(tmp.root, "wp.png").apply { writeBytes(ByteArray(64) { 1 }) }
+        prefsLoaded { it.firstRunDone = true; it.wallpaperPath = pic.path }
+        val a = create().start().resume().visible().get()
+        val view = a.findViewById<ImageView>(R.id.wallpaper)
+        assertEquals(View.GONE, view.visibility)
+        runBackground()
+        assertEquals(View.VISIBLE, view.visibility)
+        assertNotNull(view.drawable)
+        assertEquals(ImageView.ScaleType.CENTER_CROP, view.scaleType)
+    }
+
+    @Test fun noWallpaperKeepsPlainBackground() {
+        prefsLoaded { it.firstRunDone = true }
+        val a = create().start().resume().get()
+        runBackground()
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
+    @Test fun accentFromPrefsIsUsedEvenIfPrefsLoadAfterStart() {
+        prefsLoaded { it.firstRunDone = true; it.accent = 0xFF1FC7B6.toInt() }
+        Prefs.resetForTest() // fresh process: not loaded yet, palette still default
+        val c = create().start().resume()
+        val first = c.get()
+        runBackground()
+        assertEquals(0xFF1FC7B6.toInt(), Palette.accent)
+        assertTrue("rebuilt with the loaded accent", first.isDestroyed || first.isFinishing)
+    }
+
+    @Test fun accentChangeAppliesOnResume() {
+        val prefs = prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        assertFalse(before.isFinishing)
+        prefs.accent = 0xFFFFB020.toInt() // Settings, then back to Home
+        c.pause().resume()
+        runBackground()
+        assertTrue("recreated to pick up the new look", before.isDestroyed || before.isFinishing)
+        assertEquals(0xFFFFB020.toInt(), Palette.accent)
+    }
+
+    @Test fun resumeWithoutPrefChangeDoesNotRecreate() {
+        prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        c.pause().resume()
+        runBackground()
+        assertFalse(before.isDestroyed || before.isFinishing)
     }
 
     @Test fun inflatesInExpectedOrientation() {

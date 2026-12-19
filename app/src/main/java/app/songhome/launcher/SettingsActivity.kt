@@ -1,12 +1,401 @@
 package app.songhome.launcher
 
+import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.app.NotificationManagerCompat
+import app.songhome.launcher.safety.HomeSwitch
+import app.songhome.launcher.safety.RescueScanner
+import app.songhome.launcher.safety.SafetyLog
+import app.songhome.launcher.safety.SafetyPolicy
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.WallpaperFiles
+import app.songhome.launcher.settings.WallpaperPickerActivity
+import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.dpi
+import app.songhome.launcher.ui.ripple
+import app.songhome.launcher.ui.roundRect
 
-/** Stub so the app is reachable from the app list even after hand-back; Task 9 implements it. */
+/**
+ * Settings: switch between BYD's home screen and Song Home, check the freeze protections, and
+ * personalise the look. It has its own LAUNCHER entry, so it stays reachable after a hand-back.
+ * Nothing here touches the disk on the main thread.
+ */
 class SettingsActivity : Activity() {
+    private lateinit var homeStatus: TextView
+    private lateinit var homeMessage: TextView
+    private lateinit var storageStatus: TextView
+    private lateinit var storageButton: TextView
+    private lateinit var storageAdb: TextView
+    private lateinit var musicStatus: TextView
+    private lateinit var musicButton: TextView
+    private lateinit var musicAdb: TextView
+    private lateinit var logText: TextView
+    private lateinit var wallpaperText: TextView
+    private val swatches = ArrayList<Pair<Int, View>>()
+    private var busy = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setTitle(R.string.settings_title)
+        Prefs.ensureLoading(this)
+        setContentView(buildUi())
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_FIRST_RUN, false) == true && !storageGranted()) {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+        }
+        Prefs.whenLoaded(this) {
+            if (isDestroyed) return@whenLoaded
+            Prefs.get(this)?.let { if (!it.firstRunDone) it.firstRunDone = true }
+            refreshLook()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    @Deprecated("Activity result API (androidx.activity) is not on the classpath")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        refreshLook() // onResume refreshes the rest
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_STORAGE) return
+        refreshStorage()
+        val denied = grantResults.isEmpty() || grantResults[0] != PackageManager.PERMISSION_GRANTED
+        // Denied and the system will not ask again: only ADB can grant it now.
+        if (denied && !shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)) {
+            storageAdb.visibility = View.VISIBLE
+        }
+    }
+
+    // ---- status -------------------------------------------------------------------------------
+
+    private fun storageGranted() =
+        checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun musicGranted() = try {
+        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+    } catch (t: Throwable) {
+        false
+    }
+
+    private fun refresh() {
+        refreshHome()
+        refreshStorage()
+        refreshMusic()
+        refreshLog()
+        refreshLook()
+    }
+
+    private fun refreshHome() {
+        homeStatus.text = if (HomeSwitch.isOurHomeEnabled(this)) "Song Home is switched on."
+        else "Song Home is switched off. BYD's home screen is in use."
+    }
+
+    private fun refreshStorage() {
+        val ok = storageGranted()
+        setStatus(storageStatus, ok, "Allowed", "Not allowed")
+        storageButton.visibility = if (ok) View.GONE else View.VISIBLE
+        if (ok) storageAdb.visibility = View.GONE
+    }
+
+    private fun refreshMusic() {
+        val ok = musicGranted()
+        setStatus(musicStatus, ok, "Allowed", "Not allowed")
+        musicButton.visibility = if (ok) View.GONE else View.VISIBLE
+        if (ok) musicAdb.visibility = View.GONE
+    }
+
+    private fun refreshLog() {
+        val ctx = applicationContext
+        Background.run {
+            val log = SafetyLog.forContext(ctx).events()
+            val now = System.currentTimeMillis()
+            val recent = log.count { it.atMillis <= now && it.atMillis >= now - SafetyPolicy.WINDOW_MS }
+            Background.post {
+                if (!isDestroyed) logText.text = "$recent in the last 10 minutes, ${log.size} in total"
+            }
+        }
+    }
+
+    private fun refreshLook() {
+        val prefs = Prefs.get(this)
+        wallpaperText.text = if (prefs?.wallpaperPath != null) "A picture is set." else "Using the default background."
+        val accent = prefs?.accent ?: Palette.accent
+        for ((color, v) in swatches) v.background = swatch(color, color == accent)
+    }
+
+    private fun setStatus(v: TextView, ok: Boolean, good: String, bad: String) {
+        v.text = if (ok) good else bad
+        v.setTextColor(if (ok) Palette.accent else PROBLEM)
+    }
+
+    // ---- actions ------------------------------------------------------------------------------
+
+    private fun useByd() {
+        val ctx = applicationContext
+        Background.run {
+            HomeSwitch.handBackToByd(ctx, "chosen in settings")
+            Background.post { if (!isDestroyed) { setHomeMessage(""); refreshHome() } }
+        }
+    }
+
+    private fun useSongHome() {
+        if (busy) return
+        busy = true
+        val ctx = applicationContext
+        Background.run(onError = { busy = false; if (!isDestroyed) setHomeMessage("Could not switch on Song Home.") }) {
+            // Never re-enable while the rescue file is on a USB drive: it would hand straight back.
+            val blocked = RescueScanner.factory().findRescueFile() != null
+            if (!blocked) HomeSwitch.enableOurHome(ctx)
+            Background.post {
+                busy = false
+                if (isDestroyed) return@post
+                if (blocked) {
+                    setHomeMessage("Remove ${RescueScanner.RESCUE_FILE_NAME} from the USB drive first")
+                } else {
+                    setHomeMessage("Now choose Song Home in the list that opens.")
+                    openHomeChooser()
+                }
+                refreshHome()
+            }
+        }
+    }
+
+    private fun setHomeMessage(s: String) {
+        homeMessage.text = s
+        homeMessage.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun openHomeChooser() {
+        try {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (t: Exception) { // ActivityNotFoundException (not on every DiLink build) or SecurityException
+            try {
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+            } catch (t2: Exception) {
+                setHomeMessage("Press the Home button to choose Song Home.")
+            }
+        }
+    }
+
+    private fun grantStorage() {
+        requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+    }
+
+    private fun openMusicAccess() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (e: ActivityNotFoundException) {
+            musicAdb.visibility = View.VISIBLE
+        } catch (e: SecurityException) {
+            musicAdb.visibility = View.VISIBLE
+        }
+    }
+
+    private fun clearLog() {
+        val ctx = applicationContext
+        Background.run {
+            SafetyLog.forContext(ctx).clear()
+            Background.post { if (!isDestroyed) refreshLog() }
+        }
+    }
+
+    private fun chooseWallpaper() {
+        startActivityForResult(Intent(this, WallpaperPickerActivity::class.java), REQ_WALLPAPER)
+    }
+
+    private fun defaultWallpaper() {
+        val prefs = Prefs.get(this) ?: return
+        prefs.wallpaperPath = null
+        val ctx = applicationContext
+        Background.run { WallpaperFiles.deleteStored(ctx) }
+        refreshLook()
+    }
+
+    private fun pickAccent(color: Int) {
+        val prefs = Prefs.get(this) ?: return
+        prefs.accent = color
+        recreate() // restyle this screen with the new accent
+    }
+
+    // ---- UI -----------------------------------------------------------------------------------
+
+    private fun buildUi(): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val dm = resources.displayMetrics
+        val width = minOf(dm.widthPixels - dpi(32), dpi(760))
+        col.addView(text("Song Home Settings", 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+
+        // 1. Home screen
+        col.addView(sectionTitle("Home screen"), lp(top = 24, bottom = 8))
+        val home = group()
+        homeStatus = text("", 18f, Palette.textSecondary)
+        home.addView(row(null, homeStatus))
+        home.addView(row(null, button("Use BYD home screen") { useByd() }))
+        home.addView(row(null, button("Use Song Home") { useSongHome() }), rowLp().apply { bottomMargin = dpi(12) })
+        homeMessage = text("", 18f, Palette.textPrimary).apply { setTextIsSelectable(true) }
+        homeMessage.visibility = View.GONE
+        home.addView(homeMessage, rowLp().apply { bottomMargin = dpi(16) })
+        col.addView(home, lp())
+
+        // 2. Protection status
+        col.addView(sectionTitle("Protection status"), lp(top = 24, bottom = 8))
+        val prot = group()
+        storageStatus = text("", 20f, Palette.textPrimary, bold = true)
+        storageButton = button("Grant") { grantStorage() }
+        prot.addView(row("Storage permission", "Needed for the USB rescue file.", storageStatus, storageButton))
+        storageAdb = adbText("Android will not ask again. Grant it from a computer:\n" +
+            "adb shell pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE")
+        prot.addView(storageAdb, rowLp())
+        musicStatus = text("", 20f, Palette.textPrimary, bold = true)
+        musicButton = button("Open") { openMusicAccess() }
+        prot.addView(row("Music access", "Lets the music card show what is playing.", musicStatus, musicButton))
+        musicAdb = adbText("This screen is missing on this unit. Grant it from a computer:\n" +
+            "adb shell cmd notification allow_listener " +
+            "app.songhome.launcher/app.songhome.launcher.media.MediaListenerService")
+        prot.addView(musicAdb, rowLp())
+        logText = text("", 18f, Palette.textPrimary, bold = true)
+        prot.addView(row("Safety log", "Crashes and freezes Song Home recorded.", button("Clear") { clearLog() }))
+        prot.addView(logText, rowLp())
+        prot.addView(text(
+            "If Song Home ever gets stuck: put an empty file named ${RescueScanner.RESCUE_FILE_NAME} on a USB drive, " +
+                "plug it in, and restart the screen. BYD's home screen comes back.",
+            18f, Palette.textSecondary
+        ), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
+        col.addView(prot, lp())
+
+        // 3. Look
+        col.addView(sectionTitle("Look"), lp(top = 24, bottom = 8))
+        val look = group()
+        wallpaperText = text("", 18f, Palette.textSecondary)
+        look.addView(row("Wallpaper", null, wallpaperText))
+        look.addView(row(null, button("Choose wallpaper") { chooseWallpaper() }, button("Default wallpaper") { defaultWallpaper() }))
+        look.addView(text("Accent colour", 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        for (p in Prefs.ACCENTS) {
+            val v = View(this).apply {
+                contentDescription = p.name
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { pickAccent(p.color) }
+            }
+            swatches.add(p.color to v)
+            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
+        }
+        look.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
+        col.addView(look, lp())
+
+        col.addView(text("Song Home version ${versionName()}", 16f, Palette.textSecondary).apply {
+            gravity = Gravity.CENTER
+        }, lp(top = 24, bottom = 32))
+
+        val holder = FrameLayout(this)
+        holder.addView(col, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        holder.setPadding(0, dpi(24), 0, 0)
+        return ScrollView(this).apply {
+            setBackgroundColor(Palette.background)
+            isFillViewport = true
+            addView(holder)
+        }
+    }
+
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (t: Exception) {
+        "?"
+    }
+
+    private fun lp(top: Int = 0, bottom: Int = 0) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dpi(top); bottomMargin = dpi(bottom) }
+
+    private fun rowLp() =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+
+    private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s
+        textSize = sp
+        setTextColor(color)
+        if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+
+    private fun group() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundRect(Palette.card, dpi(24).toFloat())
+    }
+
+    private fun adbText(s: String) = text(s, 16f, Palette.textPrimary).apply {
+        setTextIsSelectable(true)
+        visibility = View.GONE
+        typeface = android.graphics.Typeface.MONOSPACE
+        setPadding(0, 0, 0, dpi(12))
+    }
+
+    /** A row at least 72 dp tall: optional label + sub line on the left, views on the right. */
+    private fun row(label: String?, sub: String?, vararg right: View): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dpi(72)
+        layoutParams = rowLp()
+        if (label != null || sub != null) {
+            val left = LinearLayout(this@SettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+            if (label != null) left.addView(text(label, 22f, Palette.textPrimary))
+            if (sub != null) left.addView(text(sub, 16f, Palette.textSecondary))
+            addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        for (v in right) addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { leftMargin = dpi(16) })
+    }
+
+    private fun row(label: String?, vararg right: View): View = row(label, null, *right)
+
+    private fun button(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 20f
+        gravity = Gravity.CENTER
+        minHeight = dpi(56)
+        minimumWidth = dpi(96)
+        setPadding(dpi(24), 0, dpi(24), 0)
+        isClickable = true
+        isFocusable = true
+        setTextColor(onAccent(Palette.accent))
+        background = ripple(dpi(28).toFloat(), roundRect(Palette.accent, dpi(28).toFloat()))
+        setOnClickListener { onClick() }
+    }
+
+    private fun swatch(color: Int, selected: Boolean) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(color)
+        if (selected) setStroke(dpi(5), Color.WHITE) else setStroke(dpi(2), 0x44FFFFFF)
+    }
+
+    private fun onAccent(c: Int) = if (Color.luminance(c) > 0.45f) 0xFF0E1116.toInt() else Color.WHITE
+
+    companion object {
+        /** Set by HomeActivity on first run: ask for the storage permission straight away. */
+        const val EXTRA_FIRST_RUN = "app.songhome.launcher.FIRST_RUN"
+        private const val REQ_STORAGE = 1
+        private const val REQ_WALLPAPER = 2
+        private val PROBLEM = 0xFFFF5A5F.toInt()
     }
 }

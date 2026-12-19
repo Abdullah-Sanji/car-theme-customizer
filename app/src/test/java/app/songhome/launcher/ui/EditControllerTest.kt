@@ -15,6 +15,7 @@ import app.songhome.launcher.FakeMediaSource
 import app.songhome.launcher.HomeActivity
 import app.songhome.launcher.R
 import app.songhome.launcher.TestSupport
+import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
@@ -83,6 +84,7 @@ class EditControllerTest {
         LayoutSaves.resetForTest()
         LayoutSaves.executor = offMainSync
         io { File(app.filesDir, "layouts").deleteRecursively() }
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit(); Prefs.load(app).firstRunDone = true } // no first-run Settings
     }
 
     @After fun tearDown() {
@@ -801,7 +803,11 @@ class EditControllerPortraitTest {
         RescueScanner.factory = { RescueScanner(File(app.cacheDir, "no-storage")) }
         LayoutSaves.resetForTest()
         LayoutSaves.executor = Executor { r -> Thread(r).apply { start(); join() } }
-        Thread { File(app.filesDir, "layouts").deleteRecursively() }.apply { start(); join() }
+        Thread {
+            File(app.filesDir, "layouts").deleteRecursively()
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+            Prefs.load(app).firstRunDone = true // no first-run Settings
+        }.apply { start(); join() }
     }
 
     @After fun tearDown() {

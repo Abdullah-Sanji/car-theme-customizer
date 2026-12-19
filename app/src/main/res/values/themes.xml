@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark, no action bar. Wallpaper is not shown through yet (Task 9). -->
+    <!-- Dark, no action bar. The wallpaper (if any) is an ImageView inside the layout. -->
     <style name="Theme.SongHome.Home" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/home_background</item>
         <item name="android:colorBackground">@color/home_background</item>

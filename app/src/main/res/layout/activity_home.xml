@@ -1,41 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <TextView
-        android:id="@+id/safe_banner"
+    <!-- Wallpaper (Settings): decoded off the main thread; hidden when none is set. -->
+    <ImageView
+        android:id="@+id/wallpaper"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/safe_banner_background"
-        android:gravity="center"
-        android:padding="16dp"
-        android:text="@string/safe_mode_banner"
-        android:textColor="@color/home_text"
-        android:textSize="22sp"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
         android:visibility="gone" />
 
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <app.songhome.launcher.ui.CardGridView
-            android:id="@+id/card_area"
+        <TextView
+            android:id="@+id/safe_banner"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-        <!-- Edit mode only: top bar and card buttons over the grid. -->
-        <app.songhome.launcher.ui.EditOverlay
-            android:id="@+id/edit_overlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/safe_banner_background"
+            android:gravity="center"
+            android:padding="16dp"
+            android:text="@string/safe_mode_banner"
+            android:textColor="@color/home_text"
+            android:textSize="22sp"
             android:visibility="gone" />
-    </FrameLayout>
 
-    <app.songhome.launcher.ui.DockView
-        android:id="@+id/dock"
-        android:layout_width="match_parent"
-        android:layout_height="112dp" />
-</LinearLayout>
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <app.songhome.launcher.ui.CardGridView
+                android:id="@+id/card_area"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- Edit mode only: top bar and card buttons over the grid. -->
+            <app.songhome.launcher.ui.EditOverlay
+                android:id="@+id/edit_overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <app.songhome.launcher.ui.DockView
+            android:id="@+id/dock"
+            android:layout_width="match_parent"
+            android:layout_height="112dp" />
+    </LinearLayout>
+</FrameLayout>

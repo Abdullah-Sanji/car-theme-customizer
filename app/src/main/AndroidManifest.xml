@@ -46,7 +46,8 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:label="@string/settings_title">
+            android:label="@string/settings_title"
+            android:theme="@style/Theme.SongHome.Drawer">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -57,6 +58,12 @@
             android:name=".ui.AppDrawerActivity"
             android:exported="false"
             android:label="All apps"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
+        <activity
+            android:name=".settings.WallpaperPickerActivity"
+            android:exported="false"
+            android:label="Choose wallpaper"
             android:theme="@style/Theme.SongHome.Drawer" />
 
         <activity

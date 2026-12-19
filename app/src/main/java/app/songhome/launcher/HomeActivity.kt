@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.widget.ImageView
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
@@ -25,11 +26,14 @@ import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.WallpaperFiles
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.DockView
 import app.songhome.launcher.ui.EditController
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
+import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
@@ -52,6 +56,11 @@ class HomeActivity : Activity() {
     val safeMode: Boolean get() = startupState == StartupState.SAFE_MODE
 
     private var banner: View? = null
+
+    /** Prefs state this instance was built with; a change (Settings) recreates the activity in onResume. */
+    private var appliedVersion = 0
+    private var appliedAccent = Palette.accent
+    private var shownWallpaper: String? = null
     private var packageReceiver: BroadcastReceiver? = null
     private val listeners = ArrayList<(StartupState) -> Unit>()
 
@@ -87,7 +96,10 @@ class HomeActivity : Activity() {
         banner = findViewById(R.id.safe_banner)
         banner?.setOnClickListener { onBannerTap(ctx) }
 
+        appliedVersion = Prefs.version
+        appliedAccent = Palette.accent
         setUpHome(ctx)
+        Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
         val cached = cachedDecision
         if (cached != null) applyDecision(cached) else requestVerdict(ctx)
@@ -106,6 +118,11 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Accent or wallpaper changed in Settings: rebuild with the new look.
+        if (Prefs.version != appliedVersion && !isFinishing) {
+            recreate()
+            return
+        }
         editController?.onResume()
     }
 
@@ -162,6 +179,54 @@ class HomeActivity : Activity() {
             }
         }
         registerPackageReceiver(grid, dock)
+    }
+
+    /**
+     * Prefs are loaded (they load off the main thread at app start): rebuild if the accent they held was
+     * not yet in the palette when this instance was built, show the wallpaper, and run first-time setup.
+     */
+    private fun onPrefsLoaded(ctx: Context) {
+        if (isFinishing || isDestroyed) return
+        val prefs = Prefs.get(ctx) ?: return
+        if (Palette.accent != appliedAccent) {
+            recreate()
+            return
+        }
+        showWallpaper(ctx, prefs.wallpaperPath)
+        if (!prefs.firstRunDone) {
+            // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
+            prefs.firstRunDone = true
+            try {
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_FIRST_RUN, true))
+            } catch (t: Throwable) {
+                android.util.Log.w("SongHome", "cannot open first-run settings", t)
+            }
+        }
+    }
+
+    /** Decodes off the main thread to at most about screen size; any failure leaves the plain background. */
+    private fun showWallpaper(ctx: Context, path: String?) {
+        val view = findViewById<ImageView>(R.id.wallpaper) ?: return
+        if (path == null) {
+            view.visibility = View.GONE
+            shownWallpaper = null
+            return
+        }
+        if (path == shownWallpaper) return
+        shownWallpaper = path
+        val dm = resources.displayMetrics
+        Background.run {
+            val bmp = WallpaperFiles.decode(path, dm.widthPixels, dm.heightPixels)
+            Background.post {
+                if (isFinishing || isDestroyed || shownWallpaper != path) return@post
+                if (bmp == null) {
+                    view.visibility = View.GONE
+                } else {
+                    view.setImageBitmap(bmp)
+                    view.visibility = View.VISIBLE
+                }
+            }
+        }
     }
 
     private fun createCard(card: Card): View = when (card.type) {

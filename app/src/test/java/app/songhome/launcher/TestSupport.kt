@@ -51,6 +51,8 @@ object TestSupport {
         Background.resetForTest()
         AppCatalog.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
+        app.songhome.launcher.settings.Prefs.resetForTest()
+        app.songhome.launcher.settings.WallpaperFiles.factory = { app.songhome.launcher.settings.WallpaperFiles() }
     }
 
     fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
