@@ -124,12 +124,12 @@ class SettingsActivity : Activity() {
         refreshLook()
     }
 
-    private enum class HomeState { CHECKING, IS_HOME, OFF, NOT_CHOSEN }
+    private enum class HomeState { CHECKING, FAILED, IS_HOME, OFF, NOT_CHOSEN }
 
     /** Which home screen is in charge. The PackageManager lookups run off the main thread. */
     private fun refreshHome() {
         val ctx = applicationContext
-        Background.run {
+        Background.run(onError = { if (!isDestroyed) showHomeState(HomeState.FAILED) }) {
             val state = when {
                 !HomeSwitch.isOurHomeEnabled(ctx) -> HomeState.OFF
                 homeResolver(ctx) == ctx.packageName -> HomeState.IS_HOME
@@ -142,12 +142,14 @@ class SettingsActivity : Activity() {
     private fun showHomeState(state: HomeState) {
         homeStatus.text = when (state) {
             HomeState.CHECKING -> ""
+            HomeState.FAILED -> "Couldn't check which home screen is active."
             HomeState.IS_HOME -> "Song Home is your home screen."
             HomeState.OFF -> "Song Home is switched off."
             HomeState.NOT_CHOSEN -> "Song Home isn't chosen as your home screen yet."
         }
-        bydRow.visibility = if (state == HomeState.IS_HOME) View.VISIBLE else View.GONE
-        songRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN) View.VISIBLE else View.GONE
+        // The way back to BYD is always reachable: only a successful check may hide it.
+        bydRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN) View.GONE else View.VISIBLE
+        songRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN || state == HomeState.FAILED) View.VISIBLE else View.GONE
     }
 
     private fun refreshStorage() {
@@ -296,7 +298,7 @@ class SettingsActivity : Activity() {
         home.addView(row(null, homeStatus))
         byd = button("Use BYD home screen") { useByd() }
         song = button("Use Song Home") { useSongHome() }
-        bydRow = row(null, byd).apply { visibility = View.GONE }
+        bydRow = row(null, byd)
         songRow = row(null, song).apply { visibility = View.GONE }
         home.addView(bydRow, rowLp().apply { bottomMargin = dpi(12) })
         home.addView(songRow, rowLp().apply { bottomMargin = dpi(12) })

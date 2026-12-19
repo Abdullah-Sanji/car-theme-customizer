@@ -251,6 +251,22 @@ abstract class SettingsActivityTestBase {
         assertTrue(visible(a, "Use Song Home"))
     }
 
+    @Test fun byDHomeButtonVisibleWhileChecking() {
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) } // check never finishes
+        val a = open()
+        assertTrue(visible(a, "Use BYD home screen"))
+        assertTrue(queue.isNotEmpty())
+    }
+
+    @Test fun checkFailureShowsBothButtons() {
+        SettingsActivity.homeResolver = { throw IllegalStateException("pm died") }
+        val a = open()
+        assertNotNull(find(a, "Couldn't check which home screen is active."))
+        assertTrue(visible(a, "Use BYD home screen"))
+        assertTrue(visible(a, "Use Song Home"))
+    }
+
     @Test fun homeStateFollowsTheSwitchAfterClicks() {
         val a = open()
         click(a, "Use BYD home screen")

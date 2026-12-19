@@ -143,14 +143,11 @@ class WallpaperPickerTest {
     /** A real, fully decodable grey PNG (uniform: tiny on disk). */
     private fun bigPng(path: String, w: Int, h: Int) = writePng(path, w, h, true)
 
-    /** Same as [bigPng]; named for tests that only read the header. */
-    private fun headerPng(path: String, w: Int, h: Int) = writePng(path, w, h, true)
-
     // Robolectric screen for these tests: 1920 x 1080, so the side cap is 3840.
     private val dm get() = app.resources.displayMetrics
 
     @Test fun panoramaIsDownsampledWithinCap() {
-        val p = headerPng("pano.png", 20000, 3000)
+        val p = bigPng("pano.png", 20000, 3000)
         val s = WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels)!!
         assertEquals(8, s) // 2500 x 375
         assertTrue(20000 / s <= 2 * 1920)
@@ -161,7 +158,7 @@ class WallpaperPickerTest {
     }
 
     @Test fun tallImageIsDownsampledWithinCap() {
-        val p = headerPng("tall.png", 3000, 20000)
+        val p = bigPng("tall.png", 3000, 20000)
         assertEquals(8, WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels))
         val real = bigPng("tall_real.png", 1500, 12000)
         val bmp = io { WallpaperFiles.decode(real.path, dm.widthPixels, dm.heightPixels) }!!
@@ -170,7 +167,7 @@ class WallpaperPickerTest {
     }
 
     @Test fun ordinaryLargePhotoIsDownsampled() {
-        val p = headerPng("photo.png", 3800, 2100)
+        val p = bigPng("photo.png", 3800, 2100)
         val s = WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels)!!
         assertTrue("sample $s", s >= 2)
         assertTrue(3800 / s >= dm.widthPixels / 2 && 2100 / s >= dm.heightPixels / 2)
@@ -182,15 +179,22 @@ class WallpaperPickerTest {
     }
 
     @Test fun screenSizedImageIsNotSampled() {
-        assertEquals(1, WallpaperFiles.plan(headerPng("hd.png", 1920, 1080).path, dm.widthPixels, dm.heightPixels))
+        assertEquals(1, WallpaperFiles.plan(bigPng("hd.png", 1920, 1080).path, dm.widthPixels, dm.heightPixels))
     }
 
-    @Test fun oversizedAfterCapIsRejected() {
-        val p = headerPng("huge.png", 12000, 9000)
+    @Test fun sourceOver100MegapixelsIsRejected() {
+        val p = bigPng("huge.png", 12000, 9000)
         assertNull(WallpaperFiles.plan(p.path, dm.widthPixels, dm.heightPixels))
         assertNull(io { WallpaperFiles.decode(p.path, dm.widthPixels, dm.heightPixels) })
         assertThrows(Exception::class.java) { io { WallpaperFiles.install(app, p) } }
         assertFalse(File(filesDir, "wallpaper").exists())
+    }
+
+    @Test fun staleTempFilesAreDeletedOnInstall() {
+        val stale = io { File(filesDir, "wallpaper.123.tmp").apply { writeText("half a copy") } }
+        io { WallpaperFiles.install(app, png("a.png", 8, 8)) }
+        assertFalse(stale.exists())
+        assertEquals(listOf("wallpaper"), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }
 
     @Test fun decodeOfGarbageIsNull() {

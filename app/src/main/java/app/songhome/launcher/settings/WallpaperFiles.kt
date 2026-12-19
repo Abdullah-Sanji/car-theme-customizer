@@ -71,28 +71,28 @@ open class WallpaperFiles(
          * and returns the stored file. Throws if [source] is not an image that [decode] would accept
          * on this screen.
          */
-        fun install(ctx: Context, source: File): File {
+        fun install(ctx: Context, source: File): File = synchronized(installLock) {
             val dm = ctx.resources.displayMetrics
             val dir = ctx.filesDir
             dir.mkdirs()
             val target = File(dir, STORED_NAME)
+            // Leftovers from an install that died mid-copy (installs are serialized, so none is in flight).
+            dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
             val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
             try {
                 source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 if (plan(tmp.path, dm.widthPixels, dm.heightPixels) == null) {
                     throw IOException("not a usable image: ${source.name}")
                 }
-                synchronized(installLock) {
-                    try {
-                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                    } catch (e: AtomicMoveNotSupportedException) {
-                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                    }
+                try {
+                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
             } finally {
                 tmp.delete() // no-op after a successful move
             }
-            return target
+            target
         }
 
         const val MAX_BITMAP_BYTES = 24L * 1024 * 1024
@@ -101,7 +101,12 @@ open class WallpaperFiles(
         private fun looksLikeImage(path: String): Boolean = try {
             java.io.FileInputStream(path).use { f ->
                 val h = ByteArray(12)
-                val n = f.read(h)
+                var n = 0
+                while (n < h.size) {
+                    val r = f.read(h, n, h.size - n)
+                    if (r < 0) break
+                    n += r
+                }
                 n >= 12 && (
                     (h[0] == 0x89.toByte() && h[1] == 'P'.code.toByte() && h[2] == 'N'.code.toByte() && h[3] == 'G'.code.toByte()) ||
                         (h[0] == 0xFF.toByte() && h[1] == 0xD8.toByte()) ||
