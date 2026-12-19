@@ -52,6 +52,17 @@
             </intent-filter>
         </activity>
 
+        <!-- MEDIA_MOUNTED is protected (only the system sends it) and the receiver needs the real file. -->
+        <receiver
+            android:name=".safety.UsbRescueReceiver"
+            android:exported="true"
+            android:process=":guard">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_MOUNTED" />
+                <data android:scheme="file" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".safety.GuardService"
             android:exported="false"

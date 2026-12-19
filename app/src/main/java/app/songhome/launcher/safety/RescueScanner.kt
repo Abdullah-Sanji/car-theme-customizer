@@ -1,5 +1,6 @@
 package app.songhome.launcher.safety
 
+import android.util.Log
 import java.io.File
 
 /**
@@ -9,12 +10,18 @@ import java.io.File
  */
 class RescueScanner(private val storageRoot: File = File("/storage")) {
     fun findRescueFile(): File? {
-        val volumes = try { storageRoot.listFiles() } catch (t: Throwable) { null } ?: return null
+        val volumes = try {
+            storageRoot.listFiles()
+        } catch (t: Throwable) {
+            Log.w(GuardService.TAG, "cannot list $storageRoot", t)
+            null
+        } ?: return null
         for (volume in volumes) {
             if (volume.name == "emulated" || volume.name == "self") continue
             val entries = try {
                 if (volume.isDirectory) volume.listFiles() else null
             } catch (t: Throwable) {
+                Log.w(GuardService.TAG, "cannot list volume ${volume.name}", t)
                 null
             } ?: continue // unreadable volume: skip it, keep looking
             entries.firstOrNull { it.name.equals(RESCUE_FILE_NAME, ignoreCase = true) && it.isFile }

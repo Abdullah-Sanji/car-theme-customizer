@@ -66,4 +66,17 @@ class ManifestTest {
             .requestedPermissions?.toSet() ?: emptySet()
         assertEquals(allowed, perms)
     }
+
+    @Test fun usbRescueReceiverDeclaredInGuardProcessForMediaMounted() {
+        val cn = ComponentName(app, "app.songhome.launcher.safety.UsbRescueReceiver")
+        val info = pm.getReceiverInfo(cn, 0)
+        assertEquals("app.songhome.launcher:guard", info.processName)
+        assertTrue(info.exported)
+        val intent = Intent(Intent.ACTION_MEDIA_MOUNTED, android.net.Uri.parse("file:///storage/ABCD-1234"))
+        val hits = pm.queryBroadcastReceivers(intent, 0).filter { it.activityInfo.packageName == app.packageName }
+        assertEquals(listOf("app.songhome.launcher.safety.UsbRescueReceiver"), hits.map { it.activityInfo.name })
+        val noScheme = pm.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_MOUNTED), 0)
+            .filter { it.activityInfo.packageName == app.packageName }
+        assertTrue("file scheme must be required", noScheme.isEmpty())
+    }
 }

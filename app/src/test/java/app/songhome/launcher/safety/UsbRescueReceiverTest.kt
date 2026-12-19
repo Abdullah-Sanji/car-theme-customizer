@@ -5,8 +5,6 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.HandlerThread
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Before
@@ -25,8 +23,8 @@ import java.io.File
 class UsbRescueReceiverTest {
     @get:Rule val tmp = TemporaryFolder()
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private lateinit var thread: HandlerThread
-    private lateinit var receiver: UsbRescueReceiver
+    private val receiver = UsbRescueReceiver()
+    private val queued = ArrayList<Pair<Long, () -> Unit>>()
     private val mounted = Intent(Intent.ACTION_MEDIA_MOUNTED, Uri.parse("file:///storage/ABCD-1234"))
 
     private fun notifications() =
@@ -34,20 +32,25 @@ class UsbRescueReceiverTest {
 
     private fun deliver() {
         receiver.onReceive(app, mounted)
-        shadowOf(thread.looper).idle()
+        runQueued()
+    }
+
+    /** Runs scheduled attempts in order until none are left (the delays themselves are not slept). */
+    private fun runQueued() {
+        while (queued.isNotEmpty()) queued.removeAt(0).second.invoke()
     }
 
     @Before fun setUp() {
         UsbRescue.resetForTest()
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         RescueScanner.factory = { RescueScanner(tmp.root) }
-        thread = HandlerThread("test-guard").apply { start() }
-        receiver = UsbRescueReceiver(Handler(thread.looper))
+        queued.clear()
+        UsbRescueReceiver.scheduler = { d, t -> queued.add(d to t) }
     }
 
     @After fun tearDown() {
         RescueScanner.factory = { RescueScanner() }
-        thread.quitSafely()
+        UsbRescueReceiver.scheduler = { d, t -> }
     }
 
     private fun plantFile() {
@@ -86,7 +89,29 @@ class UsbRescueReceiverTest {
     @Test fun otherActionsAreIgnored() {
         plantFile()
         receiver.onReceive(app, Intent(Intent.ACTION_MEDIA_EJECT))
-        shadowOf(thread.looper).idle()
+        runQueued()
+        assertTrue(HomeSwitch.isOurHomeEnabled(app))
+    }
+
+    @Test fun fileAppearingLateIsFoundOnRetry() {
+        File(tmp.root, "ABCD-1234").mkdirs()
+        receiver.onReceive(app, mounted)
+        assertEquals(listOf(0L), queued.map { it.first })
+        queued.removeAt(0).second.invoke() // first scan: nothing yet
+        assertTrue(HomeSwitch.isOurHomeEnabled(app))
+        assertEquals("retry after 2 s", listOf(2_000L), queued.map { it.first })
+        plantFile()
+        queued.removeAt(0).second.invoke()
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
+        assertTrue("stops after the first hit", queued.isEmpty())
+    }
+
+    @Test fun retriesAtTwoAndThreeMoreSecondsThenGivesUp() {
+        File(tmp.root, "ABCD-1234").mkdirs()
+        receiver.onReceive(app, mounted)
+        val delays = ArrayList<Long>()
+        while (queued.isNotEmpty()) { val (d, t) = queued.removeAt(0); delays.add(d); t() }
+        assertEquals(listOf(0L, 2_000L, 3_000L), delays) // cumulative 0, 2, 5 s
         assertTrue(HomeSwitch.isOurHomeEnabled(app))
     }
 }
