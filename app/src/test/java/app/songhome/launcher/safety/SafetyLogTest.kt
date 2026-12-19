@@ -51,4 +51,26 @@ class SafetyLogTest {
         log.record(SafetyEvent(EventKind.CRASH, 1))
         assertTrue(log.events().isEmpty())
     }
+
+    @Test fun concurrentRecordsFromManyThreadsLoseNothing() {
+        val log = SafetyLog(File(tmp.root, "safety.json"))
+        val threads = (0 until 8).map { t ->
+            Thread { for (i in 0 until 2) log.record(SafetyEvent(EventKind.CRASH, (t * 10 + i).toLong())) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        val got = log.events().map { it.atMillis }.toSet()
+        val want = (0 until 8).flatMap { t -> (0 until 2).map { i -> (t * 10 + i).toLong() } }.toSet()
+        assertEquals(16, log.events().size)
+        assertEquals(want, got)
+    }
+
+    @Test fun failedWriteLeavesNoTempFile() {
+        val dir = tmp.newFolder("d")
+        // target is a non-empty directory, so the final move fails
+        val target = File(dir, "safety.json").apply { mkdirs() }
+        File(target, "child").writeText("x")
+        SafetyLog(target).record(SafetyEvent(EventKind.CRASH, 1))
+        assertEquals(emptyList<String>(), dir.list()!!.filter { it.endsWith(".tmp") })
+    }
 }
