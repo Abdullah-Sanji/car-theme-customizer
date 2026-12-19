@@ -1,0 +1,97 @@
+package app.songhome.launcher.ui.cards
+
+import android.app.Activity
+import android.view.View
+import android.widget.FrameLayout
+import app.songhome.launcher.TestSupport
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.apps.AppLauncher
+import app.songhome.launcher.ui.AppTileView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+class ShortcutsCardViewTest {
+    private lateinit var activity: Activity
+
+    @Before fun setUp() {
+        TestSupport.syncBackground()
+        activity = TestSupport.setUp(Activity::class.java).get()
+        TestSupport.installApp(activity, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
+        TestSupport.installApp(activity, "com.spotify.music", "com.spotify.music.MainActivity", "Spotify")
+    }
+
+    @After fun tearDown() = TestSupport.reset()
+
+    private fun card(apps: List<String>): ShortcutsCardView {
+        val v = ShortcutsCardView(activity, apps, AppCatalog.get(activity))
+        // Default landscape shortcuts card: 4x1 cells = 924 x 198 px.
+        activity.setContentView(FrameLayout(activity).apply { addView(v, 924, 198) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    private fun tiles(v: ShortcutsCardView) = (0 until v.childCount).map { v.getChildAt(it) }.filterIsInstance<AppTileView>()
+
+    @Test fun emptyShowsHint() {
+        val v = card(emptyList())
+        assertEquals(View.VISIBLE, v.hint.visibility)
+        assertEquals("Long-press to add apps", v.hint.text.toString())
+        assertTrue(tiles(v).isEmpty())
+    }
+
+    @Test fun missingAppIsNotShown() {
+        val v = card(listOf("com.google.android.apps.maps", "com.waze", "com.spotify.music/.MainActivity"))
+        assertEquals(listOf("Waze", "Spotify"), tiles(v).map { it.label.text.toString() })
+        assertEquals(View.GONE, v.hint.visibility)
+    }
+
+    @Test fun allMissingShowsHint() {
+        val v = card(listOf("com.not.installed"))
+        assertTrue(tiles(v).isEmpty())
+        assertEquals(View.VISIBLE, v.hint.visibility)
+    }
+
+    @Test fun tapLaunches() {
+        val v = card(listOf("com.waze"))
+        tiles(v)[0].performClick()
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals("com.waze/com.waze.FreeMapAppActivity", started.component?.flattenToString())
+        assertTrue(started.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+
+    @Test fun tilesFitTheCardWithMin64dpTargets() {
+        val v = card(listOf("com.waze", "com.spotify.music"))
+        val min = (64 * activity.resources.displayMetrics.density).toInt()
+        for (t in tiles(v)) {
+            assertTrue(t.width >= min && t.height >= min)
+            assertTrue(t.left >= 0 && t.right <= v.width && t.bottom <= v.height)
+            assertEquals(View.VISIBLE, t.label.visibility)
+        }
+    }
+
+    @Test fun uninstalledAppDisappearsOnRefresh() {
+        val v = card(listOf("com.waze", "com.spotify.music"))
+        shadowOf(activity.packageManager).removePackage("com.waze")
+        AppCatalog.get(activity).invalidate("com.waze")
+        v.refresh()
+        TestSupport.idleMain()
+        assertEquals(listOf("Spotify"), tiles(v).map { it.label.text.toString() })
+    }
+
+    @Test fun launchingAMissingAppShowsToastNotCrash() {
+        card(emptyList())
+        shadowOf(activity.application).checkActivities(true)
+        assertEquals(false, AppLauncher.launch(activity, "com.gone/com.gone.Main"))
+        assertEquals("App not available", ShadowToast.getTextOfLatestToast())
+    }
+}

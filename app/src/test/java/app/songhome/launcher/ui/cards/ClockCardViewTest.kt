@@ -1,0 +1,101 @@
+package app.songhome.launcher.ui.cards
+
+import android.app.Activity
+import android.content.Intent
+import android.provider.Settings
+import android.view.View
+import android.widget.FrameLayout
+import app.songhome.launcher.TestSupport
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+class ClockCardViewTest {
+    private lateinit var activity: Activity
+    private var now = at(14, 5)
+    private val savedTz = TimeZone.getDefault()
+    private val savedLocale = Locale.getDefault()
+
+    private fun at(h: Int, m: Int): Long = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(2026, Calendar.DECEMBER, 19, h, m)
+    }.timeInMillis
+
+    @Before fun setUp() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        Locale.setDefault(Locale.US)
+        activity = TestSupport.setUp(Activity::class.java).get()
+    }
+
+    @After fun tearDown() {
+        TestSupport.reset()
+        TimeZone.setDefault(savedTz)
+        Locale.setDefault(savedLocale)
+    }
+
+    private fun attached(): ClockCardView {
+        val v = ClockCardView(activity) { now }
+        activity.setContentView(FrameLayout(activity).apply { addView(v, 600, 420) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    private fun use24h(on: Boolean) =
+        Settings.System.putString(activity.contentResolver, Settings.System.TIME_12_24, if (on) "24" else "12")
+
+    @Test fun updatesTextOnTimeTick() {
+        use24h(true)
+        val v = attached()
+        assertEquals("14:05", v.timeView.text.toString())
+        val date = v.dateView.text.toString()
+        assert(date.contains("Saturday") && date.contains("December") && date.contains("19")) { date }
+        now = at(14, 6)
+        TestSupport.deliver(activity, Intent.ACTION_TIME_TICK)
+        TestSupport.idleMain()
+        assertEquals("14:06", v.timeView.text.toString())
+    }
+
+    @Test fun twelveHourFormatShowsAmPm() {
+        use24h(false)
+        val v = attached()
+        assertEquals("2:05 PM", v.timeView.text.toString())
+    }
+
+    @Test fun timeZoneChangeUpdates() {
+        use24h(true)
+        val v = attached()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Amman")) // UTC+3
+        TestSupport.deliver(activity, Intent.ACTION_TIMEZONE_CHANGED)
+        TestSupport.idleMain()
+        assertEquals("17:05", v.timeView.text.toString())
+    }
+
+    @Test fun stopsListeningWhenDetached() {
+        use24h(true)
+        val v = attached()
+        (v.parent as FrameLayout).removeView(v)
+        now = at(15, 0)
+        TestSupport.deliver(activity, Intent.ACTION_TIME_TICK)
+        TestSupport.idleMain()
+        assertEquals("14:05", v.timeView.text.toString())
+        assertEquals(0, shadowOf(activity.application).registeredReceivers.count { it.broadcastReceiver.javaClass.enclosingClass == ClockCardView::class.java })
+    }
+
+    @Test fun timeFitsInsideTheCard() {
+        use24h(false)
+        val v = attached()
+        assertEquals(View.VISIBLE, v.timeView.visibility)
+        assert(v.timeView.right <= v.width) { "time ${v.timeView.right} > card ${v.width}" }
+        assert(v.dateView.bottom <= v.height)
+    }
+}

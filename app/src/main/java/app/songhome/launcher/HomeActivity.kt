@@ -1,18 +1,36 @@
 package app.songhome.launcher
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.layout.Card
+import app.songhome.launcher.layout.CardType
+import app.songhome.launcher.layout.DefaultLayouts
+import app.songhome.launcher.layout.GridSpec
+import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
+import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.DockView
+import app.songhome.launcher.ui.cards.ClockCardView
+import app.songhome.launcher.ui.cards.MusicCardView
+import app.songhome.launcher.ui.cards.ShortcutsCardView
+import java.io.File
 import java.lang.ref.WeakReference
 
 enum class StartupState { PENDING, NORMAL, SAFE_MODE }
@@ -31,6 +49,7 @@ class HomeActivity : Activity() {
     val safeMode: Boolean get() = startupState == StartupState.SAFE_MODE
 
     private var banner: View? = null
+    private var packageReceiver: BroadcastReceiver? = null
     private val listeners = ArrayList<(StartupState) -> Unit>()
 
     /** Calls [listener] once when the startup state is decided; immediately if it already is. */
@@ -61,6 +80,8 @@ class HomeActivity : Activity() {
         banner = findViewById(R.id.safe_banner)
         banner?.setOnClickListener { onBannerTap(ctx) }
 
+        setUpHome(ctx)
+
         val cached = cachedDecision
         if (cached != null) applyDecision(cached) else requestVerdict(ctx)
 
@@ -72,6 +93,8 @@ class HomeActivity : Activity() {
     }
 
     override fun onDestroy() {
+        packageReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
+        packageReceiver = null
         listeners.clear()
         if (current.get() === this) current = WeakReference(null)
         super.onDestroy()
@@ -80,6 +103,58 @@ class HomeActivity : Activity() {
     @Deprecated("Home screen: back does nothing")
     override fun onBackPressed() {
         // launcher convention: back on home does nothing
+    }
+
+    /** The orientation this instance was created for (rotation recreates the activity). */
+    val orientation: Orientation
+        get() = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) Orientation.PORTRAIT
+        else Orientation.LANDSCAPE
+
+    /**
+     * Cards and dock show without waiting for the startup verdict (they are light). The layout file is
+     * read off the main thread; the grid stays empty for those few ms.
+     */
+    private fun setUpHome(ctx: Context) {
+        val grid = findViewById<CardGridView>(R.id.card_area)
+        val dock = findViewById<DockView>(R.id.dock)
+        val o = orientation
+        grid.grid = GridSpec.forOrientation(o)
+        Background.run {
+            val layout = try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
+            Background.post {
+                if (isFinishing || isDestroyed) return@post
+                grid.bind(layout, ::createCard)
+                dock.setApps(layout.dock)
+            }
+        }
+        registerPackageReceiver(grid, dock)
+    }
+
+    private fun createCard(card: Card): View = when (card.type) {
+        CardType.CLOCK -> ClockCardView(this)
+        CardType.MUSIC -> MusicCardView(this)
+        CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)
+    }
+
+    /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
+    // Export flags don't exist on API 29; package broadcasts come from the system.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerPackageReceiver(grid: CardGridView, dock: DockView) {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                AppCatalog.get(c).invalidate(i.data?.schemeSpecificPart)
+                dock.refresh()
+                for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+            }
+        }
+        registerReceiver(r, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        })
+        packageReceiver = r
     }
 
     private fun applyDecision(state: StartupState) {
@@ -116,6 +191,12 @@ class HomeActivity : Activity() {
         private var current: WeakReference<HomeActivity> = WeakReference(null)
         private var inFlight = false
         private val mainHandler = Handler(Looper.getMainLooper())
+
+        /** Reads the saved layout; runs on a background thread. Test seam. */
+        @Volatile
+        var layoutLoader: (Context, Orientation) -> HomeLayout = { ctx, o ->
+            LayoutStore(File(ctx.filesDir, "layouts")).load(o)
+        }
 
         /** Test seams; tests must restore them. */
         @Volatile

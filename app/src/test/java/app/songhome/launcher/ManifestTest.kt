@@ -79,4 +79,20 @@ class ManifestTest {
             .filter { it.activityInfo.packageName == app.packageName }
         assertTrue("file scheme must be required", noScheme.isEmpty())
     }
+
+    @Test fun mediaListenerIsBindableOnlyByTheSystem() {
+        val cn = ComponentName(app, "app.songhome.launcher.media.MediaListenerService")
+        val info = pm.getServiceInfo(cn, 0)
+        assertTrue(info.exported)
+        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", info.permission)
+        assertEquals("app.songhome.launcher", info.processName)
+        val hits = pm.queryIntentServices(Intent("android.service.notification.NotificationListenerService"), 0)
+            .filter { it.serviceInfo.packageName == app.packageName }
+        assertEquals(listOf(cn.className), hits.map { it.serviceInfo.name })
+    }
+
+    @Test fun appDrawerIsInternal() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppDrawerActivity"), 0)
+        assertFalse(info.exported)
+    }
 }

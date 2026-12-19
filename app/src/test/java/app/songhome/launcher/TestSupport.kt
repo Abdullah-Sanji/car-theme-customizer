@@ -1,0 +1,96 @@
+package app.songhome.launcher
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.os.Looper
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.media.MediaSource
+import app.songhome.launcher.media.NowPlayingState
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import java.util.concurrent.Executor
+
+/** Shared helpers for the Robolectric UI tests. */
+object TestSupport {
+    /** Background work runs on a real helper thread, synchronously; its posts wait for [idleMain]. */
+    fun syncBackground() {
+        Background.executor = Executor { r -> Thread(r).apply { start(); join() } }
+    }
+
+    private val controllers = ArrayList<ActivityController<*>>()
+
+    /** Builds and sets up an activity that [reset] destroys (so its window's resources are released). */
+    fun <T : Activity> setUp(cls: Class<T>): ActivityController<T> = track(Robolectric.buildActivity(cls).setup())
+
+    fun <T : Activity> track(c: ActivityController<T>): ActivityController<T> = c.also { controllers.add(it) }
+
+    /** Delivers [action] to the receivers registered for it, as the system would (without Robolectric's broadcast log). */
+    fun deliver(ctx: Context, action: String) {
+        val app = ctx.applicationContext as android.app.Application
+        shadowOf(app).registeredReceivers
+            .filter { it.intentFilter.hasAction(action) }
+            .forEach { it.broadcastReceiver.onReceive(it.context, Intent(action)) }
+    }
+
+    fun reset() {
+        controllers.forEach { c ->
+            try {
+                if (!c.get().isDestroyed) c.destroy()
+            } catch (e: RuntimeException) {
+                // already gone
+            }
+        }
+        controllers.clear()
+        Background.resetForTest()
+        AppCatalog.resetForTest()
+    }
+
+    fun idleMain() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** Installs a package with one launcher activity. */
+    fun installApp(ctx: Context, pkg: String, cls: String = "$pkg.Main", label: String = pkg) {
+        val spm = shadowOf(ctx.packageManager)
+        val appInfo = ApplicationInfo().apply {
+            packageName = pkg
+            enabled = true
+            nonLocalizedLabel = label
+        }
+        spm.installPackage(PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = appInfo
+        })
+        val cn = ComponentName(pkg, cls)
+        spm.addOrUpdateActivity(ActivityInfo().apply {
+            packageName = pkg
+            name = cls
+            applicationInfo = appInfo
+            nonLocalizedLabel = label
+            enabled = true
+            exported = true
+        })
+        spm.addIntentFilterForActivity(cn, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+    }
+}
+
+/** A [MediaSource] the tests drive by hand. */
+class FakeMediaSource : MediaSource {
+    var listener: ((NowPlayingState) -> Unit)? = null
+    var started = 0
+    var stopped = 0
+    val calls = ArrayList<String>()
+
+    override fun start(listener: (NowPlayingState) -> Unit) { started++; this.listener = listener }
+    override fun stop() { stopped++; listener = null }
+    override fun playPause() { calls.add("playPause") }
+    override fun next() { calls.add("next") }
+    override fun previous() { calls.add("previous") }
+
+    fun emit(s: NowPlayingState) = listener!!.invoke(s)
+}

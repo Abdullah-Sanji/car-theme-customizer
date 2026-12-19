@@ -53,6 +53,25 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.AppDrawerActivity"
+            android:exported="false"
+            android:label="All apps"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
+        <!-- Only so the user can grant notification access: MediaSessionManager needs it to show
+             other apps' media sessions. The permission attribute is required by Android (only the
+             system may bind); it is not a uses-permission. -->
+        <service
+            android:name=".media.MediaListenerService"
+            android:exported="true"
+            android:label="@string/music_access_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- MEDIA_MOUNTED is protected (only the system sends it) and the receiver needs the real file. -->
         <receiver
             android:name=".safety.UsbRescueReceiver"

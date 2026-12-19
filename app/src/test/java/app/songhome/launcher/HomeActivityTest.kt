@@ -5,6 +5,19 @@ import android.app.Application
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Looper
+import android.os.StrictMode
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.layout.DefaultLayouts
+import app.songhome.launcher.layout.GridSpec
+import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.media.NowPlaying
+import app.songhome.launcher.ui.AppDrawerActivity
+import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.DockView
+import app.songhome.launcher.ui.cards.ClockCardView
+import app.songhome.launcher.ui.cards.MusicCardView
+import app.songhome.launcher.ui.cards.ShortcutsCardView
+import java.util.concurrent.Executor
 import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -39,7 +52,12 @@ abstract class HomeActivityTestBase {
     private val queue = ArrayDeque<() -> Unit>()
     private var verdictCalls = 0
 
+    private val defaultLoader = HomeActivity.layoutLoader
+
     @Before fun setUp() {
+        TestSupport.reset()
+        Background.executor = Executor { r -> queue.addLast { r.run() } }
+        NowPlaying.factory = { FakeMediaSource() }
         UsbRescue.resetForTest()
         HomeActivity.resetForTest()
         verdictCalls = 0
@@ -50,6 +68,9 @@ abstract class HomeActivityTestBase {
     }
 
     @After fun tearDown() {
+        TestSupport.reset()
+        NowPlaying.factory = { NowPlaying(it) }
+        HomeActivity.layoutLoader = defaultLoader
         HomeActivity.resetForTest()
         HomeActivity.verdictProvider = { ctx ->
             SafetyPolicy.verdict(SafetyLog.forContext(ctx).events(), System.currentTimeMillis())
@@ -77,7 +98,7 @@ abstract class HomeActivityTestBase {
     }
 
     private fun create(): ActivityController<HomeActivity> =
-        Robolectric.buildActivity(HomeActivity::class.java).create()
+        TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).create())
     private fun banner(a: HomeActivity) = a.findViewById<View>(R.id.safe_banner)
 
     @Test fun aliasDisabledFinishesWithoutShowing() {
@@ -239,6 +260,83 @@ abstract class HomeActivityTestBase {
         val a = create().get()
         a.onBackPressed()
         assertFalse(a.isFinishing)
+    }
+
+    private val o get() = if (expectedOrientation == Configuration.ORIENTATION_PORTRAIT) Orientation.PORTRAIT else Orientation.LANDSCAPE
+
+    @Test fun homeShowsDefaultCardsInBothOrientations() {
+        val a = create().start().resume().visible().get()
+        val grid = a.findViewById<CardGridView>(R.id.card_area)
+        val dock = a.findViewById<DockView>(R.id.dock)
+        assertSame("dock's All apps shows before the layout loads", dock.allApps, dock.getChildAt(dock.childCount - 1))
+        assertEquals(GridSpec.forOrientation(o), grid.grid)
+        assertEquals(StartupState.PENDING, a.startupState) // cards do not wait for the verdict
+        runBackground()
+        val ids = (0 until grid.childCount).map { (grid.getChildAt(it).layoutParams as CardGridView.LayoutParams).card.id }
+        assertEquals(DefaultLayouts.forOrientation(o).cards.map { it.id }, ids)
+        assertTrue(grid.viewFor("clock") is ClockCardView)
+        assertTrue(grid.viewFor("music") is MusicCardView)
+        val shortcuts = grid.viewFor("shortcuts") as ShortcutsCardView
+        assertEquals(View.VISIBLE, shortcuts.hint.visibility)
+        // Laid out on the real screen: grid above the 112 dp dock, every card inside the grid.
+        assertEquals(168, dock.height)
+        assertEquals(a.window.decorView.height, grid.height + dock.height)
+        for (i in 0 until grid.childCount) {
+            val c = grid.getChildAt(i)
+            assertTrue("card $i inside grid", c.left >= 24 && c.top >= 24 && c.right <= grid.width - 24 && c.bottom <= grid.height - 24)
+            assertTrue(c.width > 0 && c.height > 0)
+        }
+    }
+
+    @Test fun defaultDockDropsAppsThatAreNotInstalled() {
+        TestSupport.installApp(app, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val dock = a.findViewById<DockView>(R.id.dock)
+        assertEquals(listOf("Waze"), dock.apps.map { it.label })
+        assertEquals(2, dock.childCount)
+    }
+
+    @Test fun layoutLoadFailureFallsBackToDefault() {
+        HomeActivity.layoutLoader = { _, _ -> throw IllegalStateException("disk gone") }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertEquals(3, a.findViewById<CardGridView>(R.id.card_area).childCount)
+    }
+
+    @Test fun noDiskReadOnMainThread() {
+        val main = Looper.getMainLooper()
+        val onMain = java.util.concurrent.CopyOnWriteArrayList<String>()
+        HomeActivity.layoutLoader = { ctx, ori ->
+            if (Looper.myLooper() == main) onMain.add("layout")
+            defaultLoader(ctx, ori)
+        }
+        AppCatalog.onBlockingCall = { if (Looper.myLooper() == main) onMain.add("packageManager") }
+        TestSupport.installApp(app, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = StrictMode.getThreadPolicy()
+        // Robolectric's java.io does not report to StrictMode, so the tripwires above do the real checking;
+        // the policy still catches anything that goes through Android's own BlockGuard hooks.
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        try {
+            val c = create().start().resume().visible()
+            runBackground()
+            c.recreate()
+            runBackground()
+            val drawer = TestSupport.setUp(AppDrawerActivity::class.java)
+            runBackground()
+            drawer.get().adapter.getView(0, null, drawer.get().grid)
+            runBackground()
+            assertTrue(drawer.get().adapter.count > 0)
+            assertEquals(listOf("Waze"), c.get().findViewById<DockView>(R.id.dock).apps.map { it.label })
+        } finally {
+            StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(emptyList<String>(), onMain)
+        assertEquals(emptyList<Any>(), violations)
     }
 
     @Test fun inflatesInExpectedOrientation() {

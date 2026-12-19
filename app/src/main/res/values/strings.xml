@@ -3,4 +3,5 @@
     <string name="app_name">Song Home</string>
     <string name="settings_title">Song Home Settings</string>
     <string name="safe_mode_banner">Safe mode: Song Home recovered from a problem. Tap to return to normal.</string>
+    <string name="music_access_label">Song Home music card</string>
 </resources>
