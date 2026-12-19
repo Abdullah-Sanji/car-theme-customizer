@@ -61,7 +61,7 @@ class ManifestTest {
 
     /** Allowlist: Task 6 adds READ_EXTERNAL_STORAGE, the notification listener adds nothing here. */
     @Test fun requestedPermissionsAreExactlyTheAllowlist() {
-        val allowed = emptySet<String>()
+        val allowed = setOf("android.permission.READ_EXTERNAL_STORAGE")
         val perms = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
             .requestedPermissions?.toSet() ?: emptySet()
         assertEquals(allowed, perms)

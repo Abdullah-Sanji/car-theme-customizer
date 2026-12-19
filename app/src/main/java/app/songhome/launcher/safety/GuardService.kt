@@ -24,6 +24,7 @@ class GuardService : Service() {
     private lateinit var handler: Handler
     private lateinit var messenger: Messenger
     private lateinit var monitor: GuardMonitor
+    private var usbReceiver: UsbRescueReceiver? = null
 
     internal val workLooper: Looper get() = thread.looper
     internal val monitorForTest: GuardMonitor get() = monitor
@@ -65,6 +66,16 @@ class GuardService : Service() {
                 isAlive = { pid -> File("/proc/$pid").exists() },
             )
             handler.postDelayed(tick, TICK_MS)
+            // A stick already plugged in when the guard starts counts too.
+            UsbRescue.scanAndHandBack(applicationContext, RescueScanner.factory())
+        }
+        // Plain registerReceiver on the guard thread's handler: the broadcast arrives there, not on main.
+        try {
+            val receiver = UsbRescueReceiver(handler)
+            registerReceiver(receiver, UsbRescueReceiver.filter(), null, handler)
+            usbReceiver = receiver
+        } catch (t: Throwable) {
+            Log.w(TAG, "could not register USB rescue receiver", t)
         }
     }
 
@@ -77,6 +88,8 @@ class GuardService : Service() {
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
+        usbReceiver?.let { try { unregisterReceiver(it) } catch (t: Throwable) { } }
+        usbReceiver = null
         handler.removeCallbacksAndMessages(null)
         thread.quitSafely() // a tick already running (kill → hand back → record) finishes first
         super.onDestroy()

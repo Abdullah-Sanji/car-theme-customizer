@@ -3,7 +3,12 @@ package app.songhome.launcher.safety
 import android.content.Intent
 import android.os.Message
 import android.os.Messenger
+import android.Manifest
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
 import org.junit.Assert.*
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -28,6 +33,28 @@ class GuardServiceTest {
         shadowOf(service.workLooper).idle()
         assertTrue(service.monitorForTest.armedForTest)
         controller.destroy()
+    }
+
+    @After fun resetScanner() {
+        RescueScanner.factory = { RescueScanner() }
+    }
+
+    @Test fun startScanHandsBackWhenFilePresent() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        UsbRescue.resetForTest()
+        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val root = java.nio.file.Files.createTempDirectory("storage").toFile()
+        try {
+            File(root, "ABCD-1234").mkdirs()
+            File(root, "ABCD-1234/RESTORE_BYD_HOME.txt").writeText("x")
+            RescueScanner.factory = { RescueScanner(root) }
+            val controller = Robolectric.buildService(GuardService::class.java).create()
+            shadowOf(controller.get().workLooper).idle()
+            assertFalse(HomeSwitch.isOurHomeEnabled(app))
+            controller.destroy()
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test fun unknownMessageIsIgnored() {
