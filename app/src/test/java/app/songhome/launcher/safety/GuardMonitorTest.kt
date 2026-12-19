@@ -77,10 +77,10 @@ class GuardMonitorTest {
 
     @Test fun firstHeartbeatSwitchesFromGraceToFreezeRule() {
         monitor.onHello(42, now)
-        advance(10_000)
+        freezeFor(10_000)
+        assertEquals(emptyList<String>(), calls)
         monitor.onHeartbeat(42, now)
-        now += SafetyPolicy.FREEZE_MS
-        monitor.tick()
+        freezeFor(SafetyPolicy.FREEZE_MS) // ticks stay on time, as in production
         assertEquals(listOf("kill:42", "record:FREEZE"), calls)
     }
 
@@ -99,8 +99,7 @@ class GuardMonitorTest {
         assertEquals(emptyList<String>(), calls)
         restarted.onHello(42, now)
         restarted.onHeartbeat(42, now)
-        now += SafetyPolicy.FREEZE_MS
-        restarted.tick()
+        repeat(5) { now += 1_000; restarted.tick() }
         assertEquals(listOf("kill:42", "record:FREEZE"), calls)
     }
 
@@ -253,5 +252,48 @@ class GuardMonitorTest {
         mono += SafetyPolicy.FREEZE_MS
         m.tick()
         assertEquals(listOf(SafetyEvent(EventKind.FREEZE, 1_700_000_000_000L)), log.events())
+    }
+
+    @Test fun systemStallDelayingGuardTickIsNotAFreeze() {
+        connect(42)
+        advance(1_000)
+        now += 30_000 // whole system paused: the guard's tick came 29 s late
+        monitor.tick()
+        assertEquals(emptyList<String>(), calls)
+        monitor.onHeartbeat(42, now) // the UI's queued beat arrives right after
+        repeat(3) { advance(1_000) }
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun realFreezeWithOnTimeTicksStillDetectedAt5s() {
+        connect(42)
+        repeat(4) { advance(1_000) }
+        assertEquals(emptyList<String>(), calls)
+        advance(1_000)
+        assertEquals(listOf("kill:42", "record:FREEZE"), calls)
+    }
+
+    @Test fun stallDuringStartupGraceExtendsGrace() {
+        monitor.onHello(42, now)
+        advance(1_000)
+        now += 20_000 // stall longer than the grace itself
+        monitor.tick()
+        assertEquals(emptyList<String>(), calls)
+        repeat(12) { advance(1_000) }
+        assertEquals(emptyList<String>(), calls)
+        repeat(3) { advance(1_000) }
+        assertEquals(listOf("kill:42", "record:FREEZE"), calls)
+    }
+
+    @Test fun realFreezeAfterAStallIsStillDetected() {
+        connect(42)
+        advance(1_000)
+        now += 10_000
+        monitor.tick()
+        monitor.onHeartbeat(42, now)
+        repeat(4) { advance(1_000) }
+        assertEquals(emptyList<String>(), calls)
+        advance(1_000)
+        assertEquals(listOf("kill:42", "record:FREEZE"), calls)
     }
 }

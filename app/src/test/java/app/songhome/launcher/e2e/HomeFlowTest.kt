@@ -269,6 +269,27 @@ abstract class HomeFlowTestBase {
         assertTrue(started.hasCategory(Intent.CATEGORY_HOME))
     }
 
+    @Test fun recoveryAfterHandBackDoesNotImmediatelyHandBackAgain() {
+        recordEvents(EventKind.FREEZE, EventKind.FREEZE)
+        assertTrue(launch().isFinishing)
+        assertFalse(aliasEnabled())
+        val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent())
+        TestSupport.track(c).setup()
+        idle()
+        fun texts(v: View): List<TextView> =
+            if (v is TextView) listOf(v)
+            else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        texts(c.get().window.decorView).first { it.text.toString() == "Use Song Home" }.performClick()
+        idle()
+        assertTrue(aliasEnabled())
+        RuntimeEnvironment.setQualifiers(ownQualifiers)
+        HomeActivity.resetForTest()
+        val again = launch()
+        assertFalse(again.isFinishing)
+        assertEquals(StartupState.NORMAL, again.startupState)
+        assertTrue(aliasEnabled())
+    }
+
     @Test fun rescueFileOnStartHandsBack() {
         shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         File(tmp.root, "storage/ABCD-1234").mkdirs()

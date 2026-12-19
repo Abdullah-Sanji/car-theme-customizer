@@ -30,6 +30,8 @@ class GuardMonitor(
     /** The pid we killed and keep re-killing while it lingers; 0 = none. */
     private var killedPid = 0
     private var lastKillAt = 0L
+    /** [clock] at the previous tick; 0 = none yet. */
+    private var lastTick = 0L
 
     fun onHello(pid: Int, now: Long = clock()) {
         uiPid = pid
@@ -51,8 +53,16 @@ class GuardMonitor(
 
     fun tick() {
         val now = clock()
+        val previous = lastTick
+        lastTick = now
         retryKill(now)
         if (!armed) return
+        // A late tick means the whole system stalled (the guard was delayed too), not just the UI.
+        // A real UI freeze leaves our ticks on time. Credit the UI with the stall before judging.
+        if (previous != 0L && now > previous && now - previous > TICK_MS + STALL_SLACK_MS) {
+            val lateness = now - previous - TICK_MS
+            if (lastBeat <= now) lastBeat = minOf(now, lastBeat + lateness)
+        }
         if (lastBeat > now) {
             // Clock went backwards: restart the count from now instead of waiting it out.
             lastBeat = now
@@ -110,5 +120,8 @@ class GuardMonitor(
         const val REASON_FROZE_TWICE = "screen froze twice"
         const val STARTUP_GRACE_MS = 15_000L
         const val KILL_RETRY_MS = 3_000L
+        /** Must match GuardService's tick period. */
+        const val TICK_MS = 1_000L
+        const val STALL_SLACK_MS = 1_000L
     }
 }

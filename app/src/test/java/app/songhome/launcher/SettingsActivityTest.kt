@@ -131,6 +131,28 @@ abstract class SettingsActivityTestBase {
         assertEquals(Settings.ACTION_HOME_SETTINGS, shadowOf(a).nextStartedActivity.action)
     }
 
+    @Test fun useSongHomeClearsTheSafetyLogFirst() {
+        io {
+            val log = SafetyLog.forContext(app)
+            log.record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000))
+            log.record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 500))
+        }
+        HomeSwitch.handBackToByd(app, "x")
+        val a = open()
+        click(a, "Use Song Home")
+        assertTrue(HomeSwitch.isOurHomeEnabled(app))
+        assertEquals(emptyList<SafetyEvent>(), io { SafetyLog.forContext(app).events() })
+    }
+
+    @Test fun rescueFileBlockKeepsTheSafetyLog() {
+        io { SafetyLog.forContext(app).record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000)) }
+        HomeSwitch.handBackToByd(app, "x")
+        File(tmp.root, "storage/ABCD-1234").mkdirs()
+        File(tmp.root, "storage/ABCD-1234/RESTORE_BYD_HOME.txt").writeText("")
+        click(open(), "Use Song Home")
+        assertEquals(1, io { SafetyLog.forContext(app).events() }.size)
+    }
+
     @Test fun useSongHomeFallsBackToHomeIntentWhenNoHomeSettingsScreen() {
         HomeSwitch.handBackToByd(app, "x")
         val a = open()

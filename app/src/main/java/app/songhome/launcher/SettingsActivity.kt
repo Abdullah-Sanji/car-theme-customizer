@@ -207,7 +207,11 @@ class SettingsActivity : Activity() {
         Background.run(onError = { busy = false; if (!isDestroyed) setHomeMessage("Could not switch on Song Home.") }) {
             // Never re-enable while the rescue file is on a USB drive: it would hand straight back.
             val blocked = RescueScanner.factory().findRescueFile() != null
-            if (!blocked) HomeSwitch.enableOurHome(ctx)
+            if (!blocked) {
+                // A deliberate re-enable acknowledges past events; otherwise 2 recent ones hand straight back.
+                SafetyLog.forContext(ctx).clear()
+                HomeSwitch.enableOurHome(ctx)
+            }
             Background.post {
                 busy = false
                 if (isDestroyed) return@post
@@ -217,6 +221,7 @@ class SettingsActivity : Activity() {
                     openHomeChooser()
                 }
                 refreshHome()
+                refreshLog()
             }
         }
     }

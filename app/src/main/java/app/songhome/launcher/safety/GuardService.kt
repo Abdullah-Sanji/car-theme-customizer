@@ -88,6 +88,6 @@ class GuardService : Service() {
         const val TAG = "SongHomeGuard"
         const val MSG_HEARTBEAT = 1
         const val MSG_HELLO = 3
-        const val TICK_MS = 1_000L
+        const val TICK_MS = GuardMonitor.TICK_MS
     }
 }
