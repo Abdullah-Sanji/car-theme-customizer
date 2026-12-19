@@ -1,5 +1,6 @@
 package app.songhome.launcher.safety
 
+import android.content.Context
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -13,12 +14,12 @@ import java.nio.file.StandardCopyOption
  * Written by two processes (UI records CRASH, :guard records FREEZE). Writers are serialized
  * in-process by [processLock] and across processes by an exclusive FileChannel lock on `<name>.lock`.
  */
-class SafetyLog(private val file: File) {
+open class SafetyLog(private val file: File) {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = ListSerializer(SafetyEvent.serializer())
 
     /** Never throws: it may run inside a dying process. */
-    fun record(e: SafetyEvent) {
+    open fun record(e: SafetyEvent) {
         try {
             locked { write((events() + e).takeLast(MAX_EVENTS)) }
         } catch (t: Throwable) {
@@ -80,6 +81,13 @@ class SafetyLog(private val file: File) {
 
     companion object {
         const val MAX_EVENTS = 20
+        const val FILE_NAME = "safety.json"
+
+        /**
+         * The one log file shared by the UI and :guard processes. `filesDir` may touch the disk:
+         * call off the main thread (or from a dying process).
+         */
+        fun forContext(ctx: Context): SafetyLog = SafetyLog(File(ctx.filesDir, FILE_NAME))
         private val processLock = Any()
     }
 }
