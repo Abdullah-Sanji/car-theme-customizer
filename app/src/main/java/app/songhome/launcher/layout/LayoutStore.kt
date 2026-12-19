@@ -12,7 +12,8 @@ class LayoutStore(private val dir: File) {
     /** Never throws: missing, unreadable or corrupt files give the default layout. */
     fun load(o: Orientation): HomeLayout = try {
         val f = file(o)
-        if (f.isFile) json.decodeFromString(HomeLayout.serializer(), f.readText())
+        val decoded = if (f.isFile) json.decodeFromString(HomeLayout.serializer(), f.readText()) else null
+        if (decoded != null && LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) decoded
         else DefaultLayouts.forOrientation(o)
     } catch (e: Exception) {
         DefaultLayouts.forOrientation(o)

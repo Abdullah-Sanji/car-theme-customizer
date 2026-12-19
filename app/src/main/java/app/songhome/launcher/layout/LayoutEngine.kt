@@ -28,6 +28,7 @@ object LayoutEngine {
 
     /** Places a new card at the first free slot (row-major scan), or null if none fits. */
     fun add(l: HomeLayout, type: CardType, g: GridSpec, newId: String): HomeLayout? {
+        if (l.cards.any { it.id == newId }) return null
         val (w, h) = if (type == CardType.SHORTCUTS) 2 to 1 else 2 to 2
         for (row in 0..g.rows - h) {
             for (col in 0..g.cols - w) {
@@ -40,6 +41,19 @@ object LayoutEngine {
 
     fun remove(l: HomeLayout, id: String): HomeLayout =
         if (l.cards.any { it.id == id }) l.copy(cards = l.cards.filter { it.id != id }) else l
+
+    /** True if every card fits the grid with size >= 1, no two overlap, and ids are unique. */
+    fun isValid(l: HomeLayout, g: GridSpec): Boolean {
+        if (l.cards.map { it.id }.toSet().size != l.cards.size) return false
+        for (c in l.cards) {
+            if (c.w < 1 || c.h < 1 || c.col < 0 || c.row < 0) return false
+            if (c.col + c.w > g.cols || c.row + c.h > g.rows) return false
+        }
+        for (i in l.cards.indices) for (j in i + 1 until l.cards.size) {
+            if (overlaps(l.cards[i], l.cards[j])) return false
+        }
+        return true
+    }
 
     private fun replace(l: HomeLayout, old: Card, new: Card): HomeLayout {
         if (new == old) return l

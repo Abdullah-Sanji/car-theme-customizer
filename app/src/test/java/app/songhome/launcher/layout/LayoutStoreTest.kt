@@ -51,4 +51,17 @@ class LayoutStoreTest {
         val s = LayoutStore(File(tmp.root, "nope"))
         assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), s.load(Orientation.PORTRAIT))
     }
+
+    @Test fun invalidLayoutFallsBackToDefault() {
+        val bad = listOf(
+            HomeLayout(listOf(Card("a", CardType.CLOCK, 7, 0, 2, 2)), emptyList()),
+            HomeLayout(listOf(Card("a", CardType.CLOCK, 0, 0, 2, 2), Card("b", CardType.MUSIC, 1, 1, 2, 2)), emptyList()),
+            HomeLayout(listOf(Card("a", CardType.CLOCK, 0, 0, 1, 1), Card("a", CardType.MUSIC, 3, 0, 1, 1)), emptyList()),
+        )
+        for (l in bad) {
+            val s = LayoutStore(tmp.newFolder())
+            s.save(Orientation.LANDSCAPE, l)
+            assertEquals(DefaultLayouts.forOrientation(Orientation.LANDSCAPE), s.load(Orientation.LANDSCAPE))
+        }
+    }
 }

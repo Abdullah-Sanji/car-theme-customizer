@@ -68,4 +68,28 @@ class LayoutEngineTest {
             }
         }
     }
+
+    @Test fun addWithDuplicateIdReturnsNull() {
+        val l = layout(Card("a", CardType.CLOCK, 0, 0, 2, 2))
+        assertNull(LayoutEngine.add(l, CardType.MUSIC, g, "a"))
+    }
+
+    @Test fun addWrapsToNextRow() {
+        val l = layout(Card("a", CardType.CLOCK, 0, 0, 8, 2))
+        val c = LayoutEngine.add(l, CardType.MUSIC, g, "n")!!.cards.last()
+        assertEquals(0, c.col); assertEquals(2, c.row)
+    }
+
+    @Test fun isValidAcceptsDefaults() {
+        for (o in Orientation.values())
+            assertTrue(LayoutEngine.isValid(DefaultLayouts.forOrientation(o), GridSpec.forOrientation(o)))
+    }
+
+    @Test fun isValidRejectsBadLayouts() {
+        assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 7, 0, 2, 2)), g))
+        assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, -1, 0, 2, 2)), g))
+        assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 0, 0, 0, 2)), g))
+        assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 0, 0, 2, 2), Card("b", CardType.MUSIC, 1, 1, 2, 2)), g))
+        assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 0, 0, 1, 1), Card("a", CardType.MUSIC, 3, 0, 1, 1)), g))
+    }
 }
