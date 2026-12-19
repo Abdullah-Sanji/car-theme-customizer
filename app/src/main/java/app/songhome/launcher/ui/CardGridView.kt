@@ -51,6 +51,8 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     fun viewFor(id: String): View? =
         (0 until childCount).map { getChildAt(it) }.firstOrNull { (it.layoutParams as? LayoutParams)?.card?.id == id }
 
+    private fun cardOf(child: View): Card? = (child.layoutParams as? LayoutParams)?.card
+
     /** Pixel rect of [card] inside this view for a [width] x [height] view. */
     fun cardRect(card: Card, width: Int = this.width, height: Int = this.height, out: Rect = Rect()): Rect {
         val g = gutterPx.toFloat()
@@ -69,7 +71,7 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         return out
     }
 
-    private fun fits(card: Card) =
+    private fun fits(card: Card?) = card != null &&
         card.col >= 0 && card.row >= 0 && card.w >= 1 && card.h >= 1 &&
             card.col + card.w <= grid.cols && card.row + card.h <= grid.rows
 
@@ -81,8 +83,11 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         setMeasuredDimension(w, h)
         for (i in 0 until childCount) {
             val child = getChildAt(i)
-            val card = (child.layoutParams as LayoutParams).card
-            if (!fits(card)) continue
+            val card = cardOf(child)
+            if (card == null || !fits(card)) {
+                child.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
+                continue
+            }
             cardRect(card, w, h, tmp)
             child.measure(
                 MeasureSpec.makeMeasureSpec(maxOf(0, tmp.width()), MeasureSpec.EXACTLY),
@@ -94,8 +99,8 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in 0 until childCount) {
             val child = getChildAt(i)
-            val card = (child.layoutParams as LayoutParams).card
-            if (!fits(card)) {
+            val card = cardOf(child)
+            if (card == null || !fits(card)) {
                 child.layout(0, 0, 0, 0)
                 continue
             }
@@ -106,7 +111,12 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
 
     override fun shouldDelayChildPressedState() = false
 
-    class LayoutParams(val card: Card) : ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+    /** [card] is null for views added without one (they are not shown). */
+    class LayoutParams(val card: Card?) : ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
 
     override fun checkLayoutParams(p: ViewGroup.LayoutParams?) = p is LayoutParams
+    override fun generateDefaultLayoutParams(): ViewGroup.LayoutParams = LayoutParams(null)
+    override fun generateLayoutParams(attrs: AttributeSet?): ViewGroup.LayoutParams = LayoutParams(null)
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?): ViewGroup.LayoutParams =
+        LayoutParams((p as? LayoutParams)?.card)
 }

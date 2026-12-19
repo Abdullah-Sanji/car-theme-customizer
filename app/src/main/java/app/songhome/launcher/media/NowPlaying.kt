@@ -1,11 +1,8 @@
 package app.songhome.launcher.media
 
-import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.HandlerThread
@@ -33,35 +30,42 @@ interface MediaSource {
 }
 
 /**
- * [MediaSource] over the system's active media sessions. Every MediaSessionManager / MediaController call
- * runs on one shared background thread: a controller call is a binder call into the playing app (often a
- * BYD app), which must never be able to stall the UI thread.
+ * [MediaSource] over the active media sessions. Every session call runs on one shared background thread
+ * (a controller call is a binder call into the playing app, often a BYD app, which must never be able to
+ * stall the UI thread). Metadata and playback state are read once per session and then taken from the
+ * callbacks, so position updates cause no further binder calls or art work.
  */
-class NowPlaying(context: Context) : MediaSource {
-    private val ctx = context.applicationContext
-    private val handler = Handler(mediaLooper())
+class NowPlaying(
+    context: Context,
+    private val sessions: MediaSessions = SystemMediaSessions(context),
+    looper: Looper = mediaLooper(),
+) : MediaSource {
+    private val handler = Handler(looper)
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile private var generation = 0
     @Volatile private var listener: ((NowPlayingState) -> Unit)? = null
 
     // Media thread only:
-    private var manager: MediaSessionManager? = null
-    private val controllers = ArrayList<MediaController>()
-    private var current: MediaController? = null
-    private var currentPlaying = false
+    private var connected = false
+    private val tracked = ArrayList<Tracked>()
+    private var current: Tracked? = null
     private var last: NowPlayingState? = null
-    private var artKey: String? = null
+    private var artSource: MediaMetadata? = null
     private var artScaled: Bitmap? = null
 
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
-        onSessions(list ?: emptyList())
-    }
+    /** One session with its last known metadata and state. */
+    private inner class Tracked(val handle: MediaSessionHandle) : MediaSessionHandle.Listener {
+        var metadata: MediaMetadata? = null
+        var state: PlaybackState? = null
+        var destroyed = false
 
-    private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = recompute()
-        override fun onMetadataChanged(metadata: MediaMetadata?) = recompute()
-        override fun onSessionDestroyed() = recompute()
+        val playing: Boolean
+            get() = state?.state == PlaybackState.STATE_PLAYING || state?.state == PlaybackState.STATE_BUFFERING
+
+        override fun onMetadata(metadata: MediaMetadata?) { this.metadata = metadata; recompute() }
+        override fun onState(state: PlaybackState?) { this.state = state; recompute() }
+        override fun onDestroyed() { destroyed = true; recompute() }
     }
 
     override fun start(listener: (NowPlayingState) -> Unit) {
@@ -76,29 +80,25 @@ class NowPlaying(context: Context) : MediaSource {
         handler.post { disconnect() }
     }
 
-    override fun playPause() = transport { c ->
-        if (currentPlaying) c.transportControls.pause() else c.transportControls.play()
-    }
+    override fun playPause() = transport { t -> if (t.playing) t.handle.pause() else t.handle.play() }
 
-    override fun next() = transport { it.transportControls.skipToNext() }
+    override fun next() = transport { it.handle.next() }
 
-    override fun previous() = transport { it.transportControls.skipToPrevious() }
+    override fun previous() = transport { it.handle.previous() }
 
-    private fun transport(action: (MediaController) -> Unit) {
+    private fun transport(action: (Tracked) -> Unit) {
         handler.post {
-            val c = current ?: return@post
-            try { action(c) } catch (e: RuntimeException) { /* the media app went away */ }
+            val t = current ?: return@post
+            try { action(t) } catch (e: RuntimeException) { /* the media app went away */ }
         }
     }
 
     private fun connect() {
         disconnect()
-        val msm = ctx.getSystemService(MediaSessionManager::class.java) ?: return publish(NowPlayingState.Idle)
-        val cn = ComponentName(ctx, MediaListenerService::class.java)
         try {
-            msm.addOnActiveSessionsChangedListener(sessionsListener, cn, handler)
-            manager = msm
-            onSessions(msm.getActiveSessions(cn))
+            val list = sessions.start(handler) { if (connected) onSessions(it) }
+            connected = true
+            onSessions(list)
         } catch (e: SecurityException) {
             publish(NowPlayingState.NoAccess)
         } catch (e: RuntimeException) {
@@ -107,58 +107,66 @@ class NowPlaying(context: Context) : MediaSource {
     }
 
     private fun disconnect() {
-        try { manager?.removeOnActiveSessionsChangedListener(sessionsListener) } catch (e: RuntimeException) { }
-        manager = null
-        controllers.forEach { safeUnregister(it) }
-        controllers.clear()
+        connected = false
+        try { sessions.stop() } catch (e: RuntimeException) { }
+        tracked.forEach { safeUnregister(it.handle) }
+        tracked.clear()
         current = null
         last = null
+        artSource = null
+        artScaled = null
     }
 
-    private fun onSessions(list: List<MediaController>) {
-        controllers.forEach { safeUnregister(it) }
-        controllers.clear()
-        for (c in list) {
+    private fun onSessions(list: List<MediaSessionHandle>) {
+        val old = tracked.associateBy { it.handle.key }
+        val next = ArrayList<Tracked>()
+        for (h in list) {
+            val keep = old[h.key]
+            if (keep != null && !keep.destroyed) {
+                next.add(keep)
+                continue
+            }
+            val t = Tracked(h)
             try {
-                c.registerCallback(callback, handler)
-                controllers.add(c)
-            } catch (e: RuntimeException) { }
+                t.metadata = h.metadata()
+                t.state = h.playbackState()
+                h.register(t, handler)
+                next.add(t)
+            } catch (e: RuntimeException) {
+                safeUnregister(h)
+            }
         }
+        val kept = next.toSet()
+        tracked.filter { it !in kept }.forEach { safeUnregister(it.handle) }
+        tracked.clear()
+        tracked.addAll(next)
         recompute()
     }
 
     private fun recompute() {
-        if (manager == null) return // stopped
-        val states = controllers.map { c -> c to (try { c.playbackState?.state } catch (e: RuntimeException) { null }) }
-        val pick = states.firstOrNull { it.second == PlaybackState.STATE_PLAYING } ?: states.firstOrNull()
-        if (pick == null) {
-            current = null
-            currentPlaying = false
-            return publish(NowPlayingState.Idle)
-        }
-        val (c, state) = pick
-        current = c
-        currentPlaying = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-        val meta = try { c.metadata } catch (e: RuntimeException) { null }
+        if (!connected) return
+        val live = tracked.filter { !it.destroyed }
+        val pick = live.firstOrNull { it.state?.state == PlaybackState.STATE_PLAYING } ?: live.firstOrNull()
+        current = pick
+        if (pick == null) return publish(NowPlayingState.Idle)
+        val meta = pick.metadata
         val title = meta?.text(MediaMetadata.METADATA_KEY_TITLE)
-            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: "Unknown title"
+            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: UNKNOWN_TITLE
         val artist = meta?.text(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
-        publish(NowPlayingState.Track(title, artist, art(meta, title, artist), currentPlaying))
+        publish(NowPlayingState.Track(title, artist, art(meta), pick.playing))
     }
 
-    /** Scaled to at most [MAX_ART_PX], reused while the track stays the same. */
-    private fun art(meta: MediaMetadata?, title: String, artist: String): Bitmap? {
-        val src = meta?.let {
-            it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        } ?: return null.also { artKey = null; artScaled = null }
-        val key = "$title\u0000$artist\u0000${src.width}x${src.height}"
-        if (key == artKey) artScaled?.let { return it }
-        artKey = key
-        artScaled = scaleArt(src)
+    /** Scaled to at most [MAX_ART_PX]; recomputed only when the metadata object changes. */
+    private fun art(meta: MediaMetadata?): Bitmap? {
+        if (meta == null) return null
+        if (meta === artSource) return artScaled
+        val src = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        artSource = meta
+        artScaled = src?.let { scaleArt(it) }
         return artScaled
     }
 
@@ -169,14 +177,15 @@ class NowPlaying(context: Context) : MediaSource {
         main.post { if (g == generation) listener?.invoke(state) }
     }
 
-    private fun safeUnregister(c: MediaController) {
-        try { c.unregisterCallback(callback) } catch (e: RuntimeException) { }
+    private fun safeUnregister(h: MediaSessionHandle) {
+        try { h.unregister() } catch (e: RuntimeException) { }
     }
 
     private fun MediaMetadata.text(key: String): String? = getText(key)?.toString()?.takeIf { it.isNotBlank() }
 
     companion object {
         const val MAX_ART_PX = 512
+        const val UNKNOWN_TITLE = "Unknown title"
 
         @Volatile private var thread: HandlerThread? = null
 

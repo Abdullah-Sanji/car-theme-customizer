@@ -70,6 +70,22 @@ class CardGridViewLandscapeTest : CardGridViewTestBase() {
         assertEquals(Rect(24 + 237, 24, 24 + 237 + 213, 222), rect(v.viewFor("ok")!!))
     }
 
+    @Test fun viewsAddedWithoutACardDoNotCrashAndAreNotShown() {
+        val v = laidOut(GridSpec.LANDSCAPE, 1920, 912, listOf(Card("a", CardType.CLOCK, 0, 0, 1, 1)))
+        val plain = View(app)
+        val withParams = View(app)
+        v.addView(plain)
+        v.addView(withParams, android.view.ViewGroup.LayoutParams(100, 100))
+        v.addView(View(app), android.widget.FrameLayout.LayoutParams(10, 10))
+        v.measure(MeasureSpec.makeMeasureSpec(1920, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(912, MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1920, 912)
+        assertEquals(4, v.childCount)
+        assertEquals(Rect(0, 0, 0, 0), rect(plain))
+        assertEquals(Rect(0, 0, 0, 0), rect(withParams))
+        assertEquals(Rect(24, 24, 237, 222), rect(v.viewFor("a")!!))
+        assertNull((plain.layoutParams as CardGridView.LayoutParams).card)
+    }
+
     @Test fun rebindReplacesCards() {
         val v = laidOut(GridSpec.LANDSCAPE, 1920, 912, listOf(Card("a", CardType.CLOCK, 0, 0, 1, 1)))
         v.bind(HomeLayout(listOf(Card("b", CardType.CLOCK, 1, 1, 1, 1), Card("c", CardType.CLOCK, 2, 2, 1, 1)), emptyList())) { View(app) }

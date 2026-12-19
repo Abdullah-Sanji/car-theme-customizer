@@ -88,6 +88,42 @@ class ShortcutsCardViewTest {
         assertEquals(listOf("Spotify"), tiles(v).map { it.label.text.toString() })
     }
 
+    @Test fun failedResolveShowsHintNotABlankCard() {
+        AppCatalog.onBlockingCall = { throw IllegalStateException("package manager died") }
+        val v = card(listOf("com.waze"))
+        AppCatalog.onBlockingCall = null
+        assertTrue(tiles(v).isEmpty())
+        assertEquals(View.VISIBLE, v.hint.visibility)
+    }
+
+    @Test fun refreshReloadsIconsEvenForTheSameApps() {
+        val v = card(listOf("com.waze"))
+        val tile = tiles(v)[0]
+        tile.icon.setImageDrawable(null) // stands for the stale icon of the old version
+        AppCatalog.get(activity).invalidate("com.waze")
+        v.refresh()
+        TestSupport.idleMain()
+        assertTrue(tiles(v)[0].icon.drawable is android.graphics.drawable.BitmapDrawable)
+    }
+
+    @Test fun moreAppsThanFitShowPlusN() {
+        for (i in 1..9) TestSupport.installApp(activity, "x.app$i", label = "X$i")
+        // 924 x 198 px card: 4 columns x 1 row.
+        val v = card((1..9).map { "x.app$it" })
+        assertEquals(3, v.visibleTiles)
+        assertEquals(View.VISIBLE, v.more.visibility)
+        assertEquals("+6", v.more.text.toString())
+        assertTrue(v.more.right <= v.width && v.more.width > 0)
+        v.more.performClick()
+        assertEquals(app.songhome.launcher.ui.AppDrawerActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+    }
+
+    @Test fun noPlusNWhenEverythingFits() {
+        val v = card(listOf("com.waze", "com.spotify.music"))
+        assertEquals(2, v.visibleTiles)
+        assertEquals(View.INVISIBLE, v.more.visibility)
+    }
+
     @Test fun launchingAMissingAppShowsToastNotCrash() {
         card(emptyList())
         shadowOf(activity.application).checkActivities(true)

@@ -34,6 +34,9 @@ class MusicCardViewTest {
         // Default landscape music card: 3x2 cells = 687 x 420 px.
         activity.setContentView(FrameLayout(activity).apply { addView(card, 687, 420) })
         TestSupport.idleMain()
+        // Robolectric never reports the window as visible (stays GONE); do what the system does on show.
+        assertEquals(0, source.started)
+        activity.window.decorView.dispatchWindowVisibilityChanged(View.VISIBLE)
     }
 
     @After fun tearDown() = TestSupport.reset()
@@ -42,6 +45,29 @@ class MusicCardViewTest {
         assertEquals(1, source.started)
         (card.parent as FrameLayout).removeView(card)
         assertEquals(1, source.stopped)
+    }
+
+    @Test fun pausesWhileWindowHiddenAndResumesWhenVisible() {
+        assertTrue(card.running)
+        card.dispatchWindowVisibilityChanged(View.GONE)
+        assertEquals(1, source.stopped)
+        assertFalse(card.running)
+        card.dispatchWindowVisibilityChanged(View.VISIBLE)
+        assertEquals(2, source.started)
+        card.dispatchWindowVisibilityChanged(View.VISIBLE) // no double start
+        assertEquals(2, source.started)
+    }
+
+    @Test fun leavesNoAccessWhenVisibleAgainAfterAccessGranted() {
+        source.emit(NowPlayingState.NoAccess)
+        assertEquals(View.VISIBLE, card.hint.visibility)
+        // The user opens Settings (Home hidden), grants access, comes back.
+        card.dispatchWindowVisibilityChanged(View.GONE)
+        card.dispatchWindowVisibilityChanged(View.VISIBLE)
+        assertEquals(2, source.started)
+        source.emit(NowPlayingState.Track("Song", "Artist", null, playing = true))
+        assertEquals(View.GONE, card.hint.visibility)
+        assertEquals("Song", card.title.text.toString())
     }
 
     @Test fun noAccessShowsHint() {

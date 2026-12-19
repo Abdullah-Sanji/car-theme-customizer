@@ -71,6 +71,27 @@ class DockViewTest {
         }
     }
 
+    @Test fun refreshReloadsIconsEvenForTheSameApps() {
+        dock.setApps(listOf("app.n1"))
+        TestSupport.idleMain()
+        val icon = slots().first() as android.widget.ImageView
+        icon.setImageDrawable(null)
+        dock.setApps(listOf("app.n1")) // same entries, no forced reload
+        TestSupport.idleMain()
+        assertEquals(null, icon.drawable)
+        dock.catalog!!.invalidate("app.n1")
+        dock.refresh()
+        TestSupport.idleMain()
+        assertTrue((slots().first() as android.widget.ImageView).drawable is android.graphics.drawable.BitmapDrawable)
+    }
+
+    @Test fun failedResolveKeepsAllApps() {
+        app.songhome.launcher.apps.AppCatalog.onBlockingCall = { throw IllegalStateException("boom") }
+        dock.setApps(listOf("app.n1"))
+        TestSupport.idleMain()
+        assertEquals(listOf(dock.allApps), slots())
+    }
+
     @Test fun allAppsOpensDrawer() {
         dock.allApps.performClick()
         assertEquals(AppDrawerActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)

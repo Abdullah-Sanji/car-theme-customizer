@@ -50,22 +50,24 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
 
     fun setApps(entries: List<String>) {
         this.entries = entries
-        refresh()
+        load(force = false)
     }
 
-    /** Re-resolves the entries off the UI thread (after an install or uninstall). */
-    fun refresh() {
+    /** Re-resolves the entries and reloads icons (after an install, update or uninstall). */
+    fun refresh() = load(force = true)
+
+    private fun load(force: Boolean) {
         val r = ++request
         val wanted = entries
-        if (wanted.isEmpty()) return show(emptyList())
+        if (wanted.isEmpty()) return show(emptyList(), force)
         val cat = catalog!!
-        Background.run {
+        Background.run(onError = { if (r == request) show(emptyList(), force) }) {
             val resolved = cat.resolve(wanted).take(MAX_APPS)
-            Background.post { if (r == request) show(resolved) }
+            Background.post { if (r == request) show(resolved, force) }
         }
     }
 
-    private fun show(list: List<AppEntry>) {
+    private fun show(list: List<AppEntry>, force: Boolean) {
         apps = list
         while (items.size < list.size) {
             val v = ImageView(context).apply {
@@ -80,13 +82,17 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         val cat = catalog!!
         list.forEachIndexed { i, e ->
             val v = items[i]
-            if (v.tag == e) return@forEachIndexed
+            if (v.tag == e && !force) return@forEachIndexed
+            val token = Any()
             v.tag = e
+            v.setTag(R.id.dock_icon_load, token)
             v.contentDescription = e.label
             val cached = cat.cachedIcon(e.component, iconPx)
             if (cached != null) v.setImageBitmap(cached) else {
                 v.setImageResource(R.drawable.ic_app_placeholder)
-                cat.loadIcon(e.component, iconPx) { bmp -> if (v.tag == e && bmp != null) v.setImageBitmap(bmp) }
+                cat.loadIcon(e.component, iconPx) { bmp ->
+                    if (v.getTag(R.id.dock_icon_load) === token && bmp != null) v.setImageBitmap(bmp)
+                }
             }
         }
         tintAllApps()

@@ -272,7 +272,7 @@ abstract class HomeActivityTestBase {
         assertEquals(GridSpec.forOrientation(o), grid.grid)
         assertEquals(StartupState.PENDING, a.startupState) // cards do not wait for the verdict
         runBackground()
-        val ids = (0 until grid.childCount).map { (grid.getChildAt(it).layoutParams as CardGridView.LayoutParams).card.id }
+        val ids = (0 until grid.childCount).map { (grid.getChildAt(it).layoutParams as CardGridView.LayoutParams).card?.id }
         assertEquals(DefaultLayouts.forOrientation(o).cards.map { it.id }, ids)
         assertTrue(grid.viewFor("clock") is ClockCardView)
         assertTrue(grid.viewFor("music") is MusicCardView)

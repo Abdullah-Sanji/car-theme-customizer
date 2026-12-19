@@ -28,12 +28,14 @@ object Background {
 
     val main: Handler = Handler(Looper.getMainLooper())
 
-    fun run(task: () -> Unit) {
+    /** Runs [task] off the main thread; if it throws, [onError] (if any) runs on the main thread. */
+    fun run(onError: ((Throwable) -> Unit)? = null, task: () -> Unit) {
         executor.execute {
             try {
                 task()
             } catch (t: Throwable) {
                 android.util.Log.w("SongHome", "background task failed", t)
+                if (onError != null) post { onError(t) }
             }
         }
     }

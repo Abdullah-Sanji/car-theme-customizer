@@ -78,14 +78,31 @@ class MusicCardView(
         render(NowPlayingState.Idle)
     }
 
+    /** True while [source] is started: attached and the window visible (paused while another app is on top). */
+    var running = false
+        private set
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        source.start(::render)
+        updateRunning()
     }
 
     override fun onDetachedFromWindow() {
-        source.stop()
+        updateRunning(detaching = true)
         super.onDetachedFromWindow()
+    }
+
+    // Becoming visible again restarts the source, so access granted meanwhile (NoAccess) is picked up.
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateRunning(windowVisibility = visibility)
+    }
+
+    private fun updateRunning(detaching: Boolean = false, windowVisibility: Int = getWindowVisibility()) {
+        val want = !detaching && isAttachedToWindow && windowVisibility == View.VISIBLE
+        if (want == running) return
+        running = want
+        if (want) source.start(::render) else source.stop()
     }
 
     fun render(s: NowPlayingState) {

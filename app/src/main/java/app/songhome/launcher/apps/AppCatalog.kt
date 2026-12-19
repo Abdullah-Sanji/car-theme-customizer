@@ -24,6 +24,12 @@ class AppCatalog(
     memoryClassMb: Int = 64,
 ) : AppLookup {
 
+    /** Bumped by [invalidate]; a load that started before a bump does not cache its (old) bitmap. */
+    private val generations = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    @Volatile private var allGeneration = 0
+
+    private fun generation(pkg: String) = allGeneration.toLong() shl 32 or (generations[pkg] ?: 0).toLong()
+
     private val icons = object : LruCache<String, Bitmap>(maxOf(1, memoryClassMb) * 1024 * 1024 / 16) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -90,22 +96,30 @@ class AppCatalog(
     /** Off the UI thread only. */
     fun iconBlocking(component: String, sizePx: Int): Bitmap? {
         cachedIcon(component, sizePx)?.let { return it }
-        blockingCall()
         val cn = ComponentName.unflattenFromString(component) ?: return null
+        val gen = generation(cn.packageName)
+        blockingCall()
         val d: Drawable = try {
             pm.getActivityIcon(cn)
         } catch (e: PackageManager.NameNotFoundException) {
             return null
         }
         val bmp = d.toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        icons.put(key(component, sizePx), bmp)
+        synchronized(generations) {
+            if (gen == generation(cn.packageName)) icons.put(key(component, sizePx), bmp)
+        }
         return bmp
     }
 
     /** Drops cached icons of [pkg] (or all, if null) after an install/update/uninstall. */
-    fun invalidate(pkg: String?) {
-        if (pkg == null) { icons.evictAll(); return }
-        icons.snapshot().keys.filter { it.startsWith("$pkg/") }.forEach { icons.remove(it) }
+    fun invalidate(pkg: String?) = synchronized(generations) {
+        if (pkg == null) {
+            allGeneration++
+            icons.evictAll()
+        } else {
+            generations.merge(pkg, 1, Int::plus)
+            icons.snapshot().keys.filter { it.startsWith("$pkg/") }.forEach { icons.remove(it) }
+        }
     }
 
     private val homeAlias = "$ownPackage/$ownPackage.HomeAlias"

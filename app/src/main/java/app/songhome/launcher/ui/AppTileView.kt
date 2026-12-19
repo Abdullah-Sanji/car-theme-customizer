@@ -46,9 +46,13 @@ class AppTileView(ctx: Context, private val showLabel: Boolean = true) : ViewGro
     /** Pixel size icons are loaded at (same key everywhere, so the cache is shared). */
     val iconPx: Int get() = maxIcon
 
-    fun bind(e: AppEntry, catalog: AppCatalog) {
-        if (entry == e) return
+    private var load = 0
+
+    /** [force] reloads the icon even for the same entry (the app was updated). */
+    fun bind(e: AppEntry, catalog: AppCatalog, force: Boolean = false) {
+        if (entry == e && !force) return
         entry = e
+        val token = ++load
         label.text = e.label
         contentDescription = e.label
         val cached = catalog.cachedIcon(e.component, iconPx)
@@ -58,7 +62,7 @@ class AppTileView(ctx: Context, private val showLabel: Boolean = true) : ViewGro
         }
         icon.setImageResource(R.drawable.ic_app_placeholder)
         catalog.loadIcon(e.component, iconPx) { bmp ->
-            if (entry == e && bmp != null) icon.setImageBitmap(bmp)
+            if (token == load && bmp != null) icon.setImageBitmap(bmp)
         }
     }
 
