@@ -8,37 +8,39 @@ import android.os.Messenger
 import android.os.Process
 
 /**
- * Sends a heartbeat (what=[GuardService.MSG_HEARTBEAT], arg1=our pid) to the guard every second from
- * the given (main) looper. If the main thread freezes, the beats stop and the guard kills us.
- * Call [start] from onStart / onServiceConnected and [stop] from onStop, both on the main thread.
+ * Owned by the UI process (SongHomeApp), not by any activity: the guard watches the process for as
+ * long as it lives. [start] is called when the guard connects (any thread): it says HELLO, then the
+ * [looper]'s (main) thread sends a HEARTBEAT every second. If the main thread freezes, the beats stop.
  */
 class Heartbeat(looper: Looper) {
     private val handler = Handler(looper)
-    private var guard: Messenger? = null
+    @Volatile private var guard: Messenger? = null
 
     private val beat = object : Runnable {
         override fun run() {
-            send(GuardService.MSG_HEARTBEAT)
+            send(guard ?: return, GuardService.MSG_HEARTBEAT)
             handler.postDelayed(this, INTERVAL_MS)
         }
     }
 
+    /** Guard (re)connected. Safe from any thread; restarting never doubles the beat loop. */
     fun start(binder: IBinder) {
+        val m = Messenger(binder)
+        guard = m
+        send(m, GuardService.MSG_HELLO) // before the first beat is even posted
         handler.removeCallbacks(beat)
-        guard = Messenger(binder)
         handler.post(beat)
     }
 
-    /** Tells the guard we're going to the background so it stops watching; safe to call when not started. */
+    /** Guard disconnected: stop sending until the next [start]. Safe from any thread. */
     fun stop() {
-        handler.removeCallbacks(beat)
-        if (guard != null) send(GuardService.MSG_STOP)
         guard = null
+        handler.removeCallbacks(beat)
     }
 
-    private fun send(what: Int) {
+    private fun send(to: Messenger, what: Int) {
         try {
-            guard?.send(Message.obtain(null, what, Process.myPid(), 0))
+            to.send(Message.obtain(null, what, Process.myPid(), 0))
         } catch (t: Throwable) {
             // guard died (DeadObjectException); the binding reconnects and calls start() again
         }

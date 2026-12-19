@@ -4,8 +4,13 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import app.songhome.launcher.safety.CrashRecorder
+import app.songhome.launcher.safety.GuardClient
 
 class SongHomeApp : Application() {
+    /** Non-null only in the main (UI) process. */
+    var guardClient: GuardClient? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         CrashRecorder.install(this) // every process, :guard included; no disk work here
@@ -13,6 +18,11 @@ class SongHomeApp : Application() {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder().detectAll().penaltyDeath().build()
             )
+        }
+        if (getProcessName() == packageName) {
+            // Watched for as long as this process lives, independent of any activity.
+            guardClient = GuardClient(this).also { it.bind() }
+            DebugHooks.install(this)
         }
     }
 }

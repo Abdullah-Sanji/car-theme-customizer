@@ -10,12 +10,14 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
+import java.io.File
 
 /**
- * Runs in the separate `:guard` process. The UI binds and sends heartbeats; a tick every second on
- * our own thread lets [GuardMonitor] kill a frozen UI and, after repeated trouble, hand HOME back
- * to BYD. Everything (messages and ticks) runs on one HandlerThread, so the monitor needs no locks
- * and nothing here touches the disk on the main thread.
+ * Runs in the separate `:guard` process. The UI process binds (from SongHomeApp), says HELLO and
+ * sends heartbeats; a tick every second on our own thread lets [GuardMonitor] kill a frozen UI and,
+ * after repeated trouble, hand HOME back to BYD. Messages and ticks share one HandlerThread, so the
+ * monitor needs no locks and nothing here touches the disk on the main thread.
  */
 class GuardService : Service() {
     private lateinit var thread: HandlerThread
@@ -38,37 +40,52 @@ class GuardService : Service() {
         thread = HandlerThread("songhome-guard").apply { start() }
         handler = object : Handler(thread.looper) {
             override fun handleMessage(msg: Message) {
+                // Receipt is stamped with uptimeMillis, the same clock the monitor ticks on.
                 when (msg.what) {
-                    MSG_HEARTBEAT -> monitor.onHeartbeat(msg.arg1, SystemClock.elapsedRealtime())
-                    MSG_STOP -> monitor.onStop()
+                    MSG_HELLO -> {
+                        Log.d(TAG, "armed: UI pid ${msg.arg1} connected")
+                        monitor.onHello(msg.arg1, SystemClock.uptimeMillis())
+                    }
+                    MSG_HEARTBEAT -> monitor.onHeartbeat(msg.arg1, SystemClock.uptimeMillis())
                 }
             }
         }
         messenger = Messenger(handler)
         // Built on the guard thread (filesDir touches the disk). Posted before any binder message
-        // can arrive, so the monitor exists before the first heartbeat is handled.
+        // can arrive, so the monitor exists before the first HELLO is handled.
         handler.post {
             monitor = GuardMonitor(
-                clock = SystemClock::elapsedRealtime,
-                killUi = { pid -> if (pid > 0 && pid != Process.myPid()) Process.killProcess(pid) },
+                clock = SystemClock::uptimeMillis,
+                killUi = ::killUi,
                 log = SafetyLog.forContext(this),
-                handBack = { reason -> HomeSwitch.handBackToByd(applicationContext, reason) },
+                handBack = { reason ->
+                    Log.d(TAG, "hand-back to BYD home: $reason")
+                    HomeSwitch.handBackToByd(applicationContext, reason)
+                },
+                isAlive = { pid -> File("/proc/$pid").exists() },
             )
             handler.postDelayed(tick, TICK_MS)
         }
+    }
+
+    private fun killUi(pid: Int) {
+        if (pid <= 0 || pid == Process.myPid()) return
+        Log.d(TAG, "FREEZE: killing UI pid $pid")
+        Process.killProcess(pid)
     }
 
     override fun onBind(intent: Intent?): IBinder = messenger.binder
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        thread.quitSafely() // a tick already running (kill → record → hand back) finishes first
+        thread.quitSafely() // a tick already running (kill → hand back → record) finishes first
         super.onDestroy()
     }
 
     companion object {
+        const val TAG = "SongHomeGuard"
         const val MSG_HEARTBEAT = 1
-        const val MSG_STOP = 2
+        const val MSG_HELLO = 3
         const val TICK_MS = 1_000L
     }
 }

@@ -59,10 +59,11 @@ class ManifestTest {
         assertFalse(info.exported)
     }
 
-    @Test fun noExtraPermissionsRequested() {
+    /** Allowlist: Task 6 adds READ_EXTERNAL_STORAGE, the notification listener adds nothing here. */
+    @Test fun requestedPermissionsAreExactlyTheAllowlist() {
+        val allowed = emptySet<String>()
         val perms = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
-            .requestedPermissions?.toList() ?: emptyList()
-        assertTrue("unexpected permissions: $perms", perms.none { it.contains("BYDAUTO") || it.endsWith("_SET") })
-        assertTrue(perms.none { it == "android.permission.KILL_BACKGROUND_PROCESSES" })
+            .requestedPermissions?.toSet() ?: emptySet()
+        assertEquals(allowed, perms)
     }
 }
