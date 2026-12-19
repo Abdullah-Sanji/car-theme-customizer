@@ -257,6 +257,114 @@ class EditControllerTest {
         assertNull(shadowOf(app).nextStartedActivity)
     }
 
+    @Test fun pendingLongPressIsCancelledByStop() {
+        start()
+        val root = home.window.decorView
+        val (x, y) = centreInWindow(grid.viewFor("clock")!!)
+        send(root, MotionEvent.ACTION_DOWN, x, y)
+        idleFor(300)
+        ctl.pause().stop()
+        idleFor(700)
+        assertFalse(edit.editing)
+        assertEquals(View.GONE, overlay.visibility)
+    }
+
+    @Test fun pendingLongPressIsCancelledByHome() {
+        start()
+        val root = home.window.decorView
+        val (x, y) = centreInWindow(grid.viewFor("clock")!!)
+        send(root, MotionEvent.ACTION_DOWN, x, y)
+        idleFor(300)
+        ctl.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        idleFor(700)
+        assertFalse(edit.editing)
+    }
+
+    private fun multi(target: View, action: Int, pts: List<Pair<Float, Float>>, ids: List<Int> = pts.indices.toList()) {
+        val props = Array(pts.size) { i -> MotionEvent.PointerProperties().apply { id = ids[i]; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(pts.size) { i -> MotionEvent.PointerCoords().apply { x = pts[i].first; y = pts[i].second; pressure = 1f; size = 1f } }
+        val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, pts.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        target.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    @Test fun secondFingerIsIgnoredAndLiftingTheFirstCancelsTheDrag() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val from = rectOf(card("clock"))
+        val to = rectOf(card("clock").copy(col = 4, row = 2))
+        val x = from.exactCenterX()
+        val y = from.exactCenterY()
+        val dx = (to.left - from.left).toFloat()
+        val dy = (to.top - from.top).toFloat()
+        val free = rectOf(Card("f", CardType.CLOCK, 2, 0, 1, 1)) // an empty cell: no button under the second finger
+        val p1 = free.exactCenterX() to free.exactCenterY()
+        send(overlay, MotionEvent.ACTION_DOWN, x, y)
+        send(overlay, MotionEvent.ACTION_MOVE, x + dx, y + dy)
+        multi(overlay, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(x + dx to y + dy, p1))
+        multi(overlay, MotionEvent.ACTION_MOVE, listOf(x + dx to y + dy, p1.first + 300f to p1.second + 300f))
+        val v = grid.viewFor("clock")!!
+        assertEquals("only the first finger moves the card", dx, v.translationX, 0.5f)
+        multi(overlay, MotionEvent.ACTION_POINTER_UP or (0 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(x + dx to y + dy, p1))
+        multi(overlay, MotionEvent.ACTION_UP, listOf(p1), ids = listOf(1))
+        idleFor(200)
+        assertEquals(seeded, edit.layout)
+        assertEquals(seeded, stored())
+        assertEquals(0f, v.translationX)
+        assertEquals(0f, v.translationY)
+    }
+
+    @Test fun cancelMidDragSettlesWithoutCommit() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val from = rectOf(card("clock"))
+        val to = rectOf(card("clock").copy(col = 4, row = 2))
+        send(overlay, MotionEvent.ACTION_DOWN, from.exactCenterX(), from.exactCenterY())
+        send(overlay, MotionEvent.ACTION_MOVE, from.exactCenterX() + (to.left - from.left), from.exactCenterY() + (to.top - from.top))
+        send(overlay, MotionEvent.ACTION_CANCEL, 0f, 0f)
+        idleFor(200)
+        assertEquals(seeded, edit.layout)
+        assertEquals(seeded, stored())
+        assertEquals(0f, grid.viewFor("clock")!!.translationX)
+        assertEquals(0f, grid.viewFor("clock")!!.translationY)
+    }
+
+    @Test fun cancelMidResizeSettlesWithoutCommit() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val handle = overlay.decorFor("clock")!!.handle
+        val x = handle.left + handle.width / 2f
+        val y = handle.top + handle.height / 2f
+        val w = (rectOf(card("clock").copy(w = 4)).right - rectOf(card("clock")).right).toFloat()
+        send(overlay, MotionEvent.ACTION_DOWN, x, y)
+        send(overlay, MotionEvent.ACTION_MOVE, x + w, y)
+        assertTrue(handle.translationX > 0f)
+        send(overlay, MotionEvent.ACTION_CANCEL, x + w, y)
+        idleFor(200)
+        assertEquals(seeded, edit.layout)
+        assertEquals(seeded, stored())
+        assertEquals(0f, handle.translationX)
+    }
+
+    @Test fun stopMidDragSettlesWithoutCommit() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val from = rectOf(card("clock"))
+        val to = rectOf(card("clock").copy(col = 4, row = 2))
+        send(overlay, MotionEvent.ACTION_DOWN, from.exactCenterX(), from.exactCenterY())
+        send(overlay, MotionEvent.ACTION_MOVE, from.exactCenterX() + (to.left - from.left), from.exactCenterY() + (to.top - from.top))
+        ctl.pause().stop()
+        idleFor(200)
+        assertFalse(edit.editing)
+        assertEquals(seeded, edit.layout)
+        assertEquals(seeded, stored())
+        assertEquals(0f, grid.viewFor("clock")!!.translationX)
+    }
+
     @Test fun dragMovesCardAndPersists() {
         seed(seeded)
         start()
@@ -414,7 +522,7 @@ class EditControllerTest {
 
         dock.removeBadges[0].performClick() // Alpha
         idle()
-        assertEquals(listOf("com.not.installed", "app.b"), edit.layout!!.dock)
+        assertEquals("the missing app's entry is pruned", listOf("app.b"), edit.layout!!.dock)
         assertEquals(edit.layout, stored())
         assertEquals(listOf("Bravo"), dock.apps.map { it.label })
         assertEquals(5, dock.addSlots.size)
@@ -428,10 +536,31 @@ class EditControllerTest {
         assertTrue(picker.isFinishing)
         shadowOf(home).receiveResult(request.intent, Activity.RESULT_OK, shadowOf(picker).resultIntent)
         idle()
-        assertEquals(listOf("com.not.installed", "app.b", "app.a/app.a.Main"), edit.layout!!.dock)
+        assertEquals(listOf("app.b", "app.a/app.a.Main"), edit.layout!!.dock)
         assertEquals(edit.layout, stored())
         assertEquals(listOf("Bravo", "Alpha"), dock.apps.map { it.label })
         assertTrue(edit.editing)
+    }
+
+    @Test fun unresolvedDockEntriesDoNotTakeSlots() {
+        val pkgs = (1..5).map { "app.n$it" }
+        pkgs.forEach { TestSupport.installApp(app, it, label = it) }
+        TestSupport.installApp(app, "app.x", label = "X")
+        seed(seeded.copy(dock = listOf("gone.one", "gone.two") + pkgs))
+        start()
+        enterEdit()
+        assertEquals(5, dock.removeBadges.size)
+        assertEquals(1, dock.addSlots.size)
+        dock.addSlots[0].performClick()
+        val request = shadowOf(home).nextStartedActivityForResult
+        val data = Intent(request.intent).putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, arrayListOf("app.x/app.x.Main"))
+        shadowOf(home).receiveResult(request.intent, Activity.RESULT_OK, data)
+        idle()
+        assertEquals(pkgs + "app.x/app.x.Main", edit.layout!!.dock)
+        assertEquals(edit.layout, stored())
+        assertEquals(6, dock.apps.size)
+        assertEquals("X", dock.apps.last().label)
+        assertTrue(dock.addSlots.isEmpty())
     }
 
     @Test fun dockAddOfAppAlreadyThereIsIgnored() {
@@ -522,7 +651,7 @@ class EditControllerTest {
         assertEquals(moved, stored(Orientation.LANDSCAPE))
     }
 
-    @Test fun pickerResultAfterRotationGoesToTheOrientationItCameFrom() {
+    @Test fun pickerResultAfterRotationIsDropped() {
         TestSupport.installApp(app, "app.a", label = "Alpha")
         seed(seeded)
         start()
@@ -535,9 +664,31 @@ class EditControllerTest {
         val data = Intent(request.intent).putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, arrayListOf("app.a/app.a.Main"))
         shadowOf(home).receiveResult(request.intent, Activity.RESULT_OK, data)
         idle()
+        assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
         assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
         assertFalse(fileExists(Orientation.PORTRAIT))
-        assertEquals(listOf("app.a/app.a.Main"), stored(Orientation.LANDSCAPE).cards.first { it.id == "shortcuts" }.apps)
+        assertEquals(seeded, stored(Orientation.LANDSCAPE))
+    }
+
+    @Test fun resultArrivingBeforeTheLayoutLoadsIsAppliedOnBind() {
+        TestSupport.installApp(app, "app.a", label = "Alpha")
+        seed(seeded)
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = Executor { queue.addLast(it) }
+        ctl = TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).setup())
+        assertNull("layout not loaded yet", edit.layout)
+        val data = Intent()
+            .putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, arrayListOf("app.a/app.a.Main"))
+            .putExtra(AppPickerActivity.EXTRA_CARD_ID, "shortcuts")
+            .putExtra(AppPickerActivity.EXTRA_ORIENTATION, Orientation.LANDSCAPE.name)
+        assertTrue(edit.onActivityResult(EditController.REQ_SHORTCUTS, Activity.RESULT_OK, data))
+        while (queue.isNotEmpty()) {
+            val r = queue.removeFirst()
+            Thread(r).apply { start(); join() }
+            idle()
+        }
+        assertEquals(listOf("app.a/app.a.Main"), card("shortcuts").apps)
+        assertEquals(edit.layout, stored())
     }
 
     @Test fun recreateShowsUnsavedLatestLayout() {

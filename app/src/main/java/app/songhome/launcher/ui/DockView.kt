@@ -64,6 +64,15 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     var shownEntries: List<String> = emptyList()
         private set
 
+    private var resolvedFor: List<String>? = null
+    private var resolvedEntries: List<String> = emptyList()
+
+    /**
+     * Every entry of [entries] that resolves to an installed app (normalized, in order; may exceed
+     * [MAX_APPS]), or null if [entries] is not what was last resolved successfully.
+     */
+    fun resolvedEntriesFor(entries: List<String>): List<String>? = if (resolvedFor == entries) resolvedEntries else null
+
     /** Apps currently shown, in order. */
     var apps: List<AppEntry> = emptyList()
         private set
@@ -91,12 +100,28 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private fun load(force: Boolean) {
         val r = ++request
         val wanted = entries
-        if (wanted.isEmpty()) return show(emptyList(), emptyList(), force)
+        if (wanted.isEmpty()) {
+            resolvedFor = wanted
+            resolvedEntries = emptyList()
+            return show(emptyList(), emptyList(), force)
+        }
         val cat = catalog!!
-        Background.run(onError = { if (r == request) show(emptyList(), emptyList(), force) }) {
-            val targets = ShortcutResolver.targets(wanted, cat).take(MAX_APPS)
+        Background.run(onError = {
+            if (r == request) {
+                resolvedFor = null
+                show(emptyList(), emptyList(), force)
+            }
+        }) {
+            val all = ShortcutResolver.targets(wanted, cat)
+            val targets = all.take(MAX_APPS)
             val resolved = targets.map { AppEntry(it.component, cat.label(it.component)) }
-            Background.post { if (r == request) show(resolved, targets.map { it.entry }, force) }
+            Background.post {
+                if (r == request) {
+                    resolvedFor = wanted
+                    resolvedEntries = all.map { it.entry }
+                    show(resolved, targets.map { it.entry }, force)
+                }
+            }
         }
     }
 

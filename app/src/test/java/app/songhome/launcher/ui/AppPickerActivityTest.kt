@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.Background
+import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.TestSupport
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,11 +49,38 @@ class AppPickerActivityTest {
         assertTrue(p.saveButton.layoutParams.height >= 96 && p.cancelButton.layoutParams.height >= 96)
     }
 
-    @Test fun preselectsEntriesIncludingBarePackagesAndDropsMissingOnes() {
+    @Test fun preselectsBarePackagesAndKeepsUnlistedEntriesAtTheEnd() {
         val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java,
-            intent(true, listOf("z.app/.Main", "gone.app/gone.Main", "b.app"))).setup())
+            intent(true, listOf("gone.app/gone.Main", "z.app/.Main", "gone.two", "b.app"))).setup())
         TestSupport.idleMain()
-        assertEquals(listOf("z.app/z.app.Main", "b.app/b.app.Main"), c.get().selected)
+        val p = c.get()
+        assertEquals(listOf("z.app/z.app.Main", "b.app/b.app.Main", "gone.app/gone.Main", "gone.two"), p.selected)
+        p.toggle(0) // alpha: appended after the listed ones, before the kept ones
+        p.saveButton.performClick()
+        assertEquals(listOf("z.app/z.app.Main", "b.app/b.app.Main", "a.app/a.app.Main", "gone.app/gone.Main", "gone.two"),
+            shadowOf(p).resultIntent.getStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED))
+    }
+
+    @Test fun pickerLoadFailureNeverReturnsEmptySelection() {
+        AppCatalog.onBlockingCall = { throw IllegalStateException("package manager died") }
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, listOf("b.app/b.app.Main"))).setup())
+        TestSupport.idleMain()
+        val p = c.get()
+        assertEquals(android.view.View.VISIBLE, p.errorView.visibility)
+        assertEquals("Couldn't load apps — try again", p.errorView.text.toString())
+        assertFalse(p.saveButton.isEnabled)
+        p.saveButton.performClick()
+        assertFalse(p.isFinishing)
+        p.cancelButton.performClick()
+        assertEquals(Activity.RESULT_CANCELED, shadowOf(p).resultCode)
+    }
+
+    @Test fun keptEntriesSurviveRotation() {
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, listOf("gone.app/gone.Main", "b.app/b.app.Main"))).setup())
+        TestSupport.idleMain()
+        c.recreate()
+        TestSupport.idleMain()
+        assertEquals(listOf("b.app/b.app.Main", "gone.app/gone.Main"), c.get().selected)
     }
 
     @Test fun saveEchoesRequestExtras() {

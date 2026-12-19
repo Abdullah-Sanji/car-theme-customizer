@@ -64,6 +64,9 @@ class EditController(
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
     private val lift = activity.dp(8f)
 
+    private val gridPress = LongPress()
+    private val dockPress = LongPress()
+
     /** True between starting the app picker and its result: its onStop must not end edit mode. */
     private var pickerOpen = false
     private var pendingResult: Triple<Int, Int, Intent?>? = null
@@ -74,9 +77,9 @@ class EditController(
         overlay.touchHandler = ::onOverlayTouch
         overlay.addButton.setOnClickListener { showAddMenu() }
         overlay.doneButton.setOnClickListener { exit() }
-        grid.touchInterceptor = LongPress()
-        dock.touchInterceptor = LongPress()
-        dock.onRemove = { entry -> layout?.let { l -> commit(l.copy(dock = l.dock.filter { normalize(it) != entry })) } }
+        grid.touchInterceptor = gridPress
+        dock.touchInterceptor = dockPress
+        dock.onRemove = { entry -> layout?.let { l -> commit(l.copy(dock = dockBase(l).filter { normalize(it) != entry })) } }
         dock.onAdd = { openPicker(REQ_DOCK, null, emptyList(), multi = false) }
     }
 
@@ -105,6 +108,7 @@ class EditController(
     }
 
     fun exit() {
+        cancelLongPress()
         if (!editing) return
         cancelGesture()
         dismissMenu()
@@ -136,7 +140,13 @@ class EditController(
     }
 
     fun onStop() {
+        cancelLongPress()
         if (pickerOpen) cancelGesture() else exit()
+    }
+
+    private fun cancelLongPress() {
+        gridPress.cancel()
+        dockPress.cancel()
     }
 
     fun onDestroy() {
@@ -167,7 +177,7 @@ class EditController(
         }
         overlay.setCards(l.cards) { d ->
             d.remove.setOnClickListener { layout?.let { commit(LayoutEngine.remove(it, d.card.id)) } }
-            d.handle.setOnTouchListener { _, ev -> onHandleTouch(d.card.id, ev); true }
+            d.handle.setOnTouchListener { v, ev -> onHandleTouch(d.card.id, v, ev); true }
             d.editApps?.setOnClickListener {
                 val card = layout?.cards?.firstOrNull { it.id == d.card.id } ?: return@setOnClickListener
                 openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
@@ -254,26 +264,25 @@ class EditController(
         val from = data.getStringExtra(AppPickerActivity.EXTRA_ORIENTATION)
             ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return true
         val cardId = data.getStringExtra(AppPickerActivity.EXTRA_CARD_ID)
-        val transform: (HomeLayout) -> HomeLayout = if (requestCode == REQ_SHORTCUTS) {
-            { l -> l.copy(cards = l.cards.map { if (it.id == cardId && it.type == CardType.SHORTCUTS) it.copy(apps = picked) else it }) }
-        } else {
-            val app = picked.firstOrNull() ?: return true
-            { l -> if (l.dock.any { normalize(it) == normalize(app) }) l else l.copy(dock = l.dock + app) }
-        }
         if (from != orientation) {
-            // Rotated while picking: the change belongs to the layout it was made for, not this one.
-            LayoutSaves.update(activity, from, transform)
+            // Rotated while picking: never mix a choice made for one orientation into the other.
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
             return true
         }
         val l = layout ?: run {
             pendingResult = Triple(requestCode, resultCode, data)
             return true
         }
-        if (requestCode == REQ_DOCK && dock.apps.any { it.component == normalize(picked.first()) }) {
+        if (requestCode == REQ_SHORTCUTS) {
+            commit(l.copy(cards = l.cards.map { if (it.id == cardId && it.type == CardType.SHORTCUTS) it.copy(apps = picked) else it }))
+            return true
+        }
+        val app = picked.firstOrNull() ?: return true
+        if (dock.apps.any { it.component == normalize(app) }) {
             Toast.makeText(activity, ALREADY_IN_DOCK, Toast.LENGTH_SHORT).show()
             return true
         }
-        commit(transform(l))
+        commit(l.copy(dock = dockBase(l) + app))
         return true
     }
 
@@ -290,6 +299,9 @@ class EditController(
                 enter()
             }
         }
+
+        /** Drops a pending long-press (the gesture's remaining events still pass through). */
+        fun cancel() = main.removeCallbacks(fire)
 
         override fun invoke(ev: MotionEvent): Boolean {
             val wasFired = fired
@@ -318,7 +330,7 @@ class EditController(
 
     // ---- drag to move -----------------------------------------------------------------------------
 
-    private class Drag(val id: String, val view: View, val startX: Float, val startY: Float, val from: Rect)
+    private class Drag(val id: String, val view: View, val pointer: Int, val startX: Float, val startY: Float, val from: Rect)
 
     private var drag: Drag? = null
 
@@ -332,12 +344,14 @@ class EditController(
                 view.animate().cancel()
                 overlay.decorViews(card.id).forEach { it.animate().cancel() }
                 view.translationZ = lift
-                drag = Drag(card.id, view, ev.x - view.translationX, ev.y - view.translationY, grid.cardRect(card))
+                drag = Drag(card.id, view, ev.getPointerId(0), ev.x - view.translationX, ev.y - view.translationY, grid.cardRect(card))
             }
             MotionEvent.ACTION_MOVE -> {
                 val d = drag ?: return
-                val dx = ev.x - d.startX
-                val dy = ev.y - d.startY
+                val i = ev.findPointerIndex(d.pointer)
+                if (i < 0) return
+                val dx = ev.getX(i) - d.startX
+                val dy = ev.getY(i) - d.startY
                 d.view.translationX = dx
                 d.view.translationY = dy
                 overlay.translate(d.id, dx, dy)
@@ -345,10 +359,15 @@ class EditController(
             }
             MotionEvent.ACTION_UP -> {
                 val d = drag ?: return
+                val i = ev.findPointerIndex(d.pointer)
+                if (i < 0) return cancelGesture()
                 drag = null
                 overlay.preview = null
-                finishDrag(d, ev.x - d.startX, ev.y - d.startY)
+                finishDrag(d, ev.getX(i) - d.startX, ev.getY(i) - d.startY)
             }
+            // The dragging finger lifted while another stays down: treat as cancelled.
+            MotionEvent.ACTION_POINTER_UP ->
+                if (drag?.pointer == ev.getPointerId(ev.actionIndex)) cancelGesture()
             MotionEvent.ACTION_CANCEL -> cancelGesture()
         }
     }
@@ -389,35 +408,45 @@ class EditController(
 
     // ---- resize -----------------------------------------------------------------------------------
 
-    private class Resize(val id: String, val handle: View, val rawX: Float, val rawY: Float, val from: Rect)
+    private class Resize(val id: String, val handle: View, val pointer: Int, val startX: Float, val startY: Float, val from: Rect)
 
     private var resize: Resize? = null
 
-    private fun onHandleTouch(id: String, ev: MotionEvent) {
+    /** Handle touches, converted to overlay coordinates (the handle itself moves with the finger). */
+    private fun onHandleTouch(id: String, v: View, ev: MotionEvent) {
+        fun ox(i: Int) = ev.getX(i) + v.left + v.translationX
+        fun oy(i: Int) = ev.getY(i) + v.top + v.translationY
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (drag != null || resize != null) return
                 val card = layout?.cards?.firstOrNull { it.id == id } ?: return
-                val handle = overlay.decorFor(id)?.handle ?: return
-                handle.animate().cancel()
-                resize = Resize(id, handle, ev.rawX, ev.rawY, grid.cardRect(card))
+                v.animate().cancel()
+                resize = Resize(id, v, ev.getPointerId(0), ox(0), oy(0), grid.cardRect(card))
             }
             MotionEvent.ACTION_MOVE -> {
                 val r = resize ?: return
-                val dx = ev.rawX - r.rawX
-                val dy = ev.rawY - r.rawY
+                if (r.handle !== v) return
+                val i = ev.findPointerIndex(r.pointer)
+                if (i < 0) return
+                val dx = ox(i) - r.startX
+                val dy = oy(i) - r.startY
                 r.handle.translationX = dx
                 r.handle.translationY = dy
                 overlay.ghost = Rect(r.from.left, r.from.top, maxOf(r.from.left + 1, (r.from.right + dx).toInt()), maxOf(r.from.top + 1, (r.from.bottom + dy).toInt()))
                 overlay.preview = resized(r, dx, dy)?.let { grid.cardRect(it) }
             }
+            MotionEvent.ACTION_POINTER_UP ->
+                if (resize?.handle === v && resize?.pointer == ev.getPointerId(ev.actionIndex)) cancelGesture()
             MotionEvent.ACTION_UP -> {
                 val r = resize ?: return
+                if (r.handle !== v) return
+                val i = ev.findPointerIndex(r.pointer)
+                if (i < 0) return cancelGesture()
+                val dx = ox(i) - r.startX
+                val dy = oy(i) - r.startY
                 resize = null
                 overlay.ghost = null
                 overlay.preview = null
-                val dx = ev.rawX - r.rawX
-                val dy = ev.rawY - r.rawY
                 val l = layout
                 if (l != null && resized(r, dx, dy) != null) {
                     val span = grid.spanFor(r.from.width() + dx, r.from.height() + dy)
@@ -449,6 +478,14 @@ class EditController(
         overlay.ghost = null
     }
 
+    /**
+     * The dock entries to edit from: the ones that resolve to an installed app (what the user sees), so
+     * entries of missing apps are pruned on the first dock edit. If the dock could not be resolved,
+     * the stored list is kept as it is.
+     */
+    private fun dockBase(l: HomeLayout): List<String> =
+        dock.resolvedEntriesFor(l.dock) ?: l.dock
+
     private fun normalize(e: String) = app.songhome.launcher.apps.ShortcutResolver.normalize(e)
 
     companion object {
@@ -458,6 +495,7 @@ class EditController(
         const val REQ_DOCK = 0x5402
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
+        const val ROTATED = "Screen rotated — please choose again"
         private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts")
     }
 }
@@ -479,9 +517,6 @@ object LayoutSaves {
     @Volatile
     var writer: (Context, Orientation, HomeLayout) -> Unit = { ctx, o, l -> store(ctx).save(o, l) }
 
-    @Volatile
-    var reader: (Context, Orientation) -> HomeLayout = { ctx, o -> store(ctx).load(o) }
-
     private val latest = ConcurrentHashMap<Orientation, HomeLayout>()
 
     /** The newest layout committed in this process for [o], if any. Never touches disk. */
@@ -492,23 +527,6 @@ object LayoutSaves {
         latest[o] = l
         val app = ctx.applicationContext
         executor.execute { write(app, o, l) }
-    }
-
-    /** Applies [transform] to [o]'s newest layout (read on the save thread if needed) and saves it. */
-    fun update(ctx: Context, o: Orientation, transform: (HomeLayout) -> HomeLayout) {
-        val app = ctx.applicationContext
-        executor.execute {
-            try {
-                val base = latest[o] ?: reader(app, o)
-                val next = transform(base)
-                if (next != base) {
-                    latest[o] = next
-                    write(app, o, next)
-                }
-            } catch (t: Throwable) {
-                Log.w("SongHome", "layout update failed", t)
-            }
-        }
     }
 
     private fun write(ctx: Context, o: Orientation, l: HomeLayout) {

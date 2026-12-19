@@ -28,7 +28,9 @@ import app.songhome.launcher.apps.ShortcutResolver
  * Chooses apps for a shortcuts card ([EXTRA_MULTI] true: checkboxes, "Save"/"Cancel") or one app for the
  * dock (single select: a tap returns it). Launchable apps, alphabetical. In multi mode the result keeps the
  * order apps were checked in: [EXTRA_SELECTED] entries already on the card stay first, newly checked ones
- * are appended, unchecked ones removed. The result echoes the request's extras plus [EXTRA_SELECTED] as
+ * are appended, unchecked ones removed. Entries that are not in the list (app not installed right now)
+ * are kept, in their original order, at the end. If the list cannot be loaded an error row shows and
+ * Save stays disabled: a failed load never returns a result. The result echoes the request's extras plus [EXTRA_SELECTED] as
  * "package/activity" strings.
  */
 class AppPickerActivity : Activity() {
@@ -43,15 +45,22 @@ class AppPickerActivity : Activity() {
 
     private var multi = true
     private val chosen = ArrayList<String>()
+    /** Entries the list does not contain; returned unchanged after [chosen]. */
+    private val kept = ArrayList<String>()
     private var loaded = false
 
-    /** The current selection, in order. */
-    val selected: List<String> get() = chosen
+    /** The current selection, in order (the kept, unlisted entries last). */
+    val selected: List<String> get() = chosen + kept
+
+    /** Shown instead of the list when the apps could not be loaded. */
+    lateinit var errorView: TextView
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         multi = intent.getBooleanExtra(EXTRA_MULTI, true)
         val restored = savedInstanceState?.getStringArrayList(STATE_SELECTED)
+        savedInstanceState?.getStringArrayList(STATE_KEPT)?.let { kept.addAll(it) }
         val initial = restored ?: intent.getStringArrayListExtra(EXTRA_SELECTED) ?: arrayListOf()
         val catalog = AppCatalog.get(this)
         adapter.catalog = catalog
@@ -82,7 +91,7 @@ class AppPickerActivity : Activity() {
         saveButton = button("Save", filled = true).apply {
             isEnabled = false // until the app list is loaded
             alpha = 0.5f
-            setOnClickListener { if (loaded) finishWith(chosen) }
+            setOnClickListener { if (loaded) finishWith(chosen + kept) }
             visibility = if (multi) View.VISIBLE else View.GONE
         }
         bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
@@ -98,30 +107,58 @@ class AppPickerActivity : Activity() {
             setOnItemClickListener { _, _, pos, _ -> toggle(pos) }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        errorView = TextView(this).apply {
+            text = LOAD_ERROR
+            setTextColor(Palette.textSecondary)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        root.addView(errorView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
-        Background.run(onError = { if (!isDestroyed) show(emptyList(), initial, restored != null) }) {
+        Background.run(onError = { if (!isDestroyed) showError() }) {
             val apps = catalog.launchable()
             Background.post { if (!isDestroyed) show(apps, initial, restored != null) }
         }
     }
 
+    private fun showError() {
+        loaded = false
+        saveButton.isEnabled = false
+        saveButton.alpha = 0.5f
+        list.visibility = View.GONE
+        errorView.visibility = View.VISIBLE
+    }
+
     private fun show(apps: List<AppEntry>, initial: List<String>, alreadyMatched: Boolean) {
         chosen.clear()
-        chosen.addAll(if (alreadyMatched) initial else match(initial, apps))
+        if (alreadyMatched) chosen.addAll(initial) else {
+            val (listed, unlisted) = match(initial, apps)
+            chosen.addAll(listed)
+            kept.clear()
+            kept.addAll(unlisted)
+        }
         loaded = true
         saveButton.isEnabled = true
         saveButton.alpha = 1f
         adapter.set(apps)
     }
 
-    /** Card entries as components of listed apps; a bare package means its first listed activity. Others drop. */
-    private fun match(entries: List<String>, apps: List<AppEntry>): List<String> {
+    /**
+     * Splits card entries into components of listed apps (a bare package means its first listed activity)
+     * and the entries the list does not have, each in original order.
+     */
+    private fun match(entries: List<String>, apps: List<AppEntry>): Pair<List<String>, List<String>> {
         val components = apps.map { it.component }
-        return entries.mapNotNull { raw ->
+        val listed = ArrayList<String>()
+        val unlisted = ArrayList<String>()
+        for (raw in entries) {
             val e = ShortcutResolver.normalize(raw)
-            if ('/' in e) e.takeIf { it in components } else components.firstOrNull { it.substringBefore('/') == e }
-        }.distinct()
+            val hit = if ('/' in e) e.takeIf { it in components } else components.firstOrNull { it.substringBefore('/') == e }
+            if (hit != null) { if (hit !in listed) listed.add(hit) } else if (raw !in unlisted) unlisted.add(raw)
+        }
+        return listed to unlisted
     }
 
     /** Row tap: multi mode toggles (appending when checked); single mode returns the app. */
@@ -143,7 +180,10 @@ class AppPickerActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (loaded) outState.putStringArrayList(STATE_SELECTED, ArrayList(chosen))
+        if (loaded) {
+            outState.putStringArrayList(STATE_SELECTED, ArrayList(chosen))
+            outState.putStringArrayList(STATE_KEPT, ArrayList(kept))
+        }
     }
 
     private fun button(label: String, filled: Boolean) = TextView(this).apply {
@@ -241,5 +281,7 @@ class AppPickerActivity : Activity() {
         const val EXTRA_CARD_ID = "app.songhome.launcher.extra.CARD_ID"
         const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
         private const val STATE_SELECTED = "selected"
+        private const val STATE_KEPT = "kept"
+        const val LOAD_ERROR = "Couldn't load apps — try again"
     }
 }
