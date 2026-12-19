@@ -24,7 +24,8 @@
         <activity
             android:name=".HomeActivity"
             android:exported="false"
-            android:launchMode="singleTask" />
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.SongHome.Home" />
 
         <activity-alias
             android:name=".HomeAlias"

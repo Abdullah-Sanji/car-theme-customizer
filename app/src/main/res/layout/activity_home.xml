@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent" />
+    android:layout_height="match_parent">
+
+    <!-- Task 7 puts the card grid here. -->
+    <FrameLayout
+        android:id="@+id/card_area"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <TextView
+        android:id="@+id/safe_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@color/safe_banner_background"
+        android:gravity="center"
+        android:padding="16dp"
+        android:text="@string/safe_mode_banner"
+        android:textColor="@color/home_text"
+        android:textSize="22sp"
+        android:visibility="gone" />
+</FrameLayout>
