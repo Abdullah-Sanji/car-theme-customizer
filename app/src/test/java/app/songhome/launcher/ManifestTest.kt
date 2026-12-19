@@ -67,6 +67,12 @@ class ManifestTest {
         assertEquals(allowed, perms)
     }
 
+    /** androidx.startup's InitializationProvider (ProfileInstaller only) is removed: no provider runs in any process. */
+    @Test fun noContentProvidersAreDeclared() {
+        val providers = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PROVIDERS).providers
+        assertTrue("providers: ${providers?.map { it.name }}", providers.isNullOrEmpty())
+    }
+
     @Test fun usbRescueReceiverDeclaredInGuardProcessForMediaMounted() {
         val cn = ComponentName(app, "app.songhome.launcher.safety.UsbRescueReceiver")
         val info = pm.getReceiverInfo(cn, 0)

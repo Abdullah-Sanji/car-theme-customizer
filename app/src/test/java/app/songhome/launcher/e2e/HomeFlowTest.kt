@@ -1,0 +1,401 @@
+package app.songhome.launcher.e2e
+
+import android.Manifest
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.FakeMediaSource
+import app.songhome.launcher.HomeActivity
+import app.songhome.launcher.R
+import app.songhome.launcher.SettingsActivity
+import app.songhome.launcher.StartupState
+import app.songhome.launcher.TestSupport
+import app.songhome.launcher.layout.Card
+import app.songhome.launcher.layout.CardType
+import app.songhome.launcher.layout.DefaultLayouts
+import app.songhome.launcher.layout.GridSpec
+import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.media.NowPlaying
+import app.songhome.launcher.safety.EventKind
+import app.songhome.launcher.safety.HomeSwitch
+import app.songhome.launcher.safety.RescueScanner
+import app.songhome.launcher.safety.SafetyEvent
+import app.songhome.launcher.safety.SafetyLog
+import app.songhome.launcher.safety.SafetyPolicy
+import app.songhome.launcher.safety.UsbRescue
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.EditOverlay
+import app.songhome.launcher.ui.LayoutSaves
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+import java.util.concurrent.Executor
+
+/**
+ * Whole-flow checks through the real HomeActivity, SafetyLog, SafetyPolicy, HomeSwitch, RescueScanner,
+ * LayoutStore and Prefs (no verdict stub). Only threads are made controllable: every background task
+ * runs to completion on a helper thread, then its main-thread posts are delivered.
+ */
+@RunWith(RobolectricTestRunner::class)
+abstract class HomeFlowTestBase {
+    @get:Rule val tmp = TemporaryFolder()
+    protected val app: Application = ApplicationProvider.getApplicationContext()
+    protected abstract val orientation: Orientation
+
+    private val offMain = Executor { r -> Thread(r).apply { start(); join() } }
+    private val defaultWriter = LayoutSaves.writer
+    private lateinit var ctl: ActivityController<HomeActivity>
+    protected val home get() = ctl.get()
+    private val grid get() = home.findViewById<CardGridView>(R.id.card_area)
+    private val overlay get() = home.findViewById<EditOverlay>(R.id.edit_overlay)
+    private val banner get() = home.findViewById<View>(R.id.safe_banner)
+
+    private val other get() = if (orientation == Orientation.LANDSCAPE) Orientation.PORTRAIT else Orientation.LANDSCAPE
+    private val otherQualifiers get() =
+        if (orientation == Orientation.LANDSCAPE) "w720dp-h1280dp-port-hdpi" else "w1280dp-h720dp-land-hdpi"
+    private val ownQualifiers get() =
+        if (orientation == Orientation.LANDSCAPE) "w1280dp-h720dp-land-hdpi" else "w720dp-h1280dp-port-hdpi"
+
+    @Before fun setUp() {
+        TestSupport.reset()
+        TestSupport.syncBackground()
+        NowPlaying.factory = { FakeMediaSource() }
+        UsbRescue.resetForTest()
+        HomeActivity.resetForTest()
+        HomeActivity.background = { Thread(it).apply { start(); join() } }
+        RescueScanner.factory = { RescueScanner(File(tmp.root, "storage")) }
+        LayoutSaves.resetForTest()
+        LayoutSaves.executor = offMain
+        io {
+            File(app.filesDir, "layouts").deleteRecursively()
+            SafetyLog.forContext(app).clear()
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+            Prefs.load(app).firstRunDone = true
+        }
+        HomeSwitch.enableOurHome(app)
+    }
+
+    @After fun tearDown() {
+        TestSupport.reset()
+        NowPlaying.factory = { NowPlaying(it) }
+        HomeActivity.resetForTest()
+        HomeActivity.background = { task -> Thread(task).apply { isDaemon = true }.start() }
+        RescueScanner.factory = { RescueScanner() }
+        LayoutSaves.writer = defaultWriter
+        LayoutSaves.resetForTest()
+        RuntimeEnvironment.setQualifiers(ownQualifiers)
+        io {
+            File(app.filesDir, "layouts").deleteRecursively()
+            SafetyLog.forContext(app).clear()
+        }
+    }
+
+    protected fun <T> io(block: () -> T): T {
+        var r: Result<T>? = null
+        Thread { r = runCatching(block) }.apply { start(); join() }
+        return r!!.getOrThrow()
+    }
+
+    private fun idle() = TestSupport.idleMain()
+    private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun store() = LayoutStore(File(app.filesDir, "layouts"))
+    private fun stored(o: Orientation) = io { store().load(o) }
+    private fun aliasEnabled() = HomeSwitch.isOurHomeEnabled(app)
+
+    private fun launch(): HomeActivity {
+        ctl = TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).setup())
+        idle()
+        return home
+    }
+
+    private fun recordEvents(vararg kinds: EventKind) = io {
+        val log = SafetyLog.forContext(app)
+        kinds.forEachIndexed { i, k -> log.record(SafetyEvent(k, System.currentTimeMillis() - 1_000L * (i + 1))) }
+    }
+
+    private fun cardIds() =
+        (0 until grid.childCount).map { (grid.getChildAt(it).layoutParams as CardGridView.LayoutParams).card?.id }
+
+    private var downTime = 0L
+    private fun send(target: View, action: Int, x: Float, y: Float) {
+        if (action == MotionEvent.ACTION_DOWN) downTime = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0)
+        target.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun enterEdit() {
+        val v = grid.viewFor("clock")!!
+        val loc = IntArray(2)
+        v.getLocationInWindow(loc)
+        val x = loc[0] + v.width / 2f
+        val y = loc[1] + v.height / 2f
+        val root = home.window.decorView
+        send(root, MotionEvent.ACTION_DOWN, x, y)
+        idleFor(700)
+        send(root, MotionEvent.ACTION_UP, x, y)
+        idle()
+        assertTrue(home.editController!!.editing)
+    }
+
+    /** Drags the clock card by finger to the top-left cell of [target]. */
+    private fun dragClockTo(target: Card) {
+        val edit = home.editController!!
+        val from = grid.cardRect(edit.layout!!.cards.first { it.id == "clock" })
+        val to = grid.cardRect(target)
+        val x = from.exactCenterX()
+        val y = from.exactCenterY()
+        val dx = (to.left - from.left).toFloat()
+        val dy = (to.top - from.top).toFloat()
+        send(overlay, MotionEvent.ACTION_DOWN, x, y)
+        for (i in 1..4) send(overlay, MotionEvent.ACTION_MOVE, x + dx * i / 4, y + dy * i / 4)
+        send(overlay, MotionEvent.ACTION_UP, x + dx, y + dy)
+        idle()
+    }
+
+    private fun rotate(to: String) {
+        RuntimeEnvironment.setQualifiers(to)
+        ctl.recreate()
+        idle()
+    }
+
+    @Test fun homeStartsAndShowsDefaultCards() {
+        val a = launch()
+        assertEquals(orientation, a.orientation)
+        assertEquals(StartupState.NORMAL, a.startupState)
+        assertEquals(View.GONE, banner.visibility)
+        assertFalse(a.isFinishing)
+        assertEquals(DefaultLayouts.forOrientation(orientation).cards.map { it.id }, cardIds())
+        assertTrue(aliasEnabled())
+    }
+
+    @Test fun rotationLoadsOtherOrientationLayout() {
+        launch()
+        assertEquals(DefaultLayouts.forOrientation(orientation).cards.map { it.id to it.w }, cardsOf(home))
+        rotate(otherQualifiers)
+        assertEquals(other, home.orientation)
+        assertEquals(DefaultLayouts.forOrientation(other).cards.map { it.id to it.w }, cardsOf(home))
+        rotate(ownQualifiers)
+        assertEquals(orientation, home.orientation)
+        assertEquals(DefaultLayouts.forOrientation(orientation).cards.map { it.id to it.w }, cardsOf(home))
+    }
+
+    private fun cardsOf(a: HomeActivity) = a.editController!!.layout!!.cards.map { it.id to it.w }
+
+    @Test fun twoRecordedEventsHandBackOnStart() {
+        recordEvents(EventKind.FREEZE, EventKind.CRASH)
+        val a = launch()
+        assertFalse("hand-back disables the HOME alias", aliasEnabled())
+        assertTrue(a.isFinishing)
+        assertEquals("the log is kept as evidence", 2, io { SafetyLog.forContext(app).events() }.size)
+    }
+
+    @Test fun oneRecordedEventShowsSafeModeBanner() {
+        recordEvents(EventKind.FREEZE)
+        val a = launch()
+        assertEquals(StartupState.SAFE_MODE, a.startupState)
+        assertEquals(View.VISIBLE, banner.visibility)
+        assertTrue(aliasEnabled())
+        assertFalse(a.isFinishing)
+        assertEquals("cards still show in safe mode", DefaultLayouts.forOrientation(orientation).cards.size, grid.childCount)
+    }
+
+    @Test fun staleEventsDoNotTriggerSafeMode() {
+        io {
+            val log = SafetyLog.forContext(app)
+            log.record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - SafetyPolicy.WINDOW_MS - 60_000L))
+            log.record(SafetyEvent(EventKind.CRASH, System.currentTimeMillis() - SafetyPolicy.WINDOW_MS - 120_000L))
+        }
+        val a = launch()
+        assertEquals(StartupState.NORMAL, a.startupState)
+        assertTrue(aliasEnabled())
+    }
+
+    @Test fun safeModeBannerTapClearsLogAndRestoresNormal() {
+        recordEvents(EventKind.CRASH)
+        val a = launch()
+        assertEquals(View.VISIBLE, banner.visibility)
+        banner.performClick()
+        idle()
+        assertEquals(View.GONE, banner.visibility)
+        assertEquals(StartupState.NORMAL, a.startupState)
+        assertEquals(emptyList<SafetyEvent>(), io { SafetyLog.forContext(app).events() })
+        assertTrue(aliasEnabled())
+    }
+
+    @Test fun useBydHomeButtonDisablesAlias() {
+        val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent())
+        TestSupport.track(c).setup()
+        idle()
+        val a = c.get()
+        fun texts(v: View): List<TextView> =
+            if (v is TextView) listOf(v)
+            else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        texts(a.window.decorView).first { it.text.toString() == "Use BYD home screen" }.performClick()
+        idle()
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            app.packageManager.getComponentEnabledSetting(ComponentName(app, "app.songhome.launcher.HomeAlias"))
+        )
+        // and Home, if it is launched anyway, hands straight back
+        shadowOf(app).clearNextStartedActivities()
+        val h = launch()
+        assertTrue(h.isFinishing)
+        val started = shadowOf(app).nextStartedActivity
+        assertTrue(started.hasCategory(Intent.CATEGORY_HOME))
+    }
+
+    @Test fun rescueFileOnStartHandsBack() {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        File(tmp.root, "storage/ABCD-1234").mkdirs()
+        File(tmp.root, "storage/ABCD-1234/Restore_BYD_Home.txt").writeText("")
+        val a = launch()
+        assertFalse(aliasEnabled())
+        assertTrue(a.isFinishing)
+    }
+
+    @Test fun rescueFileOnEmulatedStorageIsIgnored() {
+        shadowOf(app).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        File(tmp.root, "storage/emulated").mkdirs()
+        File(tmp.root, "storage/emulated/RESTORE_BYD_HOME.txt").writeText("")
+        val a = launch()
+        assertTrue(aliasEnabled())
+        assertFalse(a.isFinishing)
+    }
+
+    @Test fun firstRunThenSettingsUseBydHandsBack() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit(); Prefs.resetForTest(); Prefs.load(app) }
+        val a = launch()
+        val started = generateSequence { shadowOf(app).nextStartedActivity }.toList()
+        val settings = started.single { it.component?.className == SettingsActivity::class.java.name }
+        assertTrue(settings.getBooleanExtra(SettingsActivity.EXTRA_FIRST_RUN, false))
+        assertFalse(a.isFinishing)
+
+        val c = Robolectric.buildActivity(SettingsActivity::class.java, settings)
+        TestSupport.track(c).setup()
+        idle()
+        fun texts(v: View): List<TextView> =
+            if (v is TextView) listOf(v)
+            else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        texts(c.get().window.decorView).first { it.text.toString() == "Use BYD home screen" }.performClick()
+        idle()
+        assertFalse(aliasEnabled())
+        ctl.pause().resume() // back on Home: still shows (it was already running); a fresh HOME launch hands back
+        shadowOf(app).clearNextStartedActivities()
+        val again = TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).create())
+        assertTrue(again.get().isFinishing)
+    }
+
+    @Test fun editModeMoveIsPersisted() {
+        val seeded = HomeLayout(
+            cards = listOf(
+                Card("clock", CardType.CLOCK, 0, 0, 2, 2),
+                Card("music", CardType.MUSIC, 4, 0, 4, 2),
+                Card("shortcuts", CardType.SHORTCUTS, 0, 2, 4, 2),
+            ),
+            dock = emptyList(),
+        )
+        io { store().save(Orientation.LANDSCAPE, seeded) }
+        if (orientation == Orientation.PORTRAIT) return // the seeded grid is the landscape one
+        launch()
+        enterEdit()
+        dragClockTo(Card("t", CardType.CLOCK, 4, 2, 2, 2))
+        val moved = home.editController!!.layout!!.cards.first { it.id == "clock" }
+        assertEquals(4, moved.col)
+        assertEquals(2, moved.row)
+        assertEquals(moved, stored(Orientation.LANDSCAPE).cards.first { it.id == "clock" })
+        // a fresh process-like start reads it back from disk
+        LayoutSaves.resetForTest()
+        LayoutSaves.executor = offMain
+        ctl.destroy()
+        val again = launch()
+        assertEquals(moved, again.editController!!.layout!!.cards.first { it.id == "clock" })
+    }
+
+    @Test fun editThenRotateThenBackKeepsBothOrientationsIndependent() {
+        // Default layouts fill the grid, so seed this orientation with a free slot beside the clock.
+        val roomy = if (orientation == Orientation.LANDSCAPE) HomeLayout(
+            listOf(
+                Card("clock", CardType.CLOCK, 0, 0, 2, 2),
+                Card("music", CardType.MUSIC, 4, 0, 4, 2),
+                Card("shortcuts", CardType.SHORTCUTS, 0, 2, 4, 2),
+            ), emptyList()
+        ) else HomeLayout(
+            listOf(
+                Card("clock", CardType.CLOCK, 0, 0, 2, 2),
+                Card("music", CardType.MUSIC, 0, 2, 4, 2),
+                Card("shortcuts", CardType.SHORTCUTS, 0, 4, 4, 4),
+            ), emptyList()
+        )
+        io { store().save(orientation, roomy) }
+        launch()
+        enterEdit()
+        val edit = home.editController!!
+        val target = freeCell(edit.layout!!)
+        dragClockTo(target)
+        val movedHere = edit.layout!!
+        assertNotEquals(DefaultLayouts.forOrientation(orientation), movedHere)
+        assertEquals(movedHere, stored(orientation))
+
+        rotate(otherQualifiers)
+        assertFalse(home.editController!!.editing)
+        assertEquals(DefaultLayouts.forOrientation(other), home.editController!!.layout)
+        assertEquals("other orientation untouched on disk", DefaultLayouts.forOrientation(other), stored(other))
+
+        rotate(ownQualifiers)
+        assertEquals(movedHere, home.editController!!.layout)
+        assertEquals(DefaultLayouts.forOrientation(other), stored(other))
+    }
+
+    /** Some cell where the clock card can be dropped and end up different from where it is. */
+    private fun freeCell(l: HomeLayout): Card {
+        val clock = l.cards.first { it.id == "clock" }
+        val spec = GridSpec.forOrientation(orientation)
+        for (row in spec.rows - clock.h downTo 0) for (col in spec.cols - clock.w downTo 0) {
+            val cand = clock.copy(col = col, row = row)
+            if (cand == clock) continue
+            val others = l.cards.filter { it.id != "clock" }
+            if (others.none { overlaps(it, cand) }) return cand
+        }
+        throw AssertionError("no free cell in default layout")
+    }
+
+    private fun overlaps(a: Card, b: Card) =
+        a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h
+}
+
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeFlowLandscapeTest : HomeFlowTestBase() {
+    override val orientation = Orientation.LANDSCAPE
+}
+
+@Config(sdk = [29], qualifiers = "w720dp-h1280dp-port-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeFlowPortraitTest : HomeFlowTestBase() {
+    override val orientation = Orientation.PORTRAIT
+}
