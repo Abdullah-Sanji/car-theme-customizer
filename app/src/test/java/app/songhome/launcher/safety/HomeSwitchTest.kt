@@ -116,12 +116,15 @@ class HomeSwitchTest {
         assertFalse(HomeSwitch.isOurHomeEnabled(app))
     }
 
-    @Test fun handBackWhileAlreadyDisabledStillSendsHome() {
+    /** R1: a repeat hand-back (guard on every HELLO, crash handler) must not pull the user out of Settings. */
+    @Test fun handBackWhileAlreadyDisabledSendsNothing() {
         HomeSwitch.handBackToByd(app, "x")
         shadowOf(app).clearNextStartedActivities()
-        HomeSwitch.handBackToByd(app, "y")
-        val started = shadowOf(app).nextStartedActivity
-        assertTrue(started.hasCategory(Intent.CATEGORY_HOME))
+        val ctx = CountingContext(app)
+        HomeSwitch.handBackToByd(ctx, "y")
+        assertEquals(0, ctx.posts.get())
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
     }
 
     @Test fun reEnableThenHandBackNotifiesAgain() {

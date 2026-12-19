@@ -128,6 +128,35 @@ class GuardServiceTest {
         }
     }
 
+    /** R1: alias already off (user is in Settings recovering): a HELLO with old trouble starts nothing. */
+    @Test fun helloWithTwoRecentProblemsAndAliasAlreadyDisabledStartsNothing() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val now = System.currentTimeMillis()
+        lateinit var log: SafetyLog
+        Thread {
+            log = SafetyLog.forContext(app)
+            log.record(SafetyEvent(EventKind.FREEZE, now - 2_000))
+            log.record(SafetyEvent(EventKind.FREEZE, now - 1_000))
+        }.apply { start(); join() }
+        HomeSwitch.handBackToByd(app, "earlier")
+        shadowOf(app).clearNextStartedActivities()
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        val notifications = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        val controller = Robolectric.buildService(GuardService::class.java).create()
+        try {
+            val service = controller.get()
+            shadowOf(service.workLooper).idle()
+            Messenger(service.onBind(Intent())).send(Message.obtain(null, GuardService.MSG_HELLO, 4242, 0))
+            shadowOf(service.workLooper).idle()
+            assertNull(shadowOf(app).nextStartedActivity)
+            assertTrue(notifications.allNotifications.isEmpty())
+            assertFalse(HomeSwitch.isOurHomeEnabled(app))
+        } finally {
+            controller.destroy()
+            Thread { log.clear() }.apply { start(); join() }
+        }
+    }
+
     @Test fun unknownMessageIsIgnored() {
         val controller = Robolectric.buildService(GuardService::class.java).create()
         val service = controller.get()

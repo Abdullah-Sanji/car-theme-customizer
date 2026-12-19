@@ -114,4 +114,19 @@ class CrashRecorderTest {
             .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
         assertTrue(HomeSwitch.isOurHomeEnabled(app))
     }
+
+    /** R1: a crash while already handed back (e.g. in Settings) starts no activity and posts nothing. */
+    @Test fun crashLoopWithAliasAlreadyDisabledStartsNothing() {
+        SafetyLog.forContext(app).record(SafetyEvent(EventKind.CRASH, System.currentTimeMillis() - 1_000))
+        HomeSwitch.handBackToByd(app, "earlier")
+        shadowOf(app).clearNextStartedActivities()
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
+        CrashRecorder.install(app)
+        Thread.getDefaultUncaughtExceptionHandler()!!
+            .uncaughtException(Thread.currentThread(), IllegalStateException("boom"))
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue(nm.allNotifications.isEmpty())
+        assertEquals(listOf("previous:boom:events=[CRASH, CRASH]"), seen)
+    }
 }

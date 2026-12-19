@@ -30,7 +30,7 @@ object HomeSwitch {
     /**
      * Safe from any process and thread; never throws. Several paths may hand back for the same trouble
      * (guard, crash handler, HomeActivity, USB scan); only the call that actually switches the alias off
-     * posts the notification. The check-and-disable is atomic within a process.
+     * posts the notification and sends HOME. The check-and-disable is atomic within a process.
      */
     fun handBackToByd(ctx: Context, reason: String) {
         // 1. The real mechanism: once the alias is off, HOME resolves to BYD's launcher.
@@ -52,7 +52,10 @@ object HomeSwitch {
             }
         }
         // 3. Best effort: Android 10 may block background activity starts from :guard. That's fine,
-        //    the system relaunches HOME (now BYD's) after our UI dies.
+        //    the system relaunches HOME (now BYD's) after our UI dies. Only when this call switched us
+        //    off: a repeat (e.g. the guard on every HELLO while the user is in Song Home Settings to
+        //    recover) must not yank the user out to the other launcher.
+        if (!wasEnabled) return
         try {
             ctx.startActivity(
                 Intent(Intent.ACTION_MAIN)

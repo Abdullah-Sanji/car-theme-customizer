@@ -312,8 +312,7 @@ class HomeActivity : Activity() {
         private var current: WeakReference<HomeActivity> = WeakReference(null)
         private var inFlight = false
         /** Bumped by [clearSafetyLog]; a verdict computed before a clear is stale and recomputed. */
-        @Volatile
-        private var logGeneration = 0
+        private val logGeneration = java.util.concurrent.atomic.AtomicInteger()
         private val mainHandler = Handler(Looper.getMainLooper())
 
         /** Reads the saved layout; runs on a background thread. Test seam. */
@@ -339,7 +338,7 @@ class HomeActivity : Activity() {
          */
         fun clearSafetyLog(ctx: Context) {
             SafetyLog.forContext(ctx).clear()
-            logGeneration++
+            logGeneration.incrementAndGet()
             cachedDecision = null
         }
 
@@ -367,7 +366,7 @@ class HomeActivity : Activity() {
         private fun requestVerdict(ctx: Context) {
             if (inFlight) return // main thread only
             inFlight = true
-            val generation = logGeneration
+            val generation = logGeneration.get()
             background {
                 val v = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.SAFE_MODE }
                 var stillHome = true
@@ -377,7 +376,7 @@ class HomeActivity : Activity() {
                 }
                 post {
                     inFlight = false
-                    if (generation != logGeneration && v != Verdict.HAND_BACK) {
+                    if (generation != logGeneration.get() && v != Verdict.HAND_BACK) {
                         requestVerdict(ctx) // the log was cleared meanwhile: this answer is stale
                     } else {
                         deliver(v, stillHome)
