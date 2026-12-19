@@ -25,6 +25,8 @@ android {
 
     signingConfigs {
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
             if (keystoreProps.isNotEmpty()) {
                 storeFile = rootProject.file("signing/" + keystoreProps.getProperty("storeFile"))
                 storePassword = keystoreProps.getProperty("storePassword")

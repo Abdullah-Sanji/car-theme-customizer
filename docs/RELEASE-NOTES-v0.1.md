@@ -1,6 +1,6 @@
 # Song Home v0.1.0 release notes
 
-Package `app.songhome.launcher`, versionName 0.1.0, versionCode 1. Android 10 (minSdk 29, targetSdk 29). Signed with the project key (APK Signature Scheme v2).
+Package `app.songhome.launcher`, versionName 0.1.0, versionCode 1. Android 10 (minSdk 29, targetSdk 29). Signed with the project key (APK signature schemes v1 and v2).
 
 ## Features
 - Card home screen: clock, music (needs music access), shortcut cards.
@@ -11,7 +11,7 @@ Package `app.songhome.launcher`, versionName 0.1.0, versionCode 1. Android 10 (m
 - Settings page with protection status, safety log and home-screen switch.
 
 ## Safety features
-- Watchdog in a separate process: restarts a frozen UI after 5 s.
+- Watchdog in a separate process: restarts a frozen UI after 5 s (up to 15 s while Song Home is starting).
 - Safe mode banner after 1 problem in 10 minutes.
 - Automatic hand-back to the BYD home screen after 2 problems in 10 minutes.
 - USB rescue file `RESTORE_BYD_HOME.txt`.
