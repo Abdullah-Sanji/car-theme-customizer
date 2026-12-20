@@ -20,6 +20,9 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
     @Volatile
     private var inFlight: Boolean = flagSp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
 
+    @Volatile
+    private var onScreen: Boolean = flagSp.getBoolean(KEY_VIDEO_ON_SCREEN, false)
+
     /** The stored wallpaper file; change it only with [setWallpaper]. */
     val wallpaperPath: String?
         get() = sp.getString(KEY_WALLPAPER, null)
@@ -57,6 +60,26 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         }
 
     /**
+     * Set when the video has shown its first frame, cleared at every clean end of playback. Still set at the
+     * next process start means the process died while the video was on screen. Same file, caching, lock and
+     * commit-on-flag-thread rules as [videoAttemptInFlight].
+     */
+    var videoOnScreen: Boolean
+        get() = onScreen
+        set(v) {
+            synchronized(flagLock) {
+                if (v == onScreen) return
+                onScreen = v
+                flagExecutor.execute { flagSp.edit().putBoolean(KEY_VIDEO_ON_SCREEN, v).commit() }
+            }
+        }
+
+    /** Process deaths while the video was on screen; at the limit the video is disabled. Only [setWallpaper] resets it. */
+    var videoDeaths: Int
+        get() = sp.getInt(KEY_VIDEO_DEATHS, 0)
+        set(v) { if (v != videoDeaths) sp.edit().putInt(KEY_VIDEO_DEATHS, v).apply() }
+
+    /**
      * A new wallpaper pick (photo, video, or default when [path] is null): stores path and kind in one
      * write and resets the video failure state.
      */
@@ -65,9 +88,11 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             if (path == null) remove(KEY_WALLPAPER) else putString(KEY_WALLPAPER, path)
             putBoolean(KEY_WALLPAPER_IS_VIDEO, path != null && isVideo)
             putInt(KEY_VIDEO_FAILURES, 0)
+            putInt(KEY_VIDEO_DEATHS, 0)
             putBoolean(KEY_VIDEO_DISABLED, false)
         }.apply()
         videoAttemptInFlight = false
+        videoOnScreen = false
         changed()
     }
 
@@ -101,6 +126,8 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_VIDEO_FAILURES = "videoFailures"
         private const val KEY_VIDEO_DISABLED = "videoDisabled"
         private const val KEY_VIDEO_IN_FLIGHT = "videoAttemptInFlight"
+        private const val KEY_VIDEO_ON_SCREEN = "videoOnScreen"
+        private const val KEY_VIDEO_DEATHS = "videoDeaths"
         private const val KEY_ACCENT = "accent"
         private const val KEY_TRANSPARENCY = "cardTransparency"
         const val DEFAULT_TRANSPARENCY = 25

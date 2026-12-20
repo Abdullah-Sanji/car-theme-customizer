@@ -403,6 +403,164 @@ class HomeActivityVideoTest {
         assertEquals(1, prefs().videoFailures)
     }
 
+    // ---- deaths during playback ---------------------------------------------------------------------
+
+    private fun flagFile() = app.getSharedPreferences(Prefs.FLAG_NAME, 0)
+
+    /**
+     * Simulates the process dying with the activity still running: the flag file keeps what it holds now,
+     * the in-memory state (Prefs cache, once-per-process guard) is gone, and a fresh Prefs reads the files.
+     */
+    private fun dieNow(c: ActivityController<HomeActivity>) {
+        val (inFlight, onScreen) = io {
+            flagFile().getBoolean("videoAttemptInFlight", false) to flagFile().getBoolean("videoOnScreen", false)
+        }
+        c.destroy() // tidies the Robolectric activity; its clean-up writes are undone just below
+        Prefs.resetForTest()
+        Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
+        HomeActivity.resetForTest()
+        io { flagFile().edit().putBoolean("videoAttemptInFlight", inFlight).putBoolean("videoOnScreen", onScreen).commit() }
+        players.clear()
+        bgQueue.clear()
+    }
+
+    /** One run of Home that plays to the first frame and then dies. */
+    private fun playThenDie() {
+        val c = home()
+        runVerdict()
+        firstFrame()
+        assertTrue(io { flagFile().getBoolean("videoOnScreen", false) })
+        dieNow(c)
+    }
+
+    @Test fun deathDuringPlaybackCountsOneDeath() {
+        prefsWith()
+        playThenDie()
+        home()
+        runVerdict()
+        assertEquals(1, prefs().videoDeaths)
+        assertEquals(0, prefs().videoFailures)
+        assertFalse(prefs().videoDisabled)
+        assertFalse(prefs().videoOnScreen)
+        assertEquals("one death is not enough to give up", 1, players.size)
+    }
+
+    @Test fun twoDeathsDisableVideo() {
+        prefsWith()
+        playThenDie()
+        val c = home()
+        runVerdict()
+        assertEquals(1, prefs().videoDeaths)
+        firstFrame()
+        dieNow(c)
+        home()
+        runVerdict()
+        assertEquals(2, prefs().videoDeaths)
+        assertTrue(prefs().videoDisabled)
+        assertTrue("no attempt once disabled", players.isEmpty())
+
+        val s = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java)).setup()
+        runBackground()
+        assertTrue(texts(s.get().window.decorView).contains("Video couldn't be played — choose another wallpaper"))
+    }
+
+    @Test fun successAfterThreeSecondsDoesNotResetDeaths() {
+        prefsWith { it.videoDeaths = 1; it.videoFailures = 1 }
+        home()
+        runVerdict()
+        firstFrame()
+        advance(VideoBackgroundView.PREPARE_TIMEOUT_MS) // longer than the 3 s success mark
+        assertEquals(0, prefs().videoFailures)
+        assertEquals(1, prefs().videoDeaths)
+        assertTrue("still on screen", prefs().videoOnScreen)
+    }
+
+    @Test fun backgroundKillAfterStopIsNotADeath() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        firstFrame()
+        c.pause().stop()
+        runBackground()
+        assertFalse(prefs().videoOnScreen)
+        dieNow(c)
+        home()
+        runVerdict()
+        assertEquals(0, prefs().videoDeaths)
+        assertEquals(0, prefs().videoFailures)
+    }
+
+    @Test fun deathBeforeFirstFrameCountsOnlyAsStartFailure() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        assertEquals(1, players.size) // play() was called, no first frame yet
+        assertTrue(prefs().videoAttemptInFlight)
+        assertFalse(prefs().videoOnScreen)
+        dieNow(c)
+        home()
+        runVerdict()
+        assertEquals(1, prefs().videoFailures)
+        assertEquals(0, prefs().videoDeaths)
+    }
+
+    @Test fun deathBetweenFirstFrameAndThreeSecondsCountsOnlyDeath() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        firstFrame()
+        advance(1_000)
+        assertTrue(prefs().videoAttemptInFlight)
+        assertTrue(prefs().videoOnScreen)
+        dieNow(c)
+        home()
+        runVerdict()
+        assertEquals(1, prefs().videoDeaths)
+        assertEquals(0, prefs().videoFailures)
+        assertFalse("the new run has not shown a frame yet", prefs().videoOnScreen)
+        assertEquals("one death is not enough to give up", 1, players.size)
+    }
+
+    @Test fun surfaceLossAndHandledFailureClearOnScreen() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        firstFrame()
+        assertTrue(prefs().videoOnScreen)
+        videoView(c.get()).texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        runBackground()
+        assertFalse(prefs().videoOnScreen)
+        surface(c.get())
+        c.pause().stop().start().resume()
+        runBackground()
+        firstFrame()
+        assertTrue(prefs().videoOnScreen)
+        players.last().callbacks!!.onError(1, 0)
+        runBackground()
+        assertFalse(prefs().videoOnScreen)
+        assertEquals(1, prefs().videoFailures)
+    }
+
+    @Test fun newPickResetsDeaths() {
+        prefsWith { it.videoDeaths = 2; it.videoDisabled = true; it.videoOnScreen = true }
+        io { prefs().setWallpaper(video.path, true) }
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+        assertFalse(prefs().videoDisabled)
+    }
+
+    @Test fun upgradeFromV02HasNoDeath() {
+        prefsWith()
+        io { flagFile().edit().clear().commit() } // a v0.2 flag file has no videoOnScreen key
+        Prefs.resetForTest()
+        Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
+        home()
+        runVerdict()
+        assertEquals(0, prefs().videoDeaths)
+        assertEquals(1, players.size)
+        assertTrue(firstFrame().playing)
+    }
+
     @Test fun missingStoredVideoFallsBack() {
         prefsWith()
         io { video.delete() }

@@ -152,6 +152,48 @@ class PrefsTest {
         assertFalse(p.videoAttemptInFlight)
     }
 
+    @Test fun videoOnScreenCommitsOffMain() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        p.videoOnScreen = true
+        assertTrue(p.videoOnScreen)
+        assertTrue(io { flagFile().getBoolean("videoOnScreen", false) })
+        assertFalse(io { app.getSharedPreferences(Prefs.NAME, 0).contains("videoOnScreen") })
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        assertTrue("a stale mark is seen after a restart", io { Prefs.load(app) }.videoOnScreen)
+        val ran = ArrayList<Thread>()
+        Prefs.flagExecutor = java.util.concurrent.Executor { r -> ran.add(Thread { r.run() }.also { it.start(); it.join() }) }
+        val q = io { Prefs.load(app) }
+        q.videoOnScreen = false
+        assertEquals("the write ran on a thread other than main", 1, ran.size)
+        assertNotSame(Thread.currentThread(), ran[0])
+        assertFalse(io { flagFile().getBoolean("videoOnScreen", false) })
+    }
+
+    @Test fun videoOnScreenSkipsUnchangedWrites() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        var n = 0
+        Prefs.flagExecutor = java.util.concurrent.Executor { n++ }
+        p.videoOnScreen = false
+        assertEquals(0, n)
+        p.videoOnScreen = true
+        p.videoOnScreen = true
+        assertEquals(1, n)
+        assertTrue(p.videoOnScreen)
+    }
+
+    @Test fun videoDeathsSkipUnchangedWritesAndSetWallpaperResetsThem() {
+        val p = io { Prefs.load(app) }
+        p.videoDeaths = 2
+        p.videoOnScreen = true
+        assertEquals(2, p.videoDeaths)
+        p.setWallpaper("/x", true)
+        assertEquals(0, p.videoDeaths)
+        assertFalse(p.videoOnScreen)
+    }
+
     @Test fun setWallpaperDoesNotQueueAFlagWriteWhenAlreadyClear() {
         io { flagFile().edit().clear().commit() }
         val p = io { Prefs.load(app) }

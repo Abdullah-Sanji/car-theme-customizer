@@ -360,6 +360,8 @@ class HomeActivity : Activity() {
     private var videoRequested = false
     /** This instance set videoAttemptInFlight and has not cleared it yet. */
     private var videoAttemptOpen = false
+    /** This instance set videoOnScreen and has not cleared it yet. */
+    private var videoShown = false
     private var videoSuccess: Runnable? = null
     private var videoGateReg: GateReg? = null
 
@@ -369,8 +371,16 @@ class HomeActivity : Activity() {
         val prefs = Prefs.get(applicationContext) ?: return // onPrefsLoaded calls again
         if (!inFlightChecked) {
             inFlightChecked = true
-            // Still set from a process that died mid-attempt: that attempt failed.
-            if (prefs.videoAttemptInFlight) {
+            if (prefs.videoOnScreen) {
+                // The process died while the video was showing. This also covers a death between the first
+                // frame and the 3-s success (in-flight still set): count only the death, not a start failure.
+                prefs.videoOnScreen = false
+                prefs.videoAttemptInFlight = false
+                val d = prefs.videoDeaths + 1
+                prefs.videoDeaths = d
+                if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true
+            } else if (prefs.videoAttemptInFlight) {
+                // Still set from a process that died mid-attempt: that attempt failed.
                 prefs.videoAttemptInFlight = false
                 recordVideoFailure(prefs)
             }
@@ -390,6 +400,7 @@ class HomeActivity : Activity() {
         videoAttemptOpen = true
         view.play(File(path), object : VideoBackgroundView.Listener {
             override fun onPlaying() {
+                if (videoAttemptOpen) { videoShown = true; prefs.videoOnScreen = true }
                 val ok = Runnable {
                     videoSuccess = null
                     if (!videoAttemptOpen) return@Runnable
@@ -404,6 +415,8 @@ class HomeActivity : Activity() {
             override fun onFailed(reason: String) {
                 cancelVideoSuccess()
                 videoAttemptOpen = false
+                videoShown = false
+                prefs.videoOnScreen = false
                 prefs.videoAttemptInFlight = false
                 recordVideoFailure(prefs)
             }
@@ -438,10 +451,13 @@ class HomeActivity : Activity() {
         videoGateReg?.let { cancelGate(it) }
         videoGateReg = null
         cancelVideoSuccess()
-        if (videoAttemptOpen) {
-            videoAttemptOpen = false
-            Prefs.get(applicationContext)?.videoAttemptInFlight = false
+        // The success timer may already have closed the attempt while the video is still on screen.
+        Prefs.get(applicationContext)?.let { p ->
+            if (videoAttemptOpen) p.videoAttemptInFlight = false
+            if (videoShown) p.videoOnScreen = false
         }
+        videoAttemptOpen = false
+        videoShown = false
     }
 
     private fun createCard(card: Card): View = when (card.type) {
@@ -514,6 +530,8 @@ class HomeActivity : Activity() {
         const val VIDEO_SUCCESS_MS = 3_000L
         /** Consecutive failures that disable the video until a new wallpaper is picked. */
         const val VIDEO_MAX_FAILURES = 2
+        /** Process deaths while the video was on screen that disable it until a new wallpaper is picked. */
+        const val VIDEO_MAX_DEATHS = 2
 
         /** The in-flight mark from a previous process is checked once per process. */
         private var inFlightChecked = false
