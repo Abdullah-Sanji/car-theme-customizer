@@ -46,6 +46,19 @@ import app.songhome.launcher.widgets.FakeWidgetBackend
 import app.songhome.launcher.widgets.Widgets
 import app.songhome.launcher.widgets.WidgetPickerActivity
 import app.songhome.launcher.ui.EditController
+import app.songhome.launcher.ui.CardStyleActivity
+import app.songhome.launcher.ui.Corner
+import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.cards.CardSurface
+import app.songhome.launcher.ui.scenes.FakeFrameSource
+import app.songhome.launcher.ui.scenes.SceneView
+import app.songhome.launcher.look.CardColors
+import app.songhome.launcher.settings.WallpaperFiles
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.app.Activity
 import org.junit.After
 import org.junit.Assert.*
@@ -527,6 +540,75 @@ abstract class HomeFlowTestBase {
             assertEquals(emptyList<String>(), fake.wrongThread)
         } finally {
             Widgets.resetForTest()
+        }
+    }
+
+    private fun fillColor(id: String): Int {
+        val d = grid.viewFor(id)!!.background
+        val g = if (d is LayerDrawable) d.getDrawable(0) as GradientDrawable else d as GradientDrawable
+        return g.color!!.defaultColor
+    }
+
+    /** v0.5: global look, one styled card and a scene survive a restart; Reset style goes back to the original look. */
+    @Test fun styleFlow() {
+        SceneView.resetForTest()
+        val sources = ArrayList<FakeFrameSource>()
+        SceneView.frameSourceFactory = { FakeFrameSource().also { sources.add(it) } }
+        try {
+            io {
+                val p = Prefs.load(app)
+                p.cardCorner = Corner.LARGE
+                p.cardFont = Font.SERIF
+                p.iconShape = IconShape.ROUND
+            }
+            launch()
+            assertEquals(Corner.LARGE, Style.corner)
+            enterEdit()
+            val music = home.editController!!.layout!!.cards.first { it.id == "music" }
+            val styled = music.copy(color = "navy")
+            val result = Intent()
+                .putExtra(CardStyleActivity.EXTRA_CARD, kotlinx.serialization.json.Json.encodeToString(Card.serializer(), styled))
+                .putExtra(CardStyleActivity.EXTRA_CARD_ID, "music")
+                .putExtra(CardStyleActivity.EXTRA_ORIENTATION, orientation.name)
+            assertTrue(home.editController!!.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, result))
+            idle()
+            assertEquals("navy", stored(orientation).cards.first { it.id == "music" }.color)
+            WallpaperFiles.chooseScene(app, Prefs.get(app)!!, "stars")
+            idle()
+
+            // restart: everything comes back from files and prefs
+            Style.resetForTest()
+            ctl.destroy()
+            Prefs.resetForTest()
+            TestSupport.syncBackground()
+            launch()
+            idle()
+            assertEquals(Corner.LARGE, Style.corner)
+            assertEquals(Font.SERIF, Style.font)
+            assertEquals(IconShape.ROUND, Style.iconShape)
+            assertEquals(CardColors.resolve("navy", Palette.accent) and 0xFFFFFF, fillColor("music") and 0xFFFFFF)
+            assertEquals(CardColors.resolve("", Palette.accent) and 0xFFFFFF, fillColor("clock") and 0xFFFFFF)
+            val scene = home.findViewById<SceneView>(R.id.scene_wallpaper)
+            assertEquals(StartupState.NORMAL, home.startupState)
+            assertEquals(View.VISIBLE, scene.visibility)
+            assertTrue(scene.isStarted)
+            assertTrue(sources.any { it.pending != null })
+
+            // Reset style: original look, the card colour stays
+            Prefs.get(app)!!.resetStyle()
+            ctl.destroy()
+            Style.resetForTest()
+            Prefs.resetForTest()
+            TestSupport.syncBackground()
+            launch()
+            idle()
+            assertEquals(Corner.MEDIUM, Style.corner)
+            assertEquals(Font.DEFAULT, Style.font)
+            assertEquals(IconShape.ORIGINAL, Style.iconShape)
+            assertEquals("navy", stored(orientation).cards.first { it.id == "music" }.color)
+            assertEquals(CardColors.resolve("navy", Palette.accent) and 0xFFFFFF, fillColor("music") and 0xFFFFFF)
+        } finally {
+            SceneView.resetForTest()
         }
     }
 
