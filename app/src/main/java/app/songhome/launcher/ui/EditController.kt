@@ -279,6 +279,10 @@ class EditController(
 
     /** Count and space are checked before anything is allocated. */
     private fun addWidget(l: HomeLayout) {
+        if ((activity as? app.songhome.launcher.HomeActivity)?.safeMode == true) {
+            Toast.makeText(activity, Widgets.WIDGETS_PAUSED, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (l.cards.count { it.type == CardType.WIDGET } >= Widgets.MAX_WIDGETS) {
             Toast.makeText(activity, Widgets.MAX_WIDGETS_MSG, Toast.LENGTH_SHORT).show()
             return

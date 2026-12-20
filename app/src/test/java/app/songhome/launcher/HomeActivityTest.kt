@@ -669,6 +669,25 @@ abstract class HomeActivityTestBase {
         assertEquals(emptyList<String>(), fake.wrongThread)
     }
 
+    @Test fun destroyReleasesHostedViewsBeforeTheNextInstance() {
+        val fake = FakeWidgetBackend()
+        fake.infos[5] = FakeWidgetBackend.info(android.content.ComponentName("com.example.clock", "com.example.clock.Widget"))
+        Widgets.backend = fake
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(widgetCard), emptyList()) }
+        val c = create().start().resume().visible()
+        runBackground()
+        assertEquals(listOf(5), fake.created)
+        assertEquals(0, fake.clearedViews)
+        c.recreate()
+        assertEquals("the destroyed instance's views are released", 1, fake.clearedViews)
+        runBackground()
+        assertEquals("the new instance hosts again", listOf(5, 5), fake.created)
+        val card = c.get().findViewById<CardGridView>(R.id.card_area).viewFor("w") as WidgetCardView
+        assertNotNull(card.hostView)
+        assertTrue("ids are kept", fake.deleted.isEmpty())
+        assertEquals(emptyList<String>(), fake.wrongThread)
+    }
+
     @Test fun cleanupRunsOnFirstNormal() {
         val fake = FakeWidgetBackend()
         fake.hostIds = intArrayOf(5, 6)

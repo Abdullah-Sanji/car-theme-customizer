@@ -47,6 +47,11 @@ interface WidgetBackend {
     fun stopListening()
     fun createView(ctx: Context, id: Int, info: AppWidgetProviderInfo): AppWidgetHostView?
     fun startConfigure(activity: Activity, id: Int, requestCode: Int): Boolean
+    /**
+     * Forgets every view the host created (ids and listening are untouched). HomeActivity calls it when it is
+     * destroyed, so the shared host never keeps a destroyed activity's views alive or updating.
+     */
+    fun clearViews()
 }
 
 /** The process-wide widget backend and the widget feature's fixed values. */
@@ -88,12 +93,15 @@ object Widgets {
  * manager are created lazily (their construction looks up system services), on whichever thread first needs them.
  */
 class SystemWidgetBackend(private val app: Context) : WidgetBackend {
-    private val host: AppWidgetHost by lazy {
-        object : AppWidgetHost(app, Widgets.HOST_ID) {
-            override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
-                SafeWidgetHostView(context)
-        }
+    private class Host(ctx: Context) : AppWidgetHost(ctx, Widgets.HOST_ID) {
+        override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
+            SafeWidgetHostView(context)
+
+        fun releaseViews() = clearViews()
     }
+
+    private val hostDelegate = lazy { Host(app) }
+    private val host: Host by hostDelegate
     private val manager: AppWidgetManager by lazy { AppWidgetManager.getInstance(app) }
 
     override fun providers(densityDpi: Int): List<WidgetProvider> {
@@ -195,6 +203,11 @@ class SystemWidgetBackend(private val app: Context) : WidgetBackend {
                 null
             }
         }
+
+    override fun clearViews() {
+        if (!hostDelegate.isInitialized()) return
+        try { host.releaseViews() } catch (e: RuntimeException) { Log.w("SongHome", "widget clearViews failed", e) }
+    }
 
     override fun startConfigure(activity: Activity, id: Int, requestCode: Int): Boolean =
         StrictModeScope.allowDiskReads {

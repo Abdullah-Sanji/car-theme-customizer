@@ -1036,6 +1036,20 @@ class EditControllerTest {
         assertEquals("Widget", (edit.addMenuItem(CardType.WIDGET) as android.widget.TextView).text.toString())
     }
 
+    @Test fun noWidgetAddsInSafeMode() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        seed(seeded)
+        start()
+        assertTrue(home.safeMode)
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.WIDGET)!!.performClick()
+        idle()
+        assertEquals(Widgets.WIDGETS_PAUSED, ShadowToast.getTextOfLatestToast())
+        assertNull(shadowOf(home).nextStartedActivityForResult)
+        assertTrue(widgetFake.allocated.isEmpty())
+    }
+
     @Test fun widgetAddChecksSpaceBeforeAllocating() {
         start() // the default landscape layout fills the grid
         enterEdit()

@@ -103,6 +103,15 @@ class SafeWidgetHostView(ctx: Context) : AppWidgetHostView(ctx) {
         }
     }
 
+    /**
+     * On a hardware-accelerated window a child-only invalidation re-records just that child, without our
+     * [dispatchDraw]; invalidating the host as well keeps every widget redraw inside the catch.
+     */
+    override fun onDescendantInvalidated(child: View, target: View) {
+        super.onDescendantInvalidated(child, target)
+        invalidate()
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try {
         super.dispatchTouchEvent(ev)
     } catch (e: RuntimeException) {

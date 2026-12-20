@@ -251,6 +251,11 @@ class HomeActivity : Activity() {
 
     override fun onDestroy() {
         editController?.onDestroy()
+        // The shared widget host keeps every view it created: forget this instance's (a newer instance, if one
+        // already exists, keeps its own). Config changes destroy before the next instance creates its views.
+        if (homeWidgets != null && (current.get() === this || current.get() == null)) {
+            app.songhome.launcher.widgets.Widgets.backend?.clearViews()
+        }
         packageReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
         packageReceiver = null
         listeners.clear()

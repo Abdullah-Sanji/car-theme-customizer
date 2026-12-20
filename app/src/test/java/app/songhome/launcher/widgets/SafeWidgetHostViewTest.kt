@@ -115,6 +115,22 @@ class SafeWidgetHostViewTest {
         assertFalse(v.failed)
     }
 
+    private val pflagInvalidated = 0x80000000.toInt()
+    private val privateFlags = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }
+
+    @Test fun descendantInvalidationRedrawsThroughTheHost() {
+        // A hardware-accelerated child-only redraw would re-record the child without our dispatchDraw; the host
+        // invalidating itself (PFLAG_INVALIDATED) makes its display list re-record through dispatchDraw.
+        val v = SafeWidgetHostView(activity)
+        val child = View(activity)
+        v.addView(child)
+        activity.setContentView(v)
+        TestSupport.idleMain()
+        privateFlags.setInt(v, privateFlags.getInt(v) and pflagInvalidated.inv())
+        v.onDescendantInvalidated(child, child)
+        assertTrue(privateFlags.getInt(v) and pflagInvalidated != 0)
+    }
+
     @Test fun usesWidgetExecutor() {
         val v = SafeWidgetHostView(activity)
         assertSame(SafeWidgetHostView.WIDGET_EXECUTOR, v.executorForTest)

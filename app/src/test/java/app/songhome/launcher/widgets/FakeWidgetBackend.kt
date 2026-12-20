@@ -68,6 +68,8 @@ class FakeWidgetBackend : WidgetBackend {
         val f = createViewResult
         return if (f != null) f(ctx) else SafeWidgetHostView(ctx)
     }
+    var clearedViews = 0
+    override fun clearViews() { onMain("clearViews"); clearedViews++ }
     override fun startConfigure(activity: Activity, id: Int, requestCode: Int): Boolean {
         onMain("startConfigure")
         configured.add(id)
