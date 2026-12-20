@@ -3,6 +3,12 @@ package app.songhome.launcher.settings
 import android.app.Application
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.Mp4Fixtures
+import app.songhome.launcher.Mp4Fixtures.box
+import app.songhome.launcher.Mp4Fixtures.cat
+import app.songhome.launcher.Mp4Fixtures.ftyp
+import app.songhome.launcher.Mp4Fixtures.u32
+import app.songhome.launcher.Mp4Fixtures.u64
 import app.songhome.launcher.TestSupport
 import org.junit.After
 import org.junit.Assert.*
@@ -55,7 +61,7 @@ class VideoFilesTest {
     private fun mp4(name: String, payload: String = "body"): File = io {
         File(tmp.root, name).apply {
             parentFile!!.mkdirs()
-            writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(12) + payload.toByteArray())
+            writeBytes(Mp4Fixtures.intact(payload.toByteArray()))
         }
     }
 
@@ -226,7 +232,7 @@ class VideoFilesTest {
         val big = io {
             File(tmp.root, "huge.mp4").apply {
                 java.io.RandomAccessFile(this, "rw").use { f ->
-                    f.write(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray())
+                    f.write(cat(ftyp(), box("moov"), u32(0) + "mdat".toByteArray())) // a valid walk: mdat runs to the end
                     f.setLength(200L * 1024 * 1024 + 1) // sparse
                 }
             }
@@ -237,6 +243,48 @@ class VideoFilesTest {
         assertFalse(probed)
         assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
         io { big.delete() }
+    }
+
+
+    private fun file(name: String, bytes: ByteArray): File = io { File(tmp.root, name).apply { writeBytes(bytes) } }
+    private val moov get() = box("moov", ByteArray(16))
+    private val mdat get() = box("mdat", ByteArray(32))
+
+    @Test fun intactFaststartPasses() = assertTrue(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, mdat))) })
+    @Test fun intactMoovLastPasses() = assertTrue(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), mdat, moov))) })
+    @Test fun freeAndUuidBoxesPass() =
+        assertTrue(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), box("free", ByteArray(5)), moov, box("uuid", ByteArray(20)), mdat))) })
+    @Test fun lastMdatSizeZeroPasses() =
+        assertTrue(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, u32(0) + "mdat".toByteArray() + ByteArray(100)))) })
+    @Test fun largesizeMdatPasses() {
+        val payload = ByteArray(40)
+        val big = u32(1) + "mdat".toByteArray() + u64(16L + payload.size) + payload
+        assertTrue(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, big))) })
+    }
+
+    @Test fun truncatedMdatRejected() {
+        val m = mdat
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, m.copyOf(m.size - 10)))) })
+    }
+    @Test fun truncatedMoovRejected() {
+        val m = moov
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), mdat, m.copyOf(m.size - 4)))) })
+    }
+    @Test fun missingMoovRejected() = assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), mdat))) })
+    @Test fun missingMdatRejected() = assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov))) })
+    @Test fun partialHeaderRejected() =
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, mdat, ByteArray(5)))) })
+    @Test fun sizeSmallerThanHeaderRejected() =
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), u32(4) + "free".toByteArray(), moov, mdat))) })
+
+    @Test fun installRejectsTruncatedWithUnreadableMessage() {
+        val m = mdat
+        val cut = file("cut.mp4", cat(ftyp(), moov, m.copyOf(m.size - 10)))
+        var probed = false
+        val r = io { VideoFiles.install(app, cut, VideoProbe { probed = true; info() }, allDecoders) }
+        assertEquals("This video can't be read.", r.exceptionOrNull()?.message)
+        assertFalse(probed)
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }
 
     private fun stored(vararg names: String) = names.toList().sorted()

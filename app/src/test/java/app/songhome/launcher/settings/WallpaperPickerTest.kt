@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.Mp4Fixtures
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -56,7 +57,7 @@ class WallpaperPickerTest {
     private fun mp4(path: String, payload: String = "body"): File = io {
         File(tmp.root, path).apply {
             parentFile!!.mkdirs()
-            writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(12) + payload.toByteArray())
+            writeBytes(Mp4Fixtures.intact(payload.toByteArray()))
         }
     }
 

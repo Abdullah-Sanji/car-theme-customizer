@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.Mp4Fixtures
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -84,7 +85,7 @@ class WallpaperChoiceTest {
 
     private fun mp4(name: String) = io {
         File(tmp.root, name).apply {
-            writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(12) + "body".toByteArray())
+            writeBytes(Mp4Fixtures.intact())
         }
     }
 

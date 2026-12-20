@@ -1,5 +1,6 @@
 package app.songhome.launcher.e2e
 
+import app.songhome.launcher.Mp4Fixtures
 import android.app.Activity
 import android.app.Application
 import android.graphics.SurfaceTexture
@@ -188,7 +189,7 @@ abstract class VideoFlowTestBase {
     private fun pickVideo() {
         val src = File(storage, "ABCD-1234/clip.mp4").apply {
             parentFile!!.mkdirs()
-            writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(256))
+            writeBytes(Mp4Fixtures.intact(ByteArray(256)))
         }
         val c = TestSupport.setUp(WallpaperPickerActivity::class.java)
         idle()

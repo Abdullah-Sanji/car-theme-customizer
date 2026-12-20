@@ -216,6 +216,8 @@ object VideoFiles {
     private fun validate(file: File, probe: VideoProbe, decoders: DecoderSupport) {
         val check = when {
             !looksLikeMp4(file) -> VideoCheck.Rejected(VideoRules.UNREADABLE)
+            // A cut-short download keeps its ftyp but loses the end: walk the top-level boxes before any probing.
+            !boxesIntact(file) -> VideoCheck.Rejected(VideoRules.UNREADABLE)
             // Before any probing: a huge file is not handed to the native parsers at all.
             file.length() > VideoRules.MAX_BYTES -> VideoCheck.Rejected(VideoRules.FILE_TOO_BIG)
             else -> VideoRules.check(probe.probe(file), decoders)
@@ -234,6 +236,43 @@ object VideoFiles {
                 n += r
             }
             n == 8 && String(h, 4, 4, Charsets.ISO_8859_1) == "ftyp"
+        }
+    } catch (t: Throwable) {
+        false
+    }
+
+    /**
+     * Walks the top-level ISO-BMFF boxes with seeks only (box bodies are never read). True when every box fits in the
+     * file and both `moov` and `mdat` were seen; a box of size 0 runs to the end of the file and ends the walk.
+     */
+    internal fun boxesIntact(file: File): Boolean = try {
+        java.io.RandomAccessFile(file, "r").use { f ->
+            val len = f.length()
+            var offset = 0L
+            var moov = false
+            var mdat = false
+            val h = ByteArray(8)
+            while (offset < len) {
+                if (len - offset < 8) return false
+                f.seek(offset)
+                f.readFully(h)
+                val size32 = ((h[0].toLong() and 0xFF) shl 24) or ((h[1].toLong() and 0xFF) shl 16) or
+                    ((h[2].toLong() and 0xFF) shl 8) or (h[3].toLong() and 0xFF)
+                val type = String(h, 4, 4, Charsets.ISO_8859_1)
+                var headerLen = 8L
+                var size = size32
+                if (size32 == 1L) {
+                    if (len - offset < 16) return false
+                    size = f.readLong()
+                    headerLen = 16L
+                }
+                if (type == "moov") moov = true
+                if (type == "mdat") mdat = true
+                if (size32 == 0L) break // runs to the end of the file
+                if (size < headerLen || size > len - offset) return false
+                offset += size
+            }
+            moov && mdat
         }
     } catch (t: Throwable) {
         false
