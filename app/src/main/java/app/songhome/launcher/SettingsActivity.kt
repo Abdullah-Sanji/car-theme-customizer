@@ -374,7 +374,9 @@ class SettingsActivity : Activity() {
             thumbTintList = android.content.res.ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
             )
-            setOnClickListener { Prefs.get(this@SettingsActivity)?.smootherVideo = isChecked }
+            // Not a click listener: a thumb drag calls setChecked and never performs a click. refresh() sets isChecked from the
+            // pref, so that write is a no-op (the setter skips unchanged values).
+            setOnCheckedChangeListener { _, checked -> Prefs.get(this@SettingsActivity)?.smootherVideo = checked }
         }
         needsPrefs.add(smootherSwitch)
         look.addView(smootherSwitch.apply { visibility = View.GONE }, rowLp())

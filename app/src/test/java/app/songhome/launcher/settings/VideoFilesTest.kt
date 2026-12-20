@@ -273,7 +273,16 @@ class VideoFilesTest {
     @Test fun missingMoovRejected() = assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), mdat))) })
     @Test fun missingMdatRejected() = assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov))) })
     @Test fun partialHeaderRejected() =
-        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, mdat, ByteArray(5)))) })
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, mdat, byteArrayOf(0, 0, 0, 1, 'm'.code.toByte())))) })
+    @Test fun trailingZeroPaddingUnderEightBytesPasses() {
+        for (n in 1..7) assertTrue("$n zero bytes", io { VideoFiles.boxesIntact(file("a$n.mp4", cat(ftyp(), moov, mdat, ByteArray(n)))) })
+    }
+    @Test fun trailingZeroTerminatorBeforeMoovStillNeedsBoxes() =
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), mdat, ByteArray(4)))) })
+    @Test fun truncatedMdatWithZeroTailStillRejected() {
+        val m = mdat
+        assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), moov, m.copyOf(m.size - 10), ByteArray(3)))) })
+    }
     @Test fun sizeSmallerThanHeaderRejected() =
         assertFalse(io { VideoFiles.boxesIntact(file("a.mp4", cat(ftyp(), u32(4) + "free".toByteArray(), moov, mdat))) })
 

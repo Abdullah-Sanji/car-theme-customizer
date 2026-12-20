@@ -243,7 +243,7 @@ object VideoFiles {
 
     /**
      * Walks the top-level ISO-BMFF boxes with seeks only (box bodies are never read). True when every box fits in the
-     * file and both `moov` and `mdat` were seen; a box of size 0 runs to the end of the file and ends the walk.
+     * file and both `moov` and `mdat` were seen; a box of size 0 runs to the end of the file and ends the walk. A trailing run of fewer than 8 zero bytes is accepted.
      */
     internal fun boxesIntact(file: File): Boolean = try {
         java.io.RandomAccessFile(file, "r").use { f ->
@@ -253,7 +253,14 @@ object VideoFiles {
             var mdat = false
             val h = ByteArray(8)
             while (offset < len) {
-                if (len - offset < 8) return false
+                if (len - offset < 8) {
+                    // A zero terminator / padding after the last box is harmless; any other short tail is truncation.
+                    f.seek(offset)
+                    val tail = ByteArray((len - offset).toInt())
+                    f.readFully(tail)
+                    if (tail.any { it.toInt() != 0 }) return false
+                    break
+                }
                 f.seek(offset)
                 f.readFully(h)
                 val size32 = ((h[0].toLong() and 0xFF) shl 24) or ((h[1].toLong() and 0xFF) shl 16) or

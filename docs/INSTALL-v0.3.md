@@ -26,12 +26,12 @@ v0.3 is a "hardening" release: it makes the video wallpaper safer. Nothing looks
 ### A video that keeps freezing turns itself off
 - If Song Home freezes or crashes **while the video is showing**, Song Home remembers that the video was on screen. After it restarts, it counts one "video problem".
 - After **two** video problems, Song Home stops playing the video and shows the plain background. Settings then says: "Video couldn't be played — choose another wallpaper". The cards keep working as normal.
-- Only a **real freeze or crash** counts. **Switching the car off does not count**, and neither does the head unit going to sleep, the system closing Song Home to save memory, or installing an update. You can switch the car off with the video playing as often as you like and it will never turn the video off by itself.
+- Only a **real freeze or crash** counts. **Switching the car off does not count**, and neither does the head unit going to sleep, the system closing Song Home to save memory, or installing an update. Switching the car off with the video playing normally does not count as a video problem.
 - Choosing a new wallpaper (a video, a picture, or **Default wallpaper**) clears the count and Song Home tries again. A video that plays fine for a few seconds does **not** clear the count; only choosing a wallpaper does.
 
 ### The short wait after the car is switched off abruptly
-- After the car was switched off (or Song Home was closed) in the middle of the video, Song Home checks whether that was a freeze. It waits **about 2 seconds** to be sure.
-- So on the next start the plain background (or your picture) shows for **about 2 seconds** and then the video begins. This is normal. After a normal start-up, with no abrupt shutdown, there is no extra wait.
+- After the car was switched off (or Song Home was stopped suddenly) in the middle of the video, Song Home checks whether that was a freeze. It waits **about 2 seconds** to be sure.
+- So on the next start the plain background shows for **about 2 seconds** and then the video begins. This is normal. After a normal start-up, with no abrupt shutdown, there is no extra wait.
 
 ### Cut-short video files are refused
 - If a video file is cut short (for example, a copy that stopped half way), Song Home now notices when you choose it. It says "This video can't be read." and keeps your current wallpaper.
@@ -215,7 +215,7 @@ These could only be tried on an emulator, not on the car, so please look at them
 
 - [ ] **Smoother video switch.** In Settings, turn on **Smoother video (uses less power)**, then leave and come back to the home screen. Does the video play more smoothly than before? Does it look right (cropped to fill the screen, in the right place, no black box or flicker when it starts)? In particular, watch the very first picture: it should appear in full, not as a tiny dot that jumps to full size.
 - [ ] **Leave and come back many times, with the switch on.** With **Smoother video** on, open an app and come back to the home screen about 10 times in a row. The video should come back every time, and the system should not show any error or stutter. (If you can read the system log, look for errors from the video decoder, "codec" errors. If you cannot, just note whether the video ever fails to come back.)
-- [ ] **Switch the car off with the video playing.** Do this twice in a row. After switching on again the video should come back (after about 2 seconds, see section 2), and Settings must **not** show "Video couldn't be played". Switching off must never turn the video off.
+- [ ] **Switch the car off with the video playing.** Do this twice in a row. After switching on again the video should come back (after about 2 seconds, see section 2), and Settings must **not** show "Video couldn't be played". Switching off normally does not turn the video off.
 - [ ] **Smoothness, switch off and on.** Compare the video with the switch off and with the switch on, and tell us which looks better on the car.
 
 ### Still to check from v0.2

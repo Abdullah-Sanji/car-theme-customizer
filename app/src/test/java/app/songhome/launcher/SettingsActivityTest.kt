@@ -540,6 +540,19 @@ abstract class SettingsActivityTestBase {
         assertFalse(smootherSwitch(c).isShown)
     }
 
+    @Test fun smootherSwitchSavesWithoutAClick() {
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper.mp4", isVideo = true)
+        val a = open()
+        val sw = smootherSwitch(a)
+        // a thumb drag calls setChecked and never performClick
+        sw.isChecked = true
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.smootherVideo)
+        sw.isChecked = false
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.smootherVideo)
+    }
+
     @Test fun smootherSwitchDisabledUntilPrefsLoad() {
         Prefs.resetForTest()
         val queue = ArrayDeque<Runnable>()
