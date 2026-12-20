@@ -574,7 +574,10 @@ class HomeActivity : Activity() {
                     mainHandler.postDelayed({ judgeStaleMark(app, prefs, since, firstTry = false) }, DEATH_RECHECK_MS)
                     return@run
                 }
-                if (found) {
+                // A wallpaper change during the recheck clears the mark (or sets a newer one): the death
+                // belongs to the old video, so it must not be charged to the new wallpaper.
+                val stillThisMark = prefs.videoOnScreen && prefs.videoOnScreenSince == since
+                if (found && stillThisMark) {
                     val d = prefs.videoDeaths + 1
                     prefs.videoDeaths = d
                     if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true

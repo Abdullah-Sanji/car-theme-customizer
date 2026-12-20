@@ -709,6 +709,19 @@ class HomeActivityVideoTest {
         assertEquals(1, players.size)
     }
 
+    @Test fun wallpaperChangeDuringRecheckDoesNotChargeNewWallpaper() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        home()
+        runVerdict() // first read finds nothing; the recheck is pending
+        io { prefs().setWallpaper(video.path, true) } // Settings: a new wallpaper clears the mark and the deaths
+        logEvent(EventKind.FREEZE, since + 500)
+        advance(HomeActivity.DEATH_RECHECK_MS)
+        runBackground()
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoDisabled)
+    }
+
     @Test fun powerOffStartsVideoAfterRecheck() {
         prefsWith()
         playThenDieWithoutLog()
