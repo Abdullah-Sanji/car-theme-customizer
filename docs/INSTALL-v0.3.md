@@ -1,3 +1,5 @@
+> Replaced by INSTALL-v0.3.1.md
+
 # Song Home v0.3: install guide
 
 This guide replaces the v0.2 guide (and the v0.1 guide before it). It keeps everything from v0.1 and v0.2. Section 2 says what is new in v0.3, and section 3 repeats what v0.2 added.

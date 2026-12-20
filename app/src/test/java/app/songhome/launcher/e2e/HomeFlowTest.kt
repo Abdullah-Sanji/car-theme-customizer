@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.EntryActivity
 import app.songhome.launcher.FakeMediaSource
 import app.songhome.launcher.HomeActivity
 import app.songhome.launcher.R
@@ -289,6 +290,35 @@ abstract class HomeFlowTestBase {
         assertFalse(again.isFinishing)
         assertEquals(StartupState.NORMAL, again.startupState)
         assertTrue(aliasEnabled())
+    }
+
+    @Test fun singleIconAfterHandBackOpensSettingsThenHomeAfterUseSongHome() {
+        fun texts(v: View): List<TextView> =
+            if (v is TextView) listOf(v)
+            else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        fun tapEntry(): Intent? {
+            shadowOf(app).clearNextStartedActivities()
+            val e = TestSupport.track(Robolectric.buildActivity(EntryActivity::class.java).create())
+            idle()
+            return shadowOf(e.get()).nextStartedActivity
+        }
+        try {
+            HomeSwitch.handBackToByd(app, "test")
+            assertFalse(aliasEnabled())
+            val toSettings = tapEntry()!!
+            assertEquals(SettingsActivity::class.java.name, toSettings.component!!.className)
+            val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent())
+            TestSupport.track(c).setup()
+            idle()
+            texts(c.get().window.decorView).first { it.text.toString() == "Use Song Home" }.performClick()
+            idle()
+            assertTrue(aliasEnabled())
+            val toHome = tapEntry()!!
+            assertEquals(ComponentName(app.packageName, "app.songhome.launcher.HomeAlias"), toHome.component)
+            assertEquals(Intent.ACTION_MAIN, toHome.action)
+        } finally {
+            EntryActivity.resetForTest()
+        }
     }
 
     /** App start binds the guard, whose start-up scan finds the stick; Home then never stays on screen. */
