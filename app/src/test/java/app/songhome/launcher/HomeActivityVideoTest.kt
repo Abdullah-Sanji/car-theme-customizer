@@ -594,6 +594,8 @@ class HomeActivityVideoTest {
     private fun restartAndCheck() {
         home()
         runVerdict()
+        advance(HomeActivity.DEATH_RECHECK_MS) // a first read that finds nothing is repeated once
+        runBackground()
     }
 
     @Test fun staleMarkWithFreezeEventCountsDeath() {
@@ -668,6 +670,8 @@ class HomeActivityVideoTest {
         repeat(2) {
             val c = home()
             runVerdict()
+            advance(HomeActivity.DEATH_RECHECK_MS)
+            runBackground()
             firstFrame()
             dieNow(c)
         }
@@ -676,28 +680,73 @@ class HomeActivityVideoTest {
         assertFalse(prefs().videoDisabled)
     }
 
-    @Test fun startupDeathCheckDoesNoMainThreadIo() {
+    /** Not a StrictMode proof (Robolectric does not hook file IO): the read is queued for a background thread. */
+    @Test fun startupDeathCheckRunsOffTheMainThread() {
         prefsWith()
         playThenDie(EventKind.FREEZE)
-        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
-        val old = StrictMode.getThreadPolicy()
-        StrictMode.setThreadPolicy(
-            StrictMode.ThreadPolicy.Builder().detectAll()
-                .penaltyListener({ it.run() }) { violations.add(it) }.build()
-        )
-        try {
-            val c = home()
-            assertTrue("created and started on main: nothing decided or played yet", players.isEmpty())
-            assertTrue("the safety-log read is queued for a background thread", bgQueue.isNotEmpty())
-            runBackground() // runs the queue on real non-main threads
-            assertEquals(1, prefs().videoDeaths)
-            runVerdict()
-            assertEquals(1, prefs().videoDeaths)
-            assertEquals(1, players.size)
-        } finally {
-            StrictMode.setThreadPolicy(old)
-        }
-        assertEquals(emptyList<Any>(), violations)
+        home()
+        assertTrue("created and started on main: nothing decided or played yet", players.isEmpty())
+        assertTrue("the safety-log read is queued for a background thread", bgQueue.isNotEmpty())
+        runBackground() // runs the queue on real non-main threads
+        assertEquals(1, prefs().videoDeaths)
+        runVerdict()
+        assertEquals(1, players.size)
+    }
+
+    @Test fun freezeLoggedAfterFirstReadStillCountsDeath() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        home()
+        runVerdict() // first read: the guard has not recorded yet
+        assertEquals(0, prefs().videoDeaths)
+        assertTrue("mark kept for the recheck", prefs().videoOnScreen)
+        assertTrue("no video before the decision", players.isEmpty())
+        logEvent(EventKind.FREEZE, since + 500)
+        advance(HomeActivity.DEATH_RECHECK_MS)
+        runBackground()
+        assertEquals(1, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+        assertEquals(1, players.size)
+    }
+
+    @Test fun powerOffStartsVideoAfterRecheck() {
+        prefsWith()
+        playThenDieWithoutLog()
+        home()
+        runVerdict()
+        advance(HomeActivity.DEATH_RECHECK_MS - 100)
+        runBackground()
+        assertTrue("still waiting", players.isEmpty())
+        advance(100)
+        runBackground()
+        assertEquals(1, players.size)
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun noDoubleCountWhenInstanceRecreatedDuringRecheck() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        val c = home()
+        runVerdict()
+        c.pause().stop().destroy()
+        logEvent(EventKind.FREEZE, since + 500)
+        home() // a second instance while the recheck is pending: it must neither re-check nor start early
+        runVerdict()
+        assertTrue(players.isEmpty())
+        advance(HomeActivity.DEATH_RECHECK_MS)
+        runBackground()
+        assertEquals(1, prefs().videoDeaths)
+        assertEquals("the new instance plays after the decision", 1, players.size)
+    }
+
+    @Test fun futureDatedEventDoesNotCount() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        logEvent(EventKind.FREEZE, since + 3_600_000L)
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
     }
 
     @Test fun surfaceModeSurfaceLossBeforeStopIsNotADeath() {

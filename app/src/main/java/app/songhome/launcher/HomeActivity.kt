@@ -382,19 +382,7 @@ class HomeActivity : Activity() {
                 val since = prefs.videoOnScreenSince
                 prefs.videoAttemptInFlight = false
                 deathCheckPending = true
-                val app = applicationContext
-                Background.run(onError = { deathCheckPending = false; post { alive()?.considerVideo() } }) {
-                    val counted = since > 0 && SafetyLog.forContext(app).events().any {
-                        (it.kind == EventKind.FREEZE || it.kind == EventKind.CRASH) && it.atMillis >= since - DEATH_LOG_SLACK_MS
-                    }
-                    if (counted) {
-                        val d = prefs.videoDeaths + 1
-                        prefs.videoDeaths = d
-                        if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true
-                    }
-                    prefs.videoOnScreen = false
-                    post { deathCheckPending = false; alive()?.considerVideo() }
-                }
+                judgeStaleMark(applicationContext, prefs, since, firstTry = true)
                 return
             } else if (prefs.videoAttemptInFlight) {
                 // Still set from a process that died mid-attempt: that attempt failed.
@@ -563,6 +551,38 @@ class HomeActivity : Activity() {
 
         /** A FREEZE/CRASH counts for a stale mark if recorded this long before the mark's own time. */
         private const val DEATH_LOG_SLACK_MS = 1_000L
+
+        /** The guard kills Home before it records the FREEZE, so a first read can be too early: read again. */
+        const val DEATH_RECHECK_MS = 2_000L
+
+        /**
+         * Decides a stale on-screen mark, off the main thread. Nothing qualifying on the first read: the mark
+         * and [deathCheckPending] stay and one more read follows after [DEATH_RECHECK_MS] (a main-thread
+         * delay, never a sleep on the pool). The mark is cleared only when the decision is made, so if the
+         * process dies first the next process repeats the check; static state, so a recreated Home neither
+         * repeats nor drops it.
+         */
+        private fun judgeStaleMark(app: Context, prefs: Prefs, since: Long, firstTry: Boolean) {
+            fun finish() = post { deathCheckPending = false; alive()?.considerVideo() }
+            Background.run(onError = { prefs.videoOnScreen = false; deathCheckPending = false; alive()?.considerVideo() }) {
+                val now = System.currentTimeMillis()
+                val found = since > 0 && SafetyLog.forContext(app).events().any {
+                    (it.kind == EventKind.FREEZE || it.kind == EventKind.CRASH) &&
+                        it.atMillis >= since - DEATH_LOG_SLACK_MS && it.atMillis <= now + DEATH_LOG_SLACK_MS
+                }
+                if (!found && since > 0 && firstTry) {
+                    mainHandler.postDelayed({ judgeStaleMark(app, prefs, since, firstTry = false) }, DEATH_RECHECK_MS)
+                    return@run
+                }
+                if (found) {
+                    val d = prefs.videoDeaths + 1
+                    prefs.videoDeaths = d
+                    if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true
+                }
+                prefs.videoOnScreen = false // also removes its time
+                finish()
+            }
+        }
 
         /** Per-process decision, so a recreate (rotation) does not recompute. */
         @Volatile
