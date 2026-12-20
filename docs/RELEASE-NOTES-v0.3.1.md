@@ -20,7 +20,7 @@ Upgrading from v0.3.0 with `pm install -r` keeps the layout, wallpaper, accent c
 - Only permission: READ_EXTERNAL_STORAGE. No new dependencies.
 
 ## Tests
-- 681 unit and Robolectric tests (landscape and portrait), 0 failures, 0 skipped; Android lint (release) clean. New end-to-end test `singleIconAfterHandBackOpensSettingsThenHomeAfterUseSongHome`.
+- 686 unit and Robolectric tests (landscape and portrait), 0 failures, 0 skipped; Android lint (release) clean. New end-to-end test `singleIconAfterHandBackOpensSettingsThenHomeAfterUseSongHome`.
 - Emulator (Android 10): see `docs/v0.3.1-build-decisions.md`.
 
 ## Checksum
