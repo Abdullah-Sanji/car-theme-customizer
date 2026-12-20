@@ -74,6 +74,76 @@ class HomeActivity : Activity() {
         if (startupState != StartupState.PENDING) listener(startupState) else listeners.add(listener)
     }
 
+    private class GateReg(val onAllowed: () -> Unit, val onDenied: () -> Unit) {
+        var timeout: Runnable? = null
+        var denied = false
+    }
+
+    private val gateRegs = ArrayList<GateReg>()
+    private var stopped = false
+
+    private fun gateUsable() = !stopped && !isFinishing && !isDestroyed
+
+    /**
+     * Heavy-feature gate (video wallpaper): NORMAL -> [onAllowed] now; SAFE_MODE -> [onDenied] now;
+     * PENDING -> wait up to [HEAVY_GATE_TIMEOUT_MS], then [onDenied]. A denied registration gets [onAllowed]
+     * once if NORMAL arrives later (late verdict, banner tap). Register while started; registrations are
+     * dropped in onStop/onDestroy. Callbacks run on the main thread only, never on a stopped or finishing instance.
+     */
+    fun whenHeavyFeaturesAllowed(onAllowed: () -> Unit, onDenied: () -> Unit) {
+        if (!gateUsable()) return
+        when (startupState) {
+            StartupState.NORMAL -> onAllowed()
+            StartupState.SAFE_MODE -> {
+                gateRegs.add(GateReg(onAllowed, onDenied).also { it.denied = true })
+                onDenied()
+            }
+            StartupState.PENDING -> {
+                val reg = GateReg(onAllowed, onDenied)
+                val t = Runnable {
+                    reg.timeout = null
+                    if (reg in gateRegs && !reg.denied && gateUsable()) {
+                        reg.denied = true
+                        reg.onDenied()
+                    }
+                }
+                reg.timeout = t
+                gateRegs.add(reg)
+                gateHandler.postDelayed(t, HEAVY_GATE_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun clearGate() {
+        for (r in gateRegs) r.timeout?.let { gateHandler.removeCallbacks(it) }
+        gateRegs.clear()
+    }
+
+    /** The startup state changed to [state]; settle registrations still waiting or denied. */
+    private fun gateStateChanged(state: StartupState) {
+        if (gateRegs.isEmpty() || !gateUsable()) return
+        val regs = ArrayList(gateRegs)
+        when (state) {
+            StartupState.NORMAL -> {
+                gateRegs.clear()
+                for (r in regs) {
+                    r.timeout?.let { gateHandler.removeCallbacks(it) }
+                    r.timeout = null
+                    if (gateUsable()) r.onAllowed()
+                }
+            }
+            StartupState.SAFE_MODE -> for (r in regs) {
+                r.timeout?.let { gateHandler.removeCallbacks(it) }
+                r.timeout = null
+                if (!r.denied && r in gateRegs && gateUsable()) {
+                    r.denied = true
+                    r.onDenied()
+                }
+            }
+            StartupState.PENDING -> {}
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = WeakReference(this)
@@ -133,7 +203,14 @@ class HomeActivity : Activity() {
         editController?.onResume()
     }
 
+    override fun onStart() {
+        super.onStart()
+        stopped = false
+    }
+
     override fun onStop() {
+        stopped = true
+        clearGate()
         editController?.onStop()
         super.onStop()
     }
@@ -150,6 +227,8 @@ class HomeActivity : Activity() {
         packageReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
         packageReceiver = null
         listeners.clear()
+        stopped = true
+        clearGate()
         if (current.get() === this) current = WeakReference(null)
         super.onDestroy()
     }
@@ -287,6 +366,7 @@ class HomeActivity : Activity() {
         val pending = ArrayList(listeners)
         listeners.clear()
         pending.forEach { it(state) }
+        gateStateChanged(state)
     }
 
     private fun onBannerTap(ctx: Context) {
@@ -294,6 +374,7 @@ class HomeActivity : Activity() {
         startupState = StartupState.NORMAL
         banner?.visibility = View.GONE
         updateWallpaper()
+        gateStateChanged(StartupState.NORMAL)
         background {
             val verdict = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.NORMAL }
             if (verdict == Verdict.HAND_BACK) {
@@ -307,7 +388,11 @@ class HomeActivity : Activity() {
         }
     }
 
+    private val gateHandler get() = mainHandler
+
     companion object {
+        const val HEAVY_GATE_TIMEOUT_MS = 2_000L
+
         /** Per-process decision, so a recreate (rotation) does not recompute. */
         @Volatile
         var cachedDecision: StartupState? = null
