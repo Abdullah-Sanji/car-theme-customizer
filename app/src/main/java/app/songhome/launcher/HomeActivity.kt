@@ -35,6 +35,7 @@ import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.cards.ClockCardView
+import app.songhome.launcher.ui.cards.HijriSetting
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
 import java.io.File
@@ -296,6 +297,10 @@ class HomeActivity : Activity() {
     private fun onPrefsLoaded(ctx: Context) {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
+        findViewById<CardGridView>(R.id.card_area)?.let { grid ->
+            val s = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
+            for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(s)
+        }
         if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha) {
             recreate()
             return
@@ -471,11 +476,15 @@ class HomeActivity : Activity() {
     }
 
     private fun createCard(card: Card): View = when (card.type) {
-        CardType.CLOCK -> ClockCardView(this)
+        CardType.CLOCK -> ClockCardView(this, hijri = hijriSetting())
         CardType.MUSIC -> MusicCardView(this)
         CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)
         CardType.PLACES -> app.songhome.launcher.ui.cards.PlacesCardView(this, card.places)
+        CardType.PRAYER -> app.songhome.launcher.ui.cards.PrayerCardView(this)
     }
+
+    private fun hijriSetting(): HijriSetting =
+        Prefs.get(this)?.let { HijriSetting(it.showHijri, it.hijriAdjust) } ?: HijriSetting()
 
     /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
     // Export flags don't exist on API 29; package broadcasts come from the system.

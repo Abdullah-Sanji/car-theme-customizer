@@ -650,7 +650,7 @@ class EditController(
         const val ROTATED = "Screen rotated — please choose again"
         private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
         private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
-        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.PLACES to "Destinations")
+        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times")
     }
 }
 

@@ -45,7 +45,7 @@ class ClockCardViewTest {
     }
 
     private fun attached(): ClockCardView {
-        val v = ClockCardView(activity) { now }
+        val v = ClockCardView(activity, { now })
         activity.setContentView(FrameLayout(activity).apply { addView(v, 600, 420) })
         TestSupport.idleMain()
         return v
@@ -101,7 +101,7 @@ class ClockCardViewTest {
     }
 
     @Test fun oneRowClockKeepsDateAtLeast16spAndInsideCard() {
-        val v = ClockCardView(activity) { now }
+        val v = ClockCardView(activity, { now })
         // Portrait Frame 4x1 on the 1080x1920 screen is about 1032 x 170 px at hdpi (1.5).
         activity.setContentView(FrameLayout(activity).apply { addView(v, 1032, 170) })
         TestSupport.idleMain()
@@ -112,10 +112,41 @@ class ClockCardViewTest {
         // It fits beside the time here, so the date shares the time's line.
         assertTrue(v.dateView.left >= v.timeView.right)
         // A narrow 1-row card puts the date below, still >= 16 sp and inside.
-        val n = ClockCardView(activity) { now }
+        val n = ClockCardView(activity, { now })
         activity.setContentView(FrameLayout(activity).apply { addView(n, 330, 170) })
         TestSupport.idleMain()
         assertTrue(n.dateView.textSize >= sp16 - 0.5f)
         assertTrue(n.dateView.right <= n.width)
+    }
+
+    private fun clockOf(h: HijriSetting, w: Int = 600, ht: Int = 420): ClockCardView {
+        val v = ClockCardView(activity, { now }, h)
+        activity.setContentView(FrameLayout(activity).apply { addView(v, w, ht) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    @Test fun hijriLineShownByDefault() {
+        val v = clockOf(HijriSetting())
+        assertEquals(View.VISIBLE, v.hijriView.visibility)
+        assertTrue(v.hijriView.text.toString(), v.hijriView.text.toString().endsWith(" AH"))
+    }
+
+    @Test fun hijriHiddenWhenOff() {
+        assertEquals(View.GONE, clockOf(HijriSetting(show = false)).hijriView.visibility)
+        val v = clockOf(HijriSetting())
+        v.setHijri(HijriSetting(show = false))
+        v.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(420, View.MeasureSpec.EXACTLY))
+        assertEquals(View.GONE, v.hijriView.visibility)
+    }
+
+    @Test fun hijriHiddenOnOneRowCard() {
+        assertEquals(View.GONE, clockOf(HijriSetting(), 600, 150).hijriView.visibility)
+    }
+
+    @Test fun hijriAdjustShiftsDay() {
+        val a = clockOf(HijriSetting(adjust = 0)).hijriView.text.toString()
+        val b = clockOf(HijriSetting(adjust = 1)).hijriView.text.toString()
+        assertEquals(a.substringBefore(' ').toInt() + 1, b.substringBefore(' ').toInt())
     }
 }

@@ -55,6 +55,8 @@ class SettingsActivity : Activity() {
     private lateinit var transparencyLabel: TextView
     private lateinit var transparencyBar: SeekBar
     private lateinit var smootherSwitch: Switch
+    private lateinit var hijriSwitch: Switch
+    private val hijriButtons = ArrayList<Pair<Int, TextView>>()
     private val swatches = ArrayList<Pair<Int, View>>()
     private lateinit var byd: TextView
     private lateinit var song: TextView
@@ -210,6 +212,9 @@ class SettingsActivity : Activity() {
         // Only meaningful while a video is the wallpaper; applies the next time Home starts.
         smootherSwitch.visibility = if (prefs?.wallpaperIsVideo == true) View.VISIBLE else View.GONE
         smootherSwitch.isChecked = prefs?.smootherVideo == true
+        hijriSwitch.isChecked = prefs?.showHijri != false
+        val adj = prefs?.hijriAdjust ?: 0
+        for ((value, b) in hijriButtons) styleHijriButton(b, value == adj)
         val accent = prefs?.accent ?: Palette.accent
         for ((color, v) in swatches) v.background = swatch(color, color == accent)
         val t = prefs?.cardTransparency ?: Prefs.DEFAULT_TRANSPARENCY
@@ -432,6 +437,30 @@ class SettingsActivity : Activity() {
         tRow.addView(transparencyLabel, LinearLayout.LayoutParams(-1, -2))
         tRow.addView(transparencyBar, LinearLayout.LayoutParams(-1, dpi(48)).apply { topMargin = dpi(4) })
         look.addView(tRow, rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
+        hijriSwitch = Switch(this).apply {
+            text = HIJRI_SWITCH
+            textSize = 22f
+            setTextColor(Palette.textPrimary)
+            minHeight = dpi(72)
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
+            )
+            isChecked = true
+            setOnCheckedChangeListener { _, checked -> Prefs.get(this@SettingsActivity)?.showHijri = checked }
+        }
+        needsPrefs.add(hijriSwitch)
+        look.addView(hijriSwitch, rowLp())
+        val adjButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((value, label) in listOf(-1 to "\u22121", 0 to "0", 1 to "+1")) {
+            val b = button(label) { Prefs.get(this)?.hijriAdjust = value; refreshLook() }
+            hijriButtons.add(value to b)
+            needsPrefs.add(b)
+            adjButtons.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { leftMargin = dpi(12) })
+        }
+        look.addView(row(HIJRI_ADJUST, null, adjButtons))
+        look.addView(text(HIJRI_CAPTION, 16f, Palette.textSecondary),
+            rowLp().apply { bottomMargin = dpi(16) })
         col.addView(look, lp())
 
         col.addView(text("Song Home version ${versionName()}", 16f, Palette.textSecondary).apply {
@@ -534,6 +563,19 @@ class SettingsActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /** The chosen adjustment is filled with the accent; the others are outlined. */
+    private fun styleHijriButton(b: TextView, selected: Boolean) {
+        b.isSelected = selected
+        val r = dpi(28).toFloat()
+        if (selected) {
+            b.setTextColor(onAccent(Palette.accent))
+            b.background = ripple(r, roundRect(Palette.accent, r))
+        } else {
+            b.setTextColor(Palette.textPrimary)
+            b.background = ripple(r, roundRect(Palette.placeholder, r))
+        }
+    }
+
     private fun swatch(color: Int, selected: Boolean) = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(color)
@@ -552,6 +594,9 @@ class SettingsActivity : Activity() {
         const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
         /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
         const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
+        const val HIJRI_SWITCH = "Hijri date on the clock"
+        const val HIJRI_ADJUST = "Hijri date adjustment"
+        const val HIJRI_CAPTION = "Use this if the date differs from Jordan's official calendar."
         const val ADB_SET_HOME = "cmd package set-home-activity app.songhome.launcher/.HomeAlias"
         const val ADB_MUSIC = "cmd notification allow_listener app.songhome.launcher/app.songhome.launcher.media.MediaListenerService"
         const val HOME_HINT = "If BYD blocks the home screen list: tap Use Song Home, then run this in Remote ADB Shell (on a computer, put adb shell in front):"

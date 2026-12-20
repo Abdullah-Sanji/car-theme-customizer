@@ -589,6 +589,15 @@ abstract class HomeActivityTestBase {
         assertNotNull(a.findViewById<View>(R.id.card_area))
         assertNotNull(banner(a))
     }
+
+    @Test fun clockGetsHijriSettingAfterPrefsLoad() {
+        prefsLoaded { it.firstRunDone = true; it.showHijri = false }
+        Prefs.resetForTest()
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val clock = a.findViewById<CardGridView>(R.id.card_area).viewFor("clock") as ClockCardView
+        assertEquals(View.GONE, clock.hijriView.visibility)
+    }
 }
 
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")

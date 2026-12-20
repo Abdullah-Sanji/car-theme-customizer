@@ -248,4 +248,29 @@ class PrefsTest {
         p.videoFailures = 1
         io { assertEquals(1, app.getSharedPreferences(Prefs.NAME, 0).getInt("videoFailures", 0)) }
     }
+
+    @Test fun hijriDefaults() {
+        val p = io { Prefs.load(app) }
+        assertTrue(p.showHijri)
+        assertEquals(0, p.hijriAdjust)
+    }
+
+    @Test fun hijriAdjustClamped() {
+        val p = io { Prefs.load(app) }
+        p.hijriAdjust = 5
+        assertEquals(1, p.hijriAdjust)
+        p.hijriAdjust = -3
+        assertEquals(-1, p.hijriAdjust)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("hijriAdjust", 9).commit() }
+        assertEquals(1, p.hijriAdjust)
+    }
+
+    @Test fun hijriChangeBumpsVersion() {
+        val p = io { Prefs.load(app) }
+        val v = Prefs.version
+        p.showHijri = false
+        assertEquals(v + 1, Prefs.version)
+        p.hijriAdjust = 1
+        assertEquals(v + 2, Prefs.version)
+    }
 }

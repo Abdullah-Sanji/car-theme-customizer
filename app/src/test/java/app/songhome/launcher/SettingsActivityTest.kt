@@ -698,6 +698,34 @@ abstract class SettingsActivityTestBase {
         }
         return walk(a.window.decorView)!!
     }
+
+    @Test fun hijriSwitchStoresPref() {
+        val a = open()
+        val sw = find(a, "Hijri date on the clock") as android.widget.Switch
+        assertTrue(sw.isEnabled)
+        assertTrue(sw.isChecked)
+        sw.performClick()
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.showHijri)
+    }
+
+    @Test fun hijriAdjustButtonsStorePref() {
+        val a = open()
+        assertTrue(findContaining(a, "Use this if the date differs from Jordan's official calendar.") != null)
+        click(a, "+1")
+        assertEquals(1, Prefs.get(app)!!.hijriAdjust)
+        click(a, "\u22121")
+        assertEquals(-1, Prefs.get(app)!!.hijriAdjust)
+        click(a, "0")
+        assertEquals(0, Prefs.get(app)!!.hijriAdjust)
+    }
+
+    @Test fun hijriAdjustShowsCurrentFilled() {
+        Prefs.get(app)!!.hijriAdjust = 1
+        val a = open()
+        assertTrue(find(a, "+1").isSelected)
+        assertFalse(find(a, "0").isSelected)
+    }
 }
 
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")

@@ -14,16 +14,28 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
+import app.songhome.launcher.islamic.Hijri
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.fitTextSize
 import app.songhome.launcher.ui.sp
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
 
-/** Time (system 12/24 h) and date. Ticks on ACTION_TIME_TICK while attached. */
+/** Whether the clock shows the Hijri date, and how many days it is shifted (-1..1). */
+data class HijriSetting(val show: Boolean = true, val adjust: Int = 0)
+
+/** Time (system 12/24 h), date and (optionally) the Hijri date. Ticks on ACTION_TIME_TICK while attached. */
 @SuppressLint("ViewConstructor")
-class ClockCardView(ctx: Context, private val now: () -> Long = System::currentTimeMillis) : CardView(ctx) {
+class ClockCardView(
+    ctx: Context,
+    private val now: () -> Long = System::currentTimeMillis,
+    hijri: HijriSetting = HijriSetting(),
+) : CardView(ctx) {
+    private var hijriSetting = hijri
+    private var hijriText: String? = null
 
     val timeView = TextView(ctx).apply {
         typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -39,6 +51,12 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
 
+    val hijriView = TextView(ctx).apply {
+        setTextColor(Palette.textSecondary)
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+
     private val timeMaxPx = ctx.sp(96f)
     private val dateMaxPx = ctx.sp(24f)
 
@@ -49,6 +67,7 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
     init {
         addView(timeView)
         addView(dateView)
+        addView(hijriView)
         update()
     }
 
@@ -67,6 +86,17 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
         val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
         val d = DateFormat.format(pattern, cal).toString()
         if (dateView.text.toString() != d) dateView.text = d
+        val h = Hijri.of(Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault()).toLocalDate(), hijriSetting.adjust)
+            ?.let(Hijri::format)
+        hijriText = h
+        if (h != null && hijriView.text.toString() != h) hijriView.text = h
+    }
+
+    fun setHijri(s: HijriSetting) {
+        if (s == hijriSetting) return
+        hijriSetting = s
+        update()
+        requestLayout()
     }
 
     // Export flags don't exist on API 29; these are protected system broadcasts.
@@ -94,6 +124,12 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
         dateView.setTextSize(TypedValue.COMPLEX_UNIT_PX, dateSize)
         dateView.measureWrap(w)
         sideBySide = false
+        val showHijri = hijriSetting.show && hijriText != null && h >= context.dp(100f)
+        hijriView.visibility = if (showHijri) View.VISIBLE else View.GONE
+        if (showHijri) {
+            hijriView.setTextSize(TypedValue.COMPLEX_UNIT_PX, dateSize)
+            hijriView.measureWrap(w)
+        }
         if (h < context.dp(100f)) {
             // A 1-row card: the date goes right of the time on one line if both fit, else below at >= 16 sp.
             dateView.setTextSize(TypedValue.COMPLEX_UNIT_PX, dateMinPx)
@@ -110,7 +146,8 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
             dateView.measureWrap(w)
         }
         // The time gets what is left, up to 96 sp, and never wider than the card.
-        val byHeight = (h - dateView.measuredHeight) / 1.25f
+        val hijriH = if (showHijri) hijriView.measuredHeight else 0
+        val byHeight = (h - dateView.measuredHeight - hijriH) / 1.25f
         val size = fitTextSize(timeView.paint, timeView.text, minOf(timeMaxPx, byHeight), w)
         timeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
         timeView.measureWrap(w)
@@ -125,9 +162,11 @@ class ClockCardView(ctx: Context, private val now: () -> Long = System::currentT
             dateView.place(pad + timeView.measuredWidth + gap, base - dateView.measuredHeight / 2)
             return
         }
-        val block = timeView.measuredHeight + dateView.measuredHeight
+        val hijriH = if (hijriView.visibility == View.VISIBLE) hijriView.measuredHeight else 0
+        val block = timeView.measuredHeight + dateView.measuredHeight + hijriH
         val top = pad + maxOf(0, (contentH - block) / 2)
         timeView.place(pad, top)
         dateView.place(pad, top + timeView.measuredHeight)
+        if (hijriH > 0) hijriView.place(pad, top + timeView.measuredHeight + dateView.measuredHeight)
     }
 }

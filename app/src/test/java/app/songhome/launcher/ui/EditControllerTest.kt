@@ -893,6 +893,22 @@ class EditControllerTest {
         assertEquals(edit.layout, stored())
     }
 
+    @Test fun addMenuHasPrayerTimes() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.PRAYER)!!.let {
+            assertEquals("Prayer times", (it as android.widget.TextView).text.toString())
+            it.performClick()
+        }
+        idle()
+        val added = edit.layout!!.cards.last()
+        assertEquals(CardType.PRAYER, added.type)
+        assertEquals(2 to 2, added.w to added.h)
+        assertEquals(edit.layout, stored())
+    }
+
     @Test fun editPlacesOpensEditor() {
         seed(placesSeed)
         start()

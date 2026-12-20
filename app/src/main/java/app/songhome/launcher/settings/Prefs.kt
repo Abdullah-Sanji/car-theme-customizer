@@ -140,6 +140,25 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             changed()
         }
 
+    /** Show the Hijri date under the clock's date (default on). */
+    var showHijri: Boolean
+        get() = sp.getBoolean(KEY_SHOW_HIJRI, true)
+        set(v) {
+            if (v == showHijri) return
+            sp.edit().putBoolean(KEY_SHOW_HIJRI, v).apply()
+            changed()
+        }
+
+    /** Days added to the calculated Hijri date, -1..1 (default 0); clamped on read and write. */
+    var hijriAdjust: Int
+        get() = sp.getInt(KEY_HIJRI_ADJUST, 0).coerceIn(-1, 1)
+        set(v) {
+            val c = v.coerceIn(-1, 1)
+            if (c == hijriAdjust) return
+            sp.edit().putInt(KEY_HIJRI_ADJUST, c).apply()
+            changed()
+        }
+
     var firstRunDone: Boolean
         get() = sp.getBoolean(KEY_FIRST_RUN_DONE, false)
         set(v) { sp.edit().putBoolean(KEY_FIRST_RUN_DONE, v).apply() }
@@ -160,6 +179,8 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_TRANSPARENCY = "cardTransparency"
         const val DEFAULT_TRANSPARENCY = 25
         const val MAX_TRANSPARENCY = 90
+        private const val KEY_SHOW_HIJRI = "showHijri"
+        private const val KEY_HIJRI_ADJUST = "hijriAdjust"
         private const val KEY_FIRST_RUN_DONE = "firstRunDone"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
 
