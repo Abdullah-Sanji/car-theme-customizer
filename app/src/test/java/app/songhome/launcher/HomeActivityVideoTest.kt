@@ -1,0 +1,429 @@
+package app.songhome.launcher
+
+import android.app.Application
+import android.graphics.SurfaceTexture
+import android.os.Looper
+import android.os.StrictMode
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.media.NowPlaying
+import app.songhome.launcher.safety.RescueScanner
+import app.songhome.launcher.safety.SafetyLog
+import app.songhome.launcher.safety.SafetyPolicy
+import app.songhome.launcher.safety.UsbRescue
+import app.songhome.launcher.safety.Verdict
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.VideoFiles
+import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.FakePlayer
+import app.songhome.launcher.ui.VideoBackgroundView
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+
+/** Home's video wallpaper: gate, lifecycle, failure memory. Fake player, fake executors, no sleeps. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeActivityVideoTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val bgQueue = ArrayDeque<() -> Unit>()
+    private val verdictQueue = ArrayDeque<() -> Unit>()
+    private val players = ArrayList<FakePlayer>()
+    private val factoryOnMain = ArrayList<Boolean>()
+    private lateinit var video: File
+
+    @Before fun setUp() {
+        TestSupport.reset()
+        Background.executor = Executor { r -> bgQueue.addLast { r.run() } }
+        VideoFiles.executor = Background.executor
+        NowPlaying.factory = { FakeMediaSource() }
+        UsbRescue.resetForTest()
+        HomeActivity.resetForTest()
+        HomeActivity.verdictProvider = { Verdict.NORMAL }
+        HomeActivity.background = { verdictQueue.addLast(it) }
+        RescueScanner.factory = { RescueScanner(File(tmp.root, "storage")) }
+        VideoBackgroundView.playerFactory = {
+            factoryOnMain.add(Looper.myLooper() == Looper.getMainLooper())
+            FakePlayer().also { synchronized(players) { players.add(it) } }
+        }
+        io { SafetyLog.forContext(app).clear() }
+        video = io { File(app.filesDir, VideoFiles.STORED_NAME).apply { writeBytes(ByteArray(64)) } }
+    }
+
+    @After fun tearDown() {
+        TestSupport.reset()
+        NowPlaying.factory = { NowPlaying(it) }
+        HomeActivity.resetForTest()
+        HomeActivity.verdictProvider = { ctx ->
+            SafetyPolicy.verdict(SafetyLog.forContext(ctx).events(), System.currentTimeMillis())
+        }
+        HomeActivity.background = { task -> Thread(task).apply { isDaemon = true }.start() }
+        RescueScanner.factory = { RescueScanner() }
+        io {
+            SafetyLog.forContext(app).clear()
+            File(app.filesDir, VideoFiles.STORED_NAME).delete()
+        }
+    }
+
+    private fun <T> io(block: () -> T): T {
+        var r: Result<T>? = null
+        Thread { r = runCatching(block) }.apply { start(); join() }
+        return r!!.getOrThrow()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+
+    private fun drain(q: ArrayDeque<() -> Unit>) {
+        while (q.isNotEmpty()) {
+            val t = q.removeFirst()
+            Thread { t() }.apply { start(); join() }
+            idle()
+        }
+    }
+
+    /** Layout, prefs and video-thread work (not the verdict). */
+    private fun runBackground() { drain(bgQueue); idle() }
+
+    /** The startup verdict, then whatever it set off. */
+    private fun runVerdict() { drain(verdictQueue); runBackground() }
+
+    private fun prefsWith(block: (Prefs) -> Unit = {}): Prefs = io {
+        app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+        Prefs.load(app).also { it.firstRunDone = true; it.setWallpaper(video.path, isVideo = true); block(it) }
+    }
+
+    private fun videoView(a: HomeActivity) = a.findViewById<VideoBackgroundView>(R.id.video_wallpaper)
+
+    /** Robolectric draws no hardware layers: hand the TextureView a surface as the platform would. */
+    private fun surface(a: HomeActivity) =
+        videoView(a).texture.surfaceTextureListener!!.onSurfaceTextureAvailable(SurfaceTexture(0), 1920, 1080)
+
+    private fun home(): ActivityController<HomeActivity> {
+        val c = TestSupport.track(Robolectric.buildActivity(HomeActivity::class.java).create())
+        surface(c.get())
+        c.start().resume().visible()
+        return c
+    }
+
+    private fun livePlayers() = players.filter { !it.released }
+
+    /** The newest player prepares and draws its first frame. */
+    private fun firstFrame(): FakePlayer {
+        val p = players.last()
+        p.callbacks!!.onPrepared()
+        runBackground()
+        p.callbacks!!.onRenderingStart()
+        idle()
+        return p
+    }
+
+    private fun prefs() = Prefs.get(app)!!
+
+    @Test fun startsOnlyWhenGateAllows() {
+        prefsWith()
+        val a = home().get()
+        runBackground()
+        assertEquals(StartupState.PENDING, a.startupState)
+        assertTrue("no player while the decision is pending", players.isEmpty())
+        runVerdict()
+        assertEquals(1, players.size)
+        val p = firstFrame()
+        assertTrue(p.playing)
+        assertTrue(videoView(a).showingVideo)
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
+    @Test fun noVideoInSafeMode() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        prefsWith()
+        val a = home().get()
+        runVerdict()
+        advance(10_000)
+        runBackground()
+        assertTrue(a.safeMode)
+        assertTrue(players.isEmpty())
+        assertEquals(View.GONE, videoView(a).visibility)
+    }
+
+    @Test fun videoNeverStartsWhenGateDeniesThenStopped() {
+        prefsWith()
+        val c = home()
+        runBackground()
+        advance(HomeActivity.HEAVY_GATE_TIMEOUT_MS) // denied for now
+        assertTrue(players.isEmpty())
+        c.pause().stop()
+        runVerdict() // NORMAL arrives while hidden
+        advance(10_000)
+        runBackground()
+        assertTrue(players.isEmpty())
+    }
+
+    @Test fun lateNormalWhileVisibleStartsVideo() {
+        prefsWith()
+        home()
+        runBackground()
+        advance(HomeActivity.HEAVY_GATE_TIMEOUT_MS)
+        assertTrue(players.isEmpty())
+        runVerdict()
+        assertEquals(1, players.size)
+    }
+
+    @Test fun pausesOnStopAndResumesOnStart() {
+        // Stop releases the player (fewest resources on the head unit); start plays afresh.
+        prefsWith()
+        val c = home()
+        runVerdict()
+        val first = firstFrame()
+        c.pause().stop()
+        runBackground()
+        assertTrue(first.released)
+        assertTrue(livePlayers().isEmpty())
+        assertEquals(View.GONE, videoView(c.get()).visibility)
+        c.start().resume()
+        runBackground()
+        assertEquals(2, players.size)
+        val second = firstFrame()
+        assertTrue(second.playing)
+        assertTrue(videoView(c.get()).showingVideo)
+    }
+
+    @Test fun releasesOnDestroy() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        val p = firstFrame()
+        c.pause().stop().destroy()
+        runBackground()
+        assertTrue(p.released)
+        assertTrue(livePlayers().isEmpty())
+    }
+
+    @Test fun rapidStartStopReleasesCleanly() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        repeat(6) { i ->
+            c.pause().stop()
+            if (i % 2 == 0) runBackground() // sometimes the video thread catches up, sometimes not
+            c.start().resume()
+            if (i % 3 == 0) runBackground()
+        }
+        runBackground()
+        assertEquals("at most one live player", 1, livePlayers().size)
+        c.pause().stop()
+        runBackground()
+        assertTrue(livePlayers().isEmpty())
+        assertTrue(players.none { it.playing })
+        advance(10_000)
+        assertEquals("stopping is not a failure", 0, prefs().videoFailures)
+        assertFalse(prefs().videoAttemptInFlight)
+    }
+
+    @Test fun slowReleaseOnRestartIsNotAFailure() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        firstFrame()
+        c.pause().stop() // release queued on the video thread, which is busy (not run yet)
+        c.start().resume() // new attempt queued behind it
+        advance(VideoBackgroundView.PREPARE_TIMEOUT_MS * 2)
+        assertEquals(0, prefs().videoFailures)
+        runBackground()
+        assertEquals(2, players.size)
+        assertTrue(players[0].released)
+        firstFrame()
+        assertEquals(0, prefs().videoFailures)
+    }
+
+    @Test fun playerErrorFallsBackToPlainBackground() {
+        prefsWith()
+        val a = home().get()
+        runVerdict()
+        val p = firstFrame()
+        p.callbacks!!.onError(100, 0)
+        runBackground()
+        assertTrue(p.released)
+        assertEquals(View.GONE, videoView(a).visibility)
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+        assertEquals(1, prefs().videoFailures)
+        assertFalse(prefs().videoAttemptInFlight)
+        assertFalse(prefs().videoDisabled)
+        assertFalse(a.isFinishing)
+        assertEquals(3, a.findViewById<CardGridView>(R.id.card_area).childCount)
+    }
+
+    @Test fun prepareTimeoutAfter5sFallsBack() {
+        prefsWith()
+        val a = home().get()
+        runVerdict()
+        // Robolectric's clock may tick a few ms while the activity settles: check the 5 s mark with a margin.
+        advance(VideoBackgroundView.PREPARE_TIMEOUT_MS - 100)
+        assertEquals(0, prefs().videoFailures)
+        assertTrue(prefs().videoAttemptInFlight)
+        advance(200)
+        runBackground()
+        assertEquals(1, prefs().videoFailures)
+        assertFalse(prefs().videoAttemptInFlight)
+        assertTrue(players.single().released)
+        assertEquals(View.GONE, videoView(a).visibility)
+    }
+
+    @Test fun twoFailuresDisableVideoAndSettingsShowsMessage() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        players.last().callbacks!!.onError(1, 0)
+        runBackground()
+        assertFalse(prefs().videoDisabled)
+        c.pause().stop()
+        c.start().resume()
+        runBackground()
+        assertEquals(2, players.size)
+        players.last().callbacks!!.onError(1, 0)
+        runBackground()
+        assertEquals(2, prefs().videoFailures)
+        assertTrue(prefs().videoDisabled)
+        c.pause().stop()
+        c.start().resume()
+        runBackground()
+        assertEquals("no attempt while disabled", 2, players.size)
+
+        val s = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java)).setup()
+        runBackground()
+        assertTrue(texts(s.get().window.decorView).contains("Video couldn't be played — choose another wallpaper"))
+    }
+
+    @Test fun threeSecondsPlayingResetsFailures() {
+        prefsWith { it.videoFailures = 1 }
+        home()
+        runVerdict()
+        assertTrue(prefs().videoAttemptInFlight)
+        firstFrame()
+        advance(2_999)
+        assertEquals(1, prefs().videoFailures)
+        assertTrue(prefs().videoAttemptInFlight)
+        advance(1)
+        assertEquals(0, prefs().videoFailures)
+        assertFalse(prefs().videoAttemptInFlight)
+    }
+
+    @Test fun inFlightFromDeadProcessCountsAsFailure() {
+        prefsWith { it.videoFailures = 1; it.videoAttemptInFlight = true }
+        val a = home().get()
+        runVerdict()
+        assertEquals(2, prefs().videoFailures)
+        assertTrue(prefs().videoDisabled)
+        assertTrue(players.isEmpty())
+        assertEquals(View.GONE, videoView(a).visibility)
+    }
+
+    @Test fun inFlightFromDeadProcessOnceThenTries() {
+        prefsWith { it.videoAttemptInFlight = true }
+        val c = home()
+        runVerdict()
+        assertEquals(1, prefs().videoFailures)
+        assertEquals("one failure is not enough to give up", 1, players.size)
+        // Rotation / restart in the same process does not count it again.
+        c.pause().stop()
+        c.start().resume()
+        runBackground()
+        assertEquals(1, prefs().videoFailures)
+    }
+
+    @Test fun missingStoredVideoFallsBack() {
+        prefsWith()
+        io { video.delete() }
+        val a = home().get()
+        runVerdict()
+        assertTrue(players.isEmpty())
+        assertEquals(1, prefs().videoFailures)
+        assertFalse(prefs().videoAttemptInFlight)
+        assertEquals(View.GONE, videoView(a).visibility)
+        assertFalse(a.isFinishing)
+    }
+
+    @Test fun noMainThreadIoOnVideoStart() {
+        prefsWith()
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = StrictMode.getThreadPolicy()
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder().detectAll()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        val p: FakePlayer
+        try {
+            val c = home()
+            runVerdict()
+            p = firstFrame()
+            c.pause().stop()
+            runBackground()
+        } finally {
+            StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(listOf(false), factoryOnMain)
+        assertTrue("player calls on main: ${p.mainThreadCalls}", p.mainThreadCalls.isEmpty())
+        assertTrue(p.calls.containsAll(listOf("setDataSource", "prepareAsync", "start", "release")))
+        assertEquals(emptyList<Any>(), violations)
+    }
+
+    @Test fun wallpaperChangeReleasesPlayer() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        val p = firstFrame()
+        val before = c.get()
+        val photo = io { File(tmp.root, "photo.png").apply { writeBytes(ByteArray(10)) } }
+        prefs().setWallpaper(photo.path, isVideo = false) // Settings
+        c.pause().stop()
+        c.start() // the stale instance must not start the old video
+        runBackground()
+        assertEquals(1, players.size)
+        c.resume() // recreates with the new wallpaper
+        runBackground()
+        assertTrue(before.isDestroyed || before.isFinishing)
+        assertTrue(p.released)
+        assertTrue(livePlayers().isEmpty())
+        assertEquals(1, players.size)
+    }
+
+    @Test fun photoWallpaperUnaffected() {
+        val pic = io {
+            File(tmp.root, "wp.png").also { f ->
+                val b = android.graphics.Bitmap.createBitmap(64, 32, android.graphics.Bitmap.Config.ARGB_8888)
+                b.eraseColor(0xFF336699.toInt())
+                f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        prefsWith { it.setWallpaper(pic.path, isVideo = false) }
+        val a = home().get()
+        runVerdict()
+        advance(10_000)
+        runBackground()
+        assertTrue(players.isEmpty())
+        assertEquals(View.VISIBLE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+        assertEquals(View.GONE, videoView(a).visibility)
+    }
+
+    private fun texts(v: View): List<String> =
+        if (v is TextView) listOf(v.text.toString())
+        else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+}

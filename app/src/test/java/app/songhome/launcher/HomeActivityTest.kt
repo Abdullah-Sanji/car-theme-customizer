@@ -30,6 +30,9 @@ import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.VideoFiles
+import app.songhome.launcher.ui.FakePlayer
+import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.Palette
 import android.widget.ImageView
 import org.junit.After
@@ -61,6 +64,8 @@ abstract class HomeActivityTestBase {
     @Before fun setUp() {
         TestSupport.reset()
         Background.executor = Executor { r -> queue.addLast { r.run() } }
+        VideoFiles.executor = Background.executor
+        VideoBackgroundView.playerFactory = { FakePlayer() }
         NowPlaying.factory = { FakeMediaSource() }
         UsbRescue.resetForTest()
         HomeActivity.resetForTest()
@@ -517,8 +522,8 @@ abstract class HomeActivityTestBase {
         assertEquals(ImageView.ScaleType.CENTER_CROP, view.scaleType)
     }
 
-    @Test fun homeShowsPlainBackgroundForVideoUntilPlaybackExists() {
-        // A real picture stored under the video's name: Home must not try to decode the video path.
+    @Test fun videoWallpaperIsNeverDecodedAsPicture() {
+        // A real picture stored as the video: Home must not decode the video path into the photo view.
         val pic = realPng()
         prefsLoaded { it.firstRunDone = true; it.setWallpaper(pic.path, isVideo = true) }
         val a = create().start().resume().visible().get()

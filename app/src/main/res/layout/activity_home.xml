@@ -12,6 +12,13 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
+    <!-- Video wallpaper (Settings): above the photo, below the cards; shown from its first frame only. -->
+    <app.songhome.launcher.ui.VideoBackgroundView
+        android:id="@+id/video_wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"

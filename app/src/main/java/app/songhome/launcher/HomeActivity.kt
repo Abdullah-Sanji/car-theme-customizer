@@ -32,6 +32,7 @@ import app.songhome.launcher.ui.EditController
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
@@ -56,6 +57,8 @@ class HomeActivity : Activity() {
     val safeMode: Boolean get() = startupState == StartupState.SAFE_MODE
 
     private var banner: View? = null
+    /** Null when this instance left without showing (HOME entry disabled). */
+    private var videoView: VideoBackgroundView? = null
 
     /** Prefs state this instance was built with; a change (Settings) recreates the activity in onResume. */
     private var appliedVersion = 0
@@ -157,6 +160,7 @@ class HomeActivity : Activity() {
 
         setContentView(R.layout.activity_home)
         banner = findViewById(R.id.safe_banner)
+        videoView = findViewById(R.id.video_wallpaper)
         banner?.setOnClickListener { onBannerTap(ctx) }
 
         appliedVersion = Prefs.version
@@ -206,11 +210,13 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         stopped = false
+        considerVideo()
     }
 
     override fun onStop() {
         stopped = true
         clearGate()
+        stopVideo()
         editController?.onStop()
         super.onStop()
     }
@@ -229,6 +235,7 @@ class HomeActivity : Activity() {
         listeners.clear()
         stopped = true
         clearGate()
+        stopVideo()
         if (current.get() === this) current = WeakReference(null)
         super.onDestroy()
     }
@@ -278,9 +285,10 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
-        // Video playback is not wired yet (v0.2 Task 5): never decode the mp4 as a picture, show the plain background.
+        // A video is never decoded as a picture: the photo view stays empty and the video view plays it.
         wantedWallpaper = if (prefs.wallpaperIsVideo) null else prefs.wallpaperPath
         updateWallpaper()
+        considerVideo()
         if (!prefs.firstRunDone) {
             // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
             prefs.firstRunDone = true
@@ -328,6 +336,90 @@ class HomeActivity : Activity() {
         }
     }
 
+    // ---- Video wallpaper -------------------------------------------------------------------------------
+    // Plays only while this instance is started and the heavy-feature gate allows it. The gate cannot take
+    // an allowed feature back, so onStop/onDestroy (and safe mode) tear the video down here. Stop releases
+    // the player rather than pausing it: fewer decoder/memory resources held on the head unit while Home is
+    // hidden; the next start plays afresh.
+
+    /** A gate registration for the video is outstanding or the video is set up, for this start. */
+    private var videoRequested = false
+    /** This instance set videoAttemptInFlight and has not cleared it yet. */
+    private var videoAttemptOpen = false
+    private var videoSuccess: Runnable? = null
+
+    /** Called on start and when prefs load: asks the gate for the video if the wallpaper is a playable one. */
+    private fun considerVideo() {
+        if (videoRequested || !gateUsable() || Prefs.version != appliedVersion) return
+        val prefs = Prefs.get(applicationContext) ?: return // onPrefsLoaded calls again
+        if (!inFlightChecked) {
+            inFlightChecked = true
+            // Still set from a process that died mid-attempt: that attempt failed.
+            if (prefs.videoAttemptInFlight) {
+                prefs.videoAttemptInFlight = false
+                recordVideoFailure(prefs)
+            }
+        }
+        if (!prefs.wallpaperIsVideo || prefs.wallpaperPath == null || prefs.videoDisabled) return
+        videoRequested = true
+        whenHeavyFeaturesAllowed(onAllowed = ::startVideo, onDenied = {})
+    }
+
+    private fun startVideo() {
+        if (!gateUsable() || safeMode || Prefs.version != appliedVersion) return
+        val prefs = Prefs.get(applicationContext) ?: return
+        val path = prefs.wallpaperPath
+        if (!prefs.wallpaperIsVideo || path == null || prefs.videoDisabled) return
+        val view = videoView ?: return
+        prefs.videoAttemptInFlight = true
+        videoAttemptOpen = true
+        view.play(File(path), object : VideoBackgroundView.Listener {
+            override fun onPlaying() {
+                val ok = Runnable {
+                    videoSuccess = null
+                    if (!videoAttemptOpen) return@Runnable
+                    videoAttemptOpen = false
+                    prefs.videoFailures = 0
+                    prefs.videoAttemptInFlight = false
+                }
+                videoSuccess = ok
+                mainHandler.postDelayed(ok, VIDEO_SUCCESS_MS)
+            }
+
+            override fun onFailed(reason: String) {
+                cancelVideoSuccess()
+                videoAttemptOpen = false
+                prefs.videoAttemptInFlight = false
+                recordVideoFailure(prefs)
+            }
+        })
+    }
+
+    private fun recordVideoFailure(prefs: Prefs) {
+        val n = prefs.videoFailures + 1
+        prefs.videoFailures = n
+        if (n >= VIDEO_MAX_FAILURES) prefs.videoDisabled = true
+    }
+
+    private fun cancelVideoSuccess() {
+        videoSuccess?.let { mainHandler.removeCallbacks(it) }
+        videoSuccess = null
+    }
+
+    /**
+     * Hidden, destroyed or safe mode: release the player. An attempt cut short this way did not fail, so
+     * its in-flight mark is cleared (it exists to catch a process dying mid-attempt).
+     */
+    private fun stopVideo() {
+        videoRequested = false
+        cancelVideoSuccess()
+        videoView?.release()
+        if (videoAttemptOpen) {
+            videoAttemptOpen = false
+            Prefs.get(applicationContext)?.videoAttemptInFlight = false
+        }
+    }
+
     private fun createCard(card: Card): View = when (card.type) {
         CardType.CLOCK -> ClockCardView(this)
         CardType.MUSIC -> MusicCardView(this)
@@ -363,6 +455,7 @@ class HomeActivity : Activity() {
         startupState = state
         banner?.visibility = if (state == StartupState.SAFE_MODE) View.VISIBLE else View.GONE
         updateWallpaper()
+        if (state == StartupState.SAFE_MODE) stopVideo()
         val pending = ArrayList(listeners)
         listeners.clear()
         pending.forEach { it(state) }
@@ -392,6 +485,13 @@ class HomeActivity : Activity() {
 
     companion object {
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
+        /** Playing this long after the first frame resets the video failure count. */
+        const val VIDEO_SUCCESS_MS = 3_000L
+        /** Consecutive failures that disable the video until a new wallpaper is picked. */
+        const val VIDEO_MAX_FAILURES = 2
+
+        /** The in-flight mark from a previous process is checked once per process. */
+        private var inFlightChecked = false
 
         /** Per-process decision, so a recreate (rotation) does not recompute. */
         @Volatile
@@ -442,6 +542,7 @@ class HomeActivity : Activity() {
             cachedDecision = null
             current = WeakReference(null)
             inFlight = false
+            inFlightChecked = false
         }
 
         private fun post(r: () -> Unit) { mainHandler.post(r) }

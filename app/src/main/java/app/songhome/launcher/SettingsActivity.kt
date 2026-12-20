@@ -185,6 +185,7 @@ class SettingsActivity : Activity() {
         val prefs = Prefs.get(this)
         wallpaperText.text = when {
             prefs?.wallpaperPath == null -> "Using the default background."
+            prefs.wallpaperIsVideo && prefs.videoDisabled -> VIDEO_DISABLED
             prefs.wallpaperIsVideo -> "A video is set."
             else -> "A picture is set."
         }
@@ -491,6 +492,8 @@ class SettingsActivity : Activity() {
         private const val REQ_STORAGE = 1
         private const val STEP = 5
         private const val REQ_WALLPAPER = 2
+        /** Shown while Home has given up on the stored video (two failed plays in a row). */
+        const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
         private val PROBLEM = 0xFFFF5A5F.toInt()
 
         /** Package of the activity HOME currently resolves to (null if none). Test seam. */
