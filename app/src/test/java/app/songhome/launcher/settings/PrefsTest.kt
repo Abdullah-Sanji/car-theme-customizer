@@ -363,4 +363,37 @@ class PrefsTest {
         assertEquals(0xFFFFB020.toInt(), p.accent)
         assertEquals(60, p.cardTransparency)
     }
+
+    @Test fun setWallpaperModeClearsStoredPathAndVideoState() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaper("/x/wallpaper.mp4", isVideo = true)
+        p.videoFailures = 1
+        p.videoDisabled = true
+        p.setWallpaperMode("scene:stars")
+        assertEquals("scene:stars", p.wallpaperMode)
+        assertNull(p.wallpaperPath)
+        assertFalse(p.wallpaperIsVideo)
+        assertEquals(0, p.videoFailures)
+        assertEquals(0, p.videoDeaths)
+        assertFalse(p.videoDisabled)
+        assertFalse(p.videoAttemptInFlight)
+        assertFalse(p.videoOnScreen)
+    }
+
+    @Test fun setWallpaperResetsMode() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaperMode("scene:aurora")
+        p.setWallpaper("/x/wallpaper", isVideo = false)
+        assertEquals("", p.wallpaperMode)
+        p.setWallpaperMode("scene:aurora")
+        p.setWallpaper(null, isVideo = false)
+        assertEquals("", p.wallpaperMode)
+    }
+
+    @Test fun modeChangeBumpsVersion() {
+        val p = io { Prefs.load(app) }
+        val v = Prefs.version
+        p.setWallpaperMode("scene:gradient")
+        assertTrue(Prefs.version > v)
+    }
 }

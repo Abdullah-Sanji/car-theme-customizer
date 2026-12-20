@@ -47,6 +47,8 @@ import app.songhome.launcher.settings.VideoFiles
 import app.songhome.launcher.ui.FakePlayer
 import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.scenes.FakeFrameSource
+import app.songhome.launcher.ui.scenes.SceneView
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
 import android.widget.ImageView
@@ -457,8 +459,6 @@ abstract class HomeActivityTestBase {
         assertEquals(android.graphics.Color.GREEN, bmp.getPixel(bmp.width / 2, bmp.height / 2))
     }
 
-    @Test fun layoutLoadFailureFallsBackToDefault() {
-        HomeActivity.layoutLoader = { _, _ -> throw IllegalStateException("disk gone") }
     @Test fun uninstallingTheSelectedPackBringsBackAppIcons() {
         TestSupport.installApp(app, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
         val fake = FakeIconPackSource()
@@ -487,6 +487,8 @@ abstract class HomeActivityTestBase {
         assertNotEquals(android.graphics.Color.GREEN, center())
     }
 
+    @Test fun layoutLoadFailureFallsBackToDefault() {
+        HomeActivity.layoutLoader = { _, _ -> throw IllegalStateException("disk gone") }
         val a = create().start().resume().visible().get()
         runBackground()
         assertEquals(3, a.findViewById<CardGridView>(R.id.card_area).childCount)
@@ -601,6 +603,62 @@ abstract class HomeActivityTestBase {
         val a = create().start().resume().get()
         runBackground()
         assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
+    private val sceneSources = ArrayList<FakeFrameSource>()
+
+    private fun withFakeFrames() {
+        SceneView.resetForTest()
+        sceneSources.clear()
+        SceneView.frameSourceFactory = { FakeFrameSource().also { sceneSources.add(it) } }
+    }
+
+    @Test fun sceneStartsWhenNormal() {
+        withFakeFrames()
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("scene:aurora") }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val scene = a.findViewById<SceneView>(R.id.scene_wallpaper)
+        assertEquals(View.VISIBLE, scene.visibility)
+        assertTrue(scene.isStarted)
+        assertTrue(sceneSources.any { it.pending != null })
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
+    @Test fun sceneNeverStartsInSafeMode() {
+        withFakeFrames()
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("scene:aurora") }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertTrue(a.safeMode)
+        val scene = a.findViewById<SceneView>(R.id.scene_wallpaper)
+        assertEquals(View.GONE, scene.visibility)
+        assertFalse(scene.isStarted)
+        assertTrue(sceneSources.all { it.pending == null })
+    }
+
+    @Test fun stopLeavesNoSceneFrame() {
+        withFakeFrames()
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("scene:stars") }
+        val c = create().start().resume().visible()
+        runBackground()
+        assertTrue(sceneSources.any { it.pending != null })
+        c.pause().stop()
+        assertTrue("nothing pending after onStop", sceneSources.all { it.pending == null })
+        c.restart().start().resume().visible()
+        runBackground()
+        assertTrue("resumes on start", sceneSources.any { it.pending != null })
+    }
+
+    @Test fun noVideoWhenSceneChosen() {
+        withFakeFrames()
+        val players = ArrayList<FakePlayer>()
+        VideoBackgroundView.playerFactory = { FakePlayer().also { players.add(it) } }
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("scene:gradient") }
+        create().start().resume().visible()
+        runBackground()
+        assertTrue(players.isEmpty())
     }
 
     @Test fun accentFromPrefsIsUsedEvenIfPrefsLoadAfterStart() {

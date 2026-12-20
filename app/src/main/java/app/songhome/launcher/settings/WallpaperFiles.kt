@@ -131,6 +131,24 @@ open class WallpaperFiles(
             return c
         }
 
+        /**
+         * An animated scene as the wallpaper. Same rules as [chooseDefault], with mode "scene:[id]": takes a new
+         * choice (superseding any install in flight), sets the mode now and again after queued installs, and
+         * deletes the stored photo/video if this is still the last choice. Main thread safe.
+         */
+        fun chooseScene(ctx: Context, prefs: Prefs, id: String): Int {
+            val c = newChoice()
+            prefs.setWallpaperMode("scene:$id")
+            val appCtx = ctx.applicationContext
+            run {
+                if (isCurrent(c)) {
+                    prefs.setWallpaperMode("scene:$id")
+                    deleteStored(appCtx)
+                }
+            }
+            return c
+        }
+
         // ---- the pick in progress (process-wide, so a rotated picker can still cancel it) -----------------
 
         @Volatile

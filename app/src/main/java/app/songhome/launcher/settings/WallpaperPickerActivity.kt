@@ -13,6 +13,7 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
 import app.songhome.launcher.ui.roundRect
+import app.songhome.launcher.ui.scenes.Scenes
 import java.io.File
 
 /**
@@ -53,7 +54,10 @@ class WallpaperPickerActivity : Activity() {
             dividerHeight = dpi(8)
             selector = android.graphics.drawable.ColorDrawable(0)
             adapter = this@WallpaperPickerActivity.adapter
-            setOnItemClickListener { _, _, pos, _ -> choose(this@WallpaperPickerActivity.adapter.files[pos]) }
+            setOnItemClickListener { _, _, pos, _ ->
+                if (pos < Adapter.HEADER_ROWS) chooseScene(Scenes.IDS[pos])
+                else choose(this@WallpaperPickerActivity.adapter.files[pos - Adapter.HEADER_ROWS])
+            }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
@@ -70,6 +74,16 @@ class WallpaperPickerActivity : Activity() {
                 } else "Tap a picture or video to use it."
             }
         }
+    }
+
+    private fun chooseScene(id: String) {
+        if (busy) return
+        val prefs = Prefs.get(this) ?: return
+        busy = true
+        WallpaperFiles.cancelPendingPick()
+        WallpaperFiles.chooseScene(applicationContext, prefs, id)
+        setResult(RESULT_OK)
+        finish()
     }
 
     private fun choose(file: File) {
@@ -140,20 +154,33 @@ class WallpaperPickerActivity : Activity() {
     }
 
     class Adapter : BaseAdapter() {
+        companion object {
+            /** The animated scenes, listed before the files. */
+            val HEADER_ROWS = Scenes.IDS.size
+        }
+
         var files: List<File> = emptyList()
             private set
 
         fun set(list: List<File>) { files = list; notifyDataSetChanged() }
 
-        override fun getCount() = files.size
-        override fun getItem(position: Int) = files[position]
+        override fun getCount() = HEADER_ROWS + files.size
+        override fun getItem(position: Int): Any = if (position < HEADER_ROWS) Scenes.IDS[position] else files[position - HEADER_ROWS]
         override fun getItemId(position: Int) = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val ctx = parent.context
-            val f = files[position]
             val row = (convertView as? Row) ?: Row(ctx).apply { layoutParams = AbsListViewLP(ctx) }
+            if (position < HEADER_ROWS) {
+                val id = Scenes.IDS[position]
+                row.title.text = Scenes.LABELS[id]
+                row.videoTag.text = "Animated"
+                row.videoTag.visibility = View.VISIBLE
+                return row
+            }
+            val f = files[position - HEADER_ROWS]
             row.title.text = "${f.name}\n${f.parentFile?.path ?: ""}"
+            row.videoTag.text = "Video"
             row.videoTag.visibility = if (VideoFiles.isVideo(f)) View.VISIBLE else View.GONE
             return row
         }

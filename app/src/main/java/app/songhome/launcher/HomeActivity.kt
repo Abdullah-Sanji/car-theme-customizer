@@ -37,6 +37,10 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.cards.CardView
 import app.songhome.launcher.ui.VideoBackgroundView
+import app.songhome.launcher.ui.HomeBackground
+import app.songhome.launcher.ui.scenes.SceneView
+import app.songhome.launcher.settings.BackgroundChoice
+import app.songhome.launcher.settings.BackgroundResolver
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.ClockFace
 import app.songhome.launcher.ui.cards.HijriSetting
@@ -65,6 +69,9 @@ class HomeActivity : Activity() {
     private var banner: View? = null
     /** Null when this instance left without showing (HOME entry disabled). */
     private var videoView: VideoBackgroundView? = null
+    private var homeBackground: HomeBackground? = null
+    /** Between onStart and onStop: scenes run only then. */
+    private var onScreen = false
 
     /** Prefs state this instance was built with; a change (Settings) recreates the activity in onResume. */
     private var appliedVersion = 0
@@ -103,8 +110,12 @@ class HomeActivity : Activity() {
      * once if NORMAL arrives later (late verdict, banner tap). Register while started; registrations are
      * dropped in onStop/onDestroy. Callbacks run on the main thread only, never on a stopped or finishing instance.
      */
-    fun whenHeavyFeaturesAllowed(onAllowed: () -> Unit, onDenied: () -> Unit) {
+    fun whenHeavyFeaturesAllowed(onAllowed: () -> Unit, onDenied: () -> Unit): Any? =
         registerGate(onAllowed, onDenied)
+
+    /** Cancels a registration [whenHeavyFeaturesAllowed] returned (null and finished ones are ignored). */
+    fun cancelHeavyFeatureGate(registration: Any?) {
+        (registration as? GateReg)?.let { cancelGate(it) }
     }
 
     /** As [whenHeavyFeaturesAllowed]; returns the registration still outstanding, if any, so it can be cancelled. */
@@ -185,6 +196,7 @@ class HomeActivity : Activity() {
         setContentView(R.layout.activity_home)
         banner = findViewById(R.id.safe_banner)
         videoView = findViewById(R.id.video_wallpaper)
+        homeBackground = findViewById<SceneView>(R.id.scene_wallpaper)?.let { HomeBackground(this, it) }
         banner?.setOnClickListener { onBannerTap(ctx) }
 
         appliedVersion = Prefs.version
@@ -235,6 +247,8 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         stopped = false
+        onScreen = true
+        updateScene()
         considerVideo()
         homeWidgets?.onStart()
     }
@@ -242,6 +256,8 @@ class HomeActivity : Activity() {
     override fun onStop() {
         stopped = true
         clearGate()
+        onScreen = false
+        homeBackground?.onStop()
         stopVideo()
         editController?.onStop()
         homeWidgets?.onStop()
@@ -267,6 +283,8 @@ class HomeActivity : Activity() {
         listeners.clear()
         stopped = true
         clearGate()
+        onScreen = false
+        homeBackground?.onStop()
         stopVideo()
         if (current.get() === this) current = WeakReference(null)
         super.onDestroy()
@@ -324,8 +342,9 @@ class HomeActivity : Activity() {
         }
         IconPacks.ensureLoaded(ctx, prefs.iconPack) { if (!isFinishing && !isDestroyed) refreshIcons() }
         // A video is never decoded as a picture: the photo view stays empty and the video view plays it.
-        wantedWallpaper = if (prefs.wallpaperIsVideo) null else prefs.wallpaperPath
+        wantedWallpaper = if (prefs.wallpaperIsVideo || prefs.wallpaperMode.startsWith("scene:")) null else prefs.wallpaperPath
         updateWallpaper()
+        updateScene()
         considerVideo()
         if (!prefs.firstRunDone) {
             // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
@@ -339,6 +358,15 @@ class HomeActivity : Activity() {
     }
 
     private var wantedWallpaper: String? = null
+
+    /** Hands the resolved background to the scene runner (it starts a scene only through the gate, while started). */
+    private fun updateScene() {
+        val bg = homeBackground ?: return
+        val prefs = Prefs.get(applicationContext)
+        val choice = if (prefs == null) BackgroundChoice.Plain
+        else BackgroundResolver.resolve(prefs, System.currentTimeMillis(), safeMode, File(applicationInfo.dataDir, "files"))
+        bg.apply(choice, onScreen)
+    }
 
     /** Wallpaper only once the startup decision is NORMAL: never in safe mode, nothing extra while pending. */
     private fun updateWallpaper() {
@@ -413,7 +441,7 @@ class HomeActivity : Activity() {
                 recordVideoFailure(prefs)
             }
         }
-        if (!prefs.wallpaperIsVideo || prefs.wallpaperPath == null || prefs.videoDisabled) return
+        if (!prefs.wallpaperIsVideo || prefs.wallpaperPath == null || prefs.videoDisabled || prefs.wallpaperMode.startsWith("scene:")) return
         // "Smoother video" is read here, at start, before the gate is asked: no video is set up yet (the
         // view ignores a change while one is), so toggling it never interrupts a playing video.
         videoView?.setDisplayMode(
@@ -550,6 +578,7 @@ class HomeActivity : Activity() {
         banner?.visibility = if (state == StartupState.SAFE_MODE) View.VISIBLE else View.GONE
         updateWallpaper()
         if (state == StartupState.SAFE_MODE) stopVideo()
+        updateScene()
         homeWidgets?.onDecision(state)
         val pending = ArrayList(listeners)
         listeners.clear()
@@ -564,6 +593,7 @@ class HomeActivity : Activity() {
         updateWallpaper()
         gateStateChanged(StartupState.NORMAL)
         homeWidgets?.onDecision(StartupState.NORMAL) // the user asked for normal: widgets show again
+        updateScene()
         considerVideo() // safe mode dropped the video's gate registration; ask again (starts it once)
         background {
             val verdict = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.NORMAL }

@@ -114,6 +114,25 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             putInt(KEY_VIDEO_FAILURES, 0)
             putInt(KEY_VIDEO_DEATHS, 0)
             putBoolean(KEY_VIDEO_DISABLED, false)
+            remove(KEY_WALLPAPER_MODE)
+        }.apply()
+        videoAttemptInFlight = false
+        videoOnScreen = false
+        changed()
+    }
+
+    /**
+     * An animated (or other non-file) background: [mode] such as "scene:stars". Clears the stored picture or video
+     * and its failure state in one edit.
+     */
+    fun setWallpaperMode(mode: String) {
+        sp.edit().apply {
+            remove(KEY_WALLPAPER)
+            putBoolean(KEY_WALLPAPER_IS_VIDEO, false)
+            putInt(KEY_VIDEO_FAILURES, 0)
+            putInt(KEY_VIDEO_DEATHS, 0)
+            putBoolean(KEY_VIDEO_DISABLED, false)
+            putString(KEY_WALLPAPER_MODE, mode)
         }.apply()
         videoAttemptInFlight = false
         videoOnScreen = false

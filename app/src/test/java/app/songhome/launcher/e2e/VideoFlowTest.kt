@@ -195,7 +195,7 @@ abstract class VideoFlowTestBase {
         idle()
         val a = c.get()
         assertEquals(listOf(src), a.adapter.files)
-        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
         idle()
         assertTrue(a.isFinishing)
         assertEquals(Activity.RESULT_OK, shadowOf(a).resultCode)

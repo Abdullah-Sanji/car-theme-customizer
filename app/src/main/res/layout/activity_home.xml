@@ -12,6 +12,13 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
+    <!-- Animated background (Settings): a scene drawn by Song Home; hidden unless chosen and allowed. -->
+    <app.songhome.launcher.ui.scenes.SceneView
+        android:id="@+id/scene_wallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <!-- Video wallpaper (Settings): above the photo, below the cards; shown from its first frame only. -->
     <app.songhome.launcher.ui.VideoBackgroundView
         android:id="@+id/video_wallpaper"

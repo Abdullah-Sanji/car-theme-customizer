@@ -205,9 +205,9 @@ class WallpaperChoiceTest {
         VideoFiles.defaultProbe = blockingProbe(1)
         VideoFiles.defaultDecoders = allDecoders
         val c = TestSupport.track(Robolectric.buildActivity(WallpaperPickerActivity::class.java).setup())
-        waitUntil("list shown") { c.get().adapter.count == 1 }
+        waitUntil("list shown") { c.get().adapter.count == 4 }
         val a = c.get()
-        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
         assertTrue(entered.await(10, TimeUnit.SECONDS))
         assertTrue(texts(a.window.decorView).any { it.text == "Checking video…" })
         // Back: the picker finishes and is destroyed while the install is still running.
@@ -287,9 +287,9 @@ class WallpaperChoiceTest {
         VideoFiles.defaultProbe = blockingProbe(1)
         VideoFiles.defaultDecoders = allDecoders
         val c = TestSupport.track(Robolectric.buildActivity(WallpaperPickerActivity::class.java).setup())
-        waitUntil("list shown") { c.get().adapter.count == 1 }
+        waitUntil("list shown") { c.get().adapter.count == 4 }
         val first = c.get()
-        first.list.performItemClick(first.adapter.getView(0, null, first.list), 0, 0)
+        first.list.performItemClick(first.adapter.getView(3, null, first.list), 3, 3)
         assertTrue(entered.await(10, TimeUnit.SECONDS))
         c.recreate() // rotation: a new instance, the install keeps running
         val second = c.get()
@@ -300,5 +300,46 @@ class WallpaperChoiceTest {
         assertFalse(File(filesDir, VideoFiles.STORED_NAME).exists())
         assertNull(Prefs.get(app)!!.wallpaperPath)
         assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.endsWith(".tmp") })
+    }
+
+    private fun png(name: String): File = io {
+        File(tmp.root, name).apply {
+            val b = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+            outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun sceneChoiceSupersedesInstallInFlight() {
+        startBlockedInstall()
+        val prefs = Prefs.get(app)!!
+        WallpaperFiles.chooseScene(app, prefs, "stars")
+        finishInstall()
+        assertTrue(result.get().exceptionOrNull() is WallpaperCancelledException)
+        assertEquals("scene:stars", prefs.wallpaperMode)
+        assertNull(prefs.wallpaperPath)
+        assertFalse(File(filesDir, VideoFiles.STORED_NAME).exists())
+        assertFalse(File(filesDir, WallpaperFiles.STORED_NAME).exists())
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.endsWith(".tmp") })
+    }
+
+    @Test fun sceneChoiceDeletesStoredFiles() {
+        val prefs = Prefs.get(app)!!
+        io { WallpaperFiles.install(app, png("a.png"), WallpaperFiles.newChoice()) }
+        assertTrue(File(filesDir, WallpaperFiles.STORED_NAME).isFile)
+        WallpaperFiles.chooseScene(app, prefs, "aurora")
+        drainWallpaperThread()
+        assertFalse(File(filesDir, WallpaperFiles.STORED_NAME).exists())
+        assertEquals("scene:aurora", prefs.wallpaperMode)
+        assertNull(prefs.wallpaperPath)
+    }
+
+    @Test fun pictureAfterSceneClearsMode() {
+        val prefs = Prefs.get(app)!!
+        WallpaperFiles.chooseScene(app, prefs, "gradient")
+        drainWallpaperThread()
+        assertEquals("scene:gradient", prefs.wallpaperMode)
+        io { WallpaperFiles.install(app, png("b.png"), WallpaperFiles.newChoice()) }
+        assertEquals("", prefs.wallpaperMode)
+        assertNotNull(prefs.wallpaperPath)
     }
 }

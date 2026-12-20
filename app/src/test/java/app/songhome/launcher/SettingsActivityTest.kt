@@ -617,6 +617,12 @@ abstract class SettingsActivityTestBase {
         assertNotNull(find(a, "Using the default background."))
     }
 
+    @Test fun sceneShowsAnimatedText() {
+        Prefs.get(app)!!.setWallpaperMode("scene:aurora")
+        val a = open()
+        assertNotNull(find(a, "An animated background is set."))
+    }
+
     @Test fun defaultWallpaperClearsVideoToo() {
         Prefs.get(app)!!.setWallpaper("/data/x/wallpaper.mp4", isVideo = true)
         Prefs.get(app)!!.videoDisabled = true
