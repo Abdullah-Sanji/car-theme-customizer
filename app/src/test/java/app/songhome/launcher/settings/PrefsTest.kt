@@ -171,6 +171,25 @@ class PrefsTest {
         assertFalse(io { flagFile().getBoolean("videoOnScreen", false) })
     }
 
+    @Test fun videoOnScreenStoresItsTimeInTheSameCommit() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals(0L, p.videoOnScreenSince)
+        val before = System.currentTimeMillis()
+        val commits = ArrayList<Pair<Boolean, Long>>()
+        Prefs.flagExecutor = java.util.concurrent.Executor { r ->
+            Thread { r.run() }.also { it.start(); it.join() }
+            commits.add(flagFile().getBoolean("videoOnScreen", false) to flagFile().getLong("videoOnScreenSince", 0L))
+        }
+        p.videoOnScreen = true
+        assertTrue(p.videoOnScreenSince >= before)
+        assertEquals(listOf(true to p.videoOnScreenSince), commits)
+        p.videoOnScreen = false
+        assertEquals(0L, p.videoOnScreenSince)
+        assertEquals(false to 0L, commits.last())
+        assertFalse(io { flagFile().contains("videoOnScreenSince") })
+    }
+
     @Test fun videoOnScreenSkipsUnchangedWrites() {
         io { flagFile().edit().clear().commit() }
         val p = io { Prefs.load(app) }

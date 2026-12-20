@@ -10,7 +10,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.media.NowPlaying
+import app.songhome.launcher.safety.EventKind
 import app.songhome.launcher.safety.RescueScanner
+import app.songhome.launcher.safety.SafetyEvent
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.UsbRescue
@@ -414,26 +416,42 @@ class HomeActivityVideoTest {
      * Simulates the process dying with the activity still running: the flag file keeps what it holds now,
      * the in-memory state (Prefs cache, once-per-process guard) is gone, and a fresh Prefs reads the files.
      */
-    private fun dieNow(c: ActivityController<HomeActivity>) {
+    private fun dieNow(c: ActivityController<HomeActivity>): Long {
         val (inFlight, onScreen) = io {
             flagFile().getBoolean("videoAttemptInFlight", false) to flagFile().getBoolean("videoOnScreen", false)
         }
+        val since = io { flagFile().getLong("videoOnScreenSince", 0L) }
         c.destroy() // tidies the Robolectric activity; its clean-up writes are undone just below
         Prefs.resetForTest()
         Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
         HomeActivity.resetForTest()
-        io { flagFile().edit().putBoolean("videoAttemptInFlight", inFlight).putBoolean("videoOnScreen", onScreen).commit() }
+        io {
+            flagFile().edit().putBoolean("videoAttemptInFlight", inFlight).putBoolean("videoOnScreen", onScreen)
+                .apply { if (onScreen) putLong("videoOnScreenSince", since) }.commit()
+        }
         players.clear()
         bgQueue.clear()
+        return since
+    }
+
+    /** What the guard / crash handler would have recorded. */
+    private fun logEvent(kind: EventKind, atMillis: Long) {
+        io { SafetyLog.forContext(app).record(SafetyEvent(kind, atMillis)) }
+    }
+
+    /** A death while the video was on screen, with the safety log recording [kind] at the time of death. */
+    private fun dieNow(c: ActivityController<HomeActivity>, kind: EventKind) {
+        val since = dieNow(c)
+        logEvent(kind, since + 500)
     }
 
     /** One run of Home that plays to the first frame and then dies. */
-    private fun playThenDie() {
+    private fun playThenDie(kind: EventKind = EventKind.FREEZE) {
         val c = home()
         runVerdict()
         firstFrame()
         assertTrue(io { flagFile().getBoolean("videoOnScreen", false) })
-        dieNow(c)
+        dieNow(c, kind)
     }
 
     @Test fun deathDuringPlaybackCountsOneDeath() {
@@ -455,7 +473,7 @@ class HomeActivityVideoTest {
         runVerdict()
         assertEquals(1, prefs().videoDeaths)
         firstFrame()
-        dieNow(c)
+        dieNow(c, EventKind.CRASH)
         home()
         runVerdict()
         assertEquals(2, prefs().videoDeaths)
@@ -515,7 +533,7 @@ class HomeActivityVideoTest {
         advance(1_000)
         assertTrue(prefs().videoAttemptInFlight)
         assertTrue(prefs().videoOnScreen)
-        dieNow(c)
+        dieNow(c, EventKind.FREEZE)
         home()
         runVerdict()
         assertEquals(1, prefs().videoDeaths)
@@ -562,6 +580,163 @@ class HomeActivityVideoTest {
         assertEquals(0, prefs().videoDeaths)
         assertEquals(1, players.size)
         assertTrue(firstFrame().playing)
+    }
+
+    // ---- a stale mark counts only with a recorded freeze or crash ----------------------------------
+
+    private fun playThenDieWithoutLog(): Long {
+        val c = home()
+        runVerdict()
+        firstFrame()
+        return dieNow(c)
+    }
+
+    private fun restartAndCheck() {
+        home()
+        runVerdict()
+    }
+
+    @Test fun staleMarkWithFreezeEventCountsDeath() {
+        prefsWith()
+        playThenDie(EventKind.FREEZE)
+        restartAndCheck()
+        assertEquals(1, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun staleMarkWithCrashEventCountsDeath() {
+        prefsWith()
+        playThenDie(EventKind.CRASH)
+        restartAndCheck()
+        assertEquals(1, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun staleMarkWithoutSafetyEventIsNotADeath() { // car power-off, suspend, adb reinstall, low-memory kill
+        prefsWith()
+        playThenDieWithoutLog()
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertEquals(0, prefs().videoFailures)
+        assertFalse("cleared silently", prefs().videoOnScreen)
+        assertEquals("the video plays again", 1, players.size)
+    }
+
+    @Test fun staleMarkWithOnlyOlderSafetyEventIsNotADeath() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        logEvent(EventKind.FREEZE, since - 60_000) // an old freeze from an earlier run
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun eventJustBeforeTheMarkWithinSlackCounts() {
+        prefsWith()
+        val since = playThenDieWithoutLog()
+        logEvent(EventKind.CRASH, since - 1_000)
+        restartAndCheck()
+        assertEquals(1, prefs().videoDeaths)
+    }
+
+    @Test fun markFromV03DevWithoutTimeIsNotCounted() {
+        prefsWith()
+        io { flagFile().edit().putBoolean("videoOnScreen", true).remove("videoOnScreenSince").commit() }
+        Prefs.resetForTest()
+        Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
+        logEvent(EventKind.FREEZE, System.currentTimeMillis())
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun twoRealFreezesDuringPlaybackDisable() {
+        prefsWith()
+        playThenDie(EventKind.FREEZE)
+        val c = home()
+        runVerdict()
+        assertEquals(1, prefs().videoDeaths)
+        firstFrame()
+        dieNow(c, EventKind.FREEZE)
+        restartAndCheck()
+        assertEquals(2, prefs().videoDeaths)
+        assertTrue(prefs().videoDisabled)
+    }
+
+    @Test fun twoPowerOffsDoNotDisable() {
+        prefsWith()
+        repeat(2) {
+            val c = home()
+            runVerdict()
+            firstFrame()
+            dieNow(c)
+        }
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertFalse(prefs().videoDisabled)
+    }
+
+    @Test fun startupDeathCheckDoesNoMainThreadIo() {
+        prefsWith()
+        playThenDie(EventKind.FREEZE)
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = StrictMode.getThreadPolicy()
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder().detectAll()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        try {
+            val c = home()
+            assertTrue("created and started on main: nothing decided or played yet", players.isEmpty())
+            assertTrue("the safety-log read is queued for a background thread", bgQueue.isNotEmpty())
+            runBackground() // runs the queue on real non-main threads
+            assertEquals(1, prefs().videoDeaths)
+            runVerdict()
+            assertEquals(1, prefs().videoDeaths)
+            assertEquals(1, players.size)
+        } finally {
+            StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(emptyList<Any>(), violations)
+    }
+
+    @Test fun surfaceModeSurfaceLossBeforeStopIsNotADeath() {
+        prefsWith { it.smootherVideo = true }
+        val c = home()
+        val v = videoView(c.get())
+        runVerdict()
+        val holder = surfaces.create(v.surfaceView!!)
+        runBackground()
+        firstFrame()
+        assertTrue(prefs().videoOnScreen)
+        // Android 10 destroys the SurfaceView's surface before onStop on every leave.
+        surfaces.destroy(v.surfaceView!!, holder)
+        runBackground()
+        assertFalse("cleared by the surface loss itself", prefs().videoOnScreen)
+        c.pause().stop()
+        runBackground()
+        dieNow(c, EventKind.FREEZE) // even with a freeze logged, nothing was on screen
+        restartAndCheck()
+        assertEquals(0, prefs().videoDeaths)
+        assertEquals(0, prefs().videoFailures)
+    }
+
+    @Test fun hideShrinksTheSurfaceViewBackToOneByOne() {
+        prefsWith { it.smootherVideo = true }
+        val c = home()
+        val v = videoView(c.get())
+        runVerdict()
+        surfaces.create(v.surfaceView!!)
+        runBackground()
+        firstFrame()
+        val sv = v.surfaceView!!
+        assertTrue("full size while playing", sv.width > 1)
+        players.last().callbacks!!.onError(1, 0) // a handled failure: Home stays up, the video view hides
+        runBackground()
+        assertEquals(View.GONE, v.visibility)
+        assertEquals(1, sv.layoutParams.width)
+        assertEquals(1, sv.layoutParams.height)
+        assertTrue("the layer itself is shrunk too: ${sv.width}x${sv.height}", sv.width <= 1 && sv.height <= 1)
     }
 
     @Test fun missingStoredVideoFallsBack() {

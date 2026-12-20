@@ -23,6 +23,9 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
     @Volatile
     private var onScreen: Boolean = flagSp.getBoolean(KEY_VIDEO_ON_SCREEN, false)
 
+    @Volatile
+    private var onScreenSince: Long = flagSp.getLong(KEY_VIDEO_ON_SCREEN_SINCE, 0L)
+
     /** The stored wallpaper file; change it only with [setWallpaper]. */
     val wallpaperPath: String?
         get() = sp.getString(KEY_WALLPAPER, null)
@@ -70,9 +73,24 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             synchronized(flagLock) {
                 if (v == onScreen) return
                 onScreen = v
-                flagExecutor.execute { flagSp.edit().putBoolean(KEY_VIDEO_ON_SCREEN, v).commit() }
+                // Mark and time land in one commit; clearing removes both.
+                val since = if (v) System.currentTimeMillis() else 0L
+                onScreenSince = since
+                flagExecutor.execute {
+                    flagSp.edit().apply {
+                        putBoolean(KEY_VIDEO_ON_SCREEN, v)
+                        if (v) putLong(KEY_VIDEO_ON_SCREEN_SINCE, since) else remove(KEY_VIDEO_ON_SCREEN_SINCE)
+                    }.commit()
+                }
             }
         }
+
+    /**
+     * Wall-clock time ([System.currentTimeMillis], the clock of SafetyEvent.atMillis) at which [videoOnScreen]
+     * was set; 0 when there is no mark or the mark came from a v0.3-dev file that stored no time.
+     */
+    val videoOnScreenSince: Long
+        get() = onScreenSince
 
     /** Process deaths while the video was on screen; at the limit the video is disabled. Only [setWallpaper] resets it. */
     var videoDeaths: Int
@@ -135,6 +153,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_VIDEO_DISABLED = "videoDisabled"
         private const val KEY_VIDEO_IN_FLIGHT = "videoAttemptInFlight"
         private const val KEY_VIDEO_ON_SCREEN = "videoOnScreen"
+        private const val KEY_VIDEO_ON_SCREEN_SINCE = "videoOnScreenSince"
         private const val KEY_VIDEO_DEATHS = "videoDeaths"
         private const val KEY_SMOOTHER_VIDEO = "smootherVideo"
         private const val KEY_ACCENT = "accent"

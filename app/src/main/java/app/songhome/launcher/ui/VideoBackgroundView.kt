@@ -215,8 +215,10 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
      * while VISIBLE, and alpha cannot hide it on Android 10, so until the first frame it stays VISIBLE but is
      * laid out at 1x1 in the corner: its surface exists and the player can start, but it covers (punches a
      * hole over) one pixel at most, so the photo or plain background below keeps showing. At the first
-     * frame it is laid out center-cropped: larger than this view, same aspect as the video, centred, and
-     * clipped by this FrameLayout.
+     * frame it is laid out center-cropped: larger than this view, same aspect as the video, centred. The
+     * overflow is not clipped by this FrameLayout (clipChildren does not clip a SurfaceView's layer); it is
+     * hidden by the window bounds and the opaque window background, so this relies on the view filling the
+     * window.
      */
     private inner class SurfaceViewSource : SurfaceSource {
         val view = SurfaceView(context).apply {
@@ -236,8 +238,7 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                // A resize keeps the same Surface; a replacement one counts as a new arrival.
-                if (holder.surface !== surface) surfaceCreated(holder)
+                // A resize keeps the same Surface and surfaceCreated always came first: nothing to do.
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -252,6 +253,9 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
         override fun conceal() {
             revealed = false
             view.layoutParams = LayoutParams(1, 1, Gravity.TOP or Gravity.START)
+            // When the parent is about to be GONE no layout pass runs, so shrink the layer by hand: no
+            // full-size layer holding the last frame stays behind the window.
+            if (view.width > 1 || view.height > 1) view.layout(0, 0, 1, 1)
         }
 
         override fun reveal() {

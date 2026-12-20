@@ -20,6 +20,7 @@ import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.safety.EventKind
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
@@ -367,18 +368,34 @@ class HomeActivity : Activity() {
 
     /** Called on start and when prefs load: asks the gate for the video if the wallpaper is a playable one. */
     private fun considerVideo() {
-        if (videoRequested || !gateUsable() || Prefs.version != appliedVersion) return
+        if (videoRequested || deathCheckPending || !gateUsable() || Prefs.version != appliedVersion) return
         val prefs = Prefs.get(applicationContext) ?: return // onPrefsLoaded calls again
         if (!inFlightChecked) {
             inFlightChecked = true
             if (prefs.videoOnScreen) {
                 // The process died while the video was showing. This also covers a death between the first
                 // frame and the 3-s success (in-flight still set): count only the death, not a start failure.
-                prefs.videoOnScreen = false
+                // But only a watchdog kill or crash is the video's fault: car power-off, suspend, an adb
+                // reinstall or a low-memory kill look the same, and only the safety log tells them apart. It
+                // is a file read, so the decision runs on a background thread (the same pool as the other
+                // startup file work; the flag thread is reserved for flag commits) and the video waits for it.
+                val since = prefs.videoOnScreenSince
                 prefs.videoAttemptInFlight = false
-                val d = prefs.videoDeaths + 1
-                prefs.videoDeaths = d
-                if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true
+                deathCheckPending = true
+                val app = applicationContext
+                Background.run(onError = { deathCheckPending = false; post { alive()?.considerVideo() } }) {
+                    val counted = since > 0 && SafetyLog.forContext(app).events().any {
+                        (it.kind == EventKind.FREEZE || it.kind == EventKind.CRASH) && it.atMillis >= since - DEATH_LOG_SLACK_MS
+                    }
+                    if (counted) {
+                        val d = prefs.videoDeaths + 1
+                        prefs.videoDeaths = d
+                        if (d >= VIDEO_MAX_DEATHS) prefs.videoDisabled = true
+                    }
+                    prefs.videoOnScreen = false
+                    post { deathCheckPending = false; alive()?.considerVideo() }
+                }
+                return
             } else if (prefs.videoAttemptInFlight) {
                 // Still set from a process that died mid-attempt: that attempt failed.
                 prefs.videoAttemptInFlight = false
@@ -541,6 +558,12 @@ class HomeActivity : Activity() {
         /** The in-flight mark from a previous process is checked once per process. */
         private var inFlightChecked = false
 
+        /** The stale on-screen mark is being judged off the main thread; no video starts until it is done. */
+        private var deathCheckPending = false
+
+        /** A FREEZE/CRASH counts for a stale mark if recorded this long before the mark's own time. */
+        private const val DEATH_LOG_SLACK_MS = 1_000L
+
         /** Per-process decision, so a recreate (rotation) does not recompute. */
         @Volatile
         var cachedDecision: StartupState? = null
@@ -591,6 +614,7 @@ class HomeActivity : Activity() {
             current = WeakReference(null)
             inFlight = false
             inFlightChecked = false
+            deathCheckPending = false
         }
 
         private fun post(r: () -> Unit) { mainHandler.post(r) }
