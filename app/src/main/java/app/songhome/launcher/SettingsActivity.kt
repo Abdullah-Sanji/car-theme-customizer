@@ -377,6 +377,8 @@ class SettingsActivity : Activity() {
             max = Prefs.MAX_TRANSPARENCY / STEP
             progress = Prefs.DEFAULT_TRANSPARENCY / STEP
             contentDescription = "Card transparency"
+            progressTintList = android.content.res.ColorStateList.valueOf(Palette.accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(Palette.accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { showTransparency(p * STEP) }
                 override fun onStartTrackingTouch(s: SeekBar) {}
