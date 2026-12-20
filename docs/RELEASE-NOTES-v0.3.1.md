@@ -25,4 +25,4 @@ Upgrading from v0.3.0 with `pm install -r` keeps the layout, wallpaper, accent c
 
 ## Checksum
 SHA-256 of `SongHome-v0.3.1.apk`:
-`9ebd5ac3c940e80490144240d172ccbdb200c3c8b6758bb97d3222f4f89e8892`
+`dce478b125d03d40f300f2a5dabdf9e9d3bdf2f5d1eb83d11117b3c8e39ce4ec`
