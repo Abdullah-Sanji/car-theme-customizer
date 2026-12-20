@@ -38,6 +38,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     val barHeight: Int = dpi(BAR_DP)
     private val touch = dpi(TOUCH_DP)
 
+    val layoutsButton: TextView = pill("Layouts", filled = false)
     val addButton: TextView = pill("+ Add card", filled = false)
     val doneButton: TextView = pill("Done", filled = true)
 
@@ -51,6 +52,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(layoutsButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch).apply { marginEnd = dpi(12) })
         addView(addButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch).apply { marginEnd = dpi(12) })
         addView(doneButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch))
         isClickable = true // touches on the bar's background are not drags

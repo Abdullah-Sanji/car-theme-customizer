@@ -23,7 +23,9 @@ import android.widget.Toast
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.ui.cards.CardView
 import app.songhome.launcher.layout.CardType
+import app.songhome.launcher.layout.DefaultLayouts
 import app.songhome.launcher.layout.GridSpec
+import app.songhome.launcher.layout.LayoutPreset
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutEngine
 import app.songhome.launcher.layout.LayoutStore
@@ -59,6 +61,13 @@ class EditController(
     var addMenu: PopupWindow? = null
         private set
 
+    /** The "Layouts" popup while it is open. */
+    var layoutsMenu: PopupWindow? = null
+        private set
+
+    /** The "Replace this screen's layout?" dialog while it is showing. */
+    private var confirmDialog: android.app.AlertDialog? = null
+
     private val spec = GridSpec.forOrientation(orientation)
     private val main = Handler(Looper.getMainLooper())
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
@@ -76,6 +85,7 @@ class EditController(
         overlay.visibility = View.GONE
         overlay.touchHandler = ::onOverlayTouch
         overlay.addButton.setOnClickListener { showAddMenu() }
+        overlay.layoutsButton.setOnClickListener { showLayoutsMenu() }
         overlay.doneButton.setOnClickListener { exit() }
         grid.touchInterceptor = gridPress
         dock.touchInterceptor = dockPress
@@ -112,6 +122,8 @@ class EditController(
         if (!editing) return
         cancelGesture()
         dismissMenu()
+        dismissLayoutsMenu()
+        dismissConfirm()
         editing = false
         grid.editMode = false
         dock.editMode = false
@@ -152,6 +164,8 @@ class EditController(
     fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         dismissMenu()
+        dismissLayoutsMenu()
+        dismissConfirm()
     }
 
     // ---- committing -------------------------------------------------------------------------------
@@ -230,6 +244,95 @@ class EditController(
         val l = layout ?: return
         val added = LayoutEngine.add(l, type, spec, UUID.randomUUID().toString())
         if (added == null) Toast.makeText(activity, NO_SPACE, Toast.LENGTH_SHORT).show() else commit(added)
+    }
+
+    // ---- layouts ----------------------------------------------------------------------------------
+
+    private fun showLayoutsMenu() {
+        if (layoutsMenu != null) return
+        val content = LinearLayout(activity).apply {
+            this.orientation = LinearLayout.VERTICAL
+            background = roundRect(Palette.placeholder, activity.dp(16f))
+            setPadding(0, activity.dpi(8), 0, activity.dpi(8))
+        }
+        for ((preset, label) in LAYOUT_ITEMS) {
+            content.addView(TextView(activity).apply {
+                text = label
+                tag = preset
+                setTextColor(Palette.textPrimary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(activity.dpi(32), 0, activity.dpi(32), 0)
+                background = ripple(0f)
+                setOnClickListener { confirmPreset(preset) }
+            }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(72)))
+        }
+        val popup = PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setOnDismissListener { if (layoutsMenu === popup) layoutsMenu = null }
+        popup.elevation = activity.dp(8f)
+        layoutsMenu = popup
+        try {
+            popup.showAsDropDown(overlay.layoutsButton, 0, activity.dpi(8))
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "layouts menu failed", e)
+            layoutsMenu = null
+        }
+    }
+
+    /** The "Layouts" popup row for [p], while the popup is open. */
+    fun layoutsMenuItem(p: LayoutPreset): View? {
+        val content = layoutsMenu?.contentView as? ViewGroup ?: return null
+        return (0 until content.childCount).map { content.getChildAt(it) }.firstOrNull { it.tag == p }
+    }
+
+    private fun confirmPreset(p: LayoutPreset) {
+        dismissLayoutsMenu()
+        dismissConfirm()
+        val dialog = try {
+            android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Replace this screen's layout?")
+                .setPositiveButton("Replace") { _, _ -> applyPreset(p) }
+                .setNegativeButton("Cancel", null)
+                .create()
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "confirm dialog failed", e)
+            return
+        }
+        // Car-sized touch targets for the dialog buttons.
+        dialog.setOnShowListener {
+            for (which in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE)) {
+                dialog.getButton(which)?.apply {
+                    isAllCaps = false
+                    minHeight = activity.dpi(64)
+                    minWidth = activity.dpi(120)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                }
+            }
+        }
+        dialog.setOnDismissListener { if (confirmDialog === dialog) confirmDialog = null }
+        confirmDialog = dialog
+        try { dialog.show() } catch (e: RuntimeException) { confirmDialog = null }
+    }
+
+    /** The open confirmation dialog, if any (tests). */
+    fun confirmDialogOrNull(): android.app.AlertDialog? = confirmDialog
+
+    /** Replaces this orientation's cards with [p]; the user's current dock stays. */
+    fun applyPreset(p: LayoutPreset) {
+        val l = layout ?: return
+        commit(l.copy(cards = DefaultLayouts.preset(p, orientation).cards))
+    }
+
+    private fun dismissLayoutsMenu() {
+        val m = layoutsMenu ?: return
+        layoutsMenu = null
+        try { m.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
+    }
+
+    private fun dismissConfirm() {
+        val d = confirmDialog ?: return
+        confirmDialog = null
+        try { d.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
     }
 
     private fun dismissMenu() {
@@ -496,6 +599,7 @@ class EditController(
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"
+        private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
         private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts")
     }
 }

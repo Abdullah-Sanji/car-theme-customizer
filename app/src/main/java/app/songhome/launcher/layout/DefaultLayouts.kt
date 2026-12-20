@@ -1,5 +1,7 @@
 package app.songhome.launcher.layout
 
+enum class LayoutPreset { CLASSIC, FRAME }
+
 object DefaultLayouts {
     /** Bare packages = "launch that app"; any that aren't installed are silently left out. */
     val DOCK = listOf("com.google.android.apps.maps", "com.waze", "com.byd.mediacenter", "com.byd.carsettings")
@@ -21,5 +23,27 @@ object DefaultLayouts {
             ),
             dock = DOCK,
         )
+    }
+
+    /** A starting layout for [o]. FRAME leaves the centre open for the animated background. Card ids are fresh UUIDs. */
+    fun preset(p: LayoutPreset, o: Orientation): HomeLayout {
+        val base = forOrientation(o)
+        val cards = when (p) {
+            LayoutPreset.CLASSIC -> base.cards
+            LayoutPreset.FRAME -> when (o) {
+                Orientation.LANDSCAPE -> listOf(
+                    Card("", CardType.CLOCK, 0, 0, 2, 2),
+                    Card("", CardType.SHORTCUTS, 0, 2, 2, 2),
+                    Card("", CardType.MUSIC, 6, 0, 2, 2),
+                    Card("", CardType.SHORTCUTS, 6, 2, 2, 2),
+                )
+                Orientation.PORTRAIT -> listOf(
+                    Card("", CardType.CLOCK, 0, 0, 4, 1),
+                    Card("", CardType.SHORTCUTS, 0, 1, 4, 1),
+                    Card("", CardType.MUSIC, 0, 6, 4, 2),
+                )
+            }
+        }
+        return HomeLayout(cards.map { it.copy(id = java.util.UUID.randomUUID().toString()) }, base.dock)
     }
 }

@@ -21,6 +21,7 @@ import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.DefaultLayouts
 import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.LayoutPreset
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.media.NowPlaying
@@ -785,6 +786,72 @@ class EditControllerTest {
         }
         assertEquals(emptyList<String>(), onMain)
         assertEquals(emptyList<Any>(), violations)
+    }
+
+    // ---- layouts menu -------------------------------------------------------------------------------
+
+    private fun openFrameConfirm(): android.app.AlertDialog {
+        enterEdit()
+        overlay.layoutsButton.performClick()
+        edit.layoutsMenuItem(LayoutPreset.FRAME)!!.performClick()
+        idle()
+        return edit.confirmDialogOrNull()!!
+    }
+
+    @Test fun layoutsMenuOffersClassicAndFrame() {
+        start()
+        enterEdit()
+        assertTrue(overlay.layoutsButton.layoutParams.height >= 64)
+        assertTrue(overlay.layoutsButton.right <= overlay.addButton.left || overlay.layoutsButton.left < overlay.addButton.left)
+        overlay.layoutsButton.performClick()
+        val classic = edit.layoutsMenuItem(LayoutPreset.CLASSIC)!!
+        val frame = edit.layoutsMenuItem(LayoutPreset.FRAME)!!
+        assertEquals("Classic", (classic as android.widget.TextView).text.toString())
+        assertEquals("Frame", (frame as android.widget.TextView).text.toString())
+        assertTrue(classic.layoutParams.height >= 64 && frame.layoutParams.height >= 64)
+    }
+
+    @Test fun choosingFrameAsksToConfirm() {
+        seed(seeded)
+        start()
+        val d = openFrameConfirm()
+        assertTrue(d.isShowing)
+        assertEquals(seeded, edit.layout) // nothing changes until Replace
+        assertNull(edit.layoutsMenu)
+        val shadow = shadowOf(d)
+        assertEquals("Replace this screen's layout?", shadow.title.toString())
+        assertEquals("Replace", d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+        assertEquals("Cancel", d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).text.toString())
+    }
+
+    @Test fun confirmReplacesCurrentOrientationOnlyAndKeepsDock() {
+        val mine = seeded.copy(dock = listOf("app.a", "app.b"))
+        seed(mine)
+        seed(DefaultLayouts.forOrientation(Orientation.PORTRAIT), Orientation.PORTRAIT)
+        start()
+        val d = openFrameConfirm()
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val l = edit.layout!!
+        assertEquals(listOf("app.a", "app.b"), l.dock)
+        assertEquals(
+            DefaultLayouts.preset(LayoutPreset.FRAME, Orientation.LANDSCAPE).cards.map { it.copy(id = "") },
+            l.cards.map { it.copy(id = "") },
+        )
+        l.cards.forEach { java.util.UUID.fromString(it.id); assertNotNull(grid.viewFor(it.id)); assertNotNull(overlay.decorFor(it.id)) }
+        assertEquals(l, stored())
+        assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), stored(Orientation.PORTRAIT))
+    }
+
+    @Test fun cancelLeavesLayoutUnchanged() {
+        seed(seeded)
+        start()
+        val d = openFrameConfirm()
+        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(seeded, edit.layout)
+        assertEquals(seeded, stored())
+        assertNull(edit.confirmDialogOrNull())
     }
 }
 
