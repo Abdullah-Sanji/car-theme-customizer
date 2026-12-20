@@ -26,15 +26,15 @@ v0.3.1 fixes the things the first test in the car found.
 ### One "Song Home" icon, always there
 - BYD's app list now has **one** icon called **Song Home**. It never disappears, even after Song Home has switched itself off.
 - Song Home is switched on: tapping the icon opens the Song Home home screen.
-- Song Home is switched off (it handed back to BYD, or you tapped **Use BYD home screen**): tapping the icon opens **Song Home Settings**, with the **Use Song Home** button.
+- Song Home is switched off or not chosen as home (it handed back to BYD, or you tapped **Use BYD home screen**): tapping the icon opens **Song Home Settings**, with the **Use Song Home** button.
 - The old second icon, "Song Home Settings", is gone. BYD's list may need a moment (or a restart of the screen) before it stops showing it.
 - Song Home Settings now always opens as Settings. (Before, that icon could bring the home screen forward instead.)
 - BYD's own Home button still opens BYD's home screen. It ignores Android's choice of home screen. To reach Song Home, open it from its icon in BYD's app list.
 
 ### A Song Home settings button in the dock
-- At the end of the dock, after the "All apps" grid, there is a new round button with sliders on it. It opens **Song Home Settings**.
+- At the end of the dock, after the "All apps" grid, there is a new rounded-square button with sliders on it, like "All apps". It opens **Song Home Settings**.
 - It cannot be removed and does not use one of the six app places in the dock.
-- It is a sliders icon, not a gear, so you will not mix it up with BYD's own Settings (the gear).
+- It is a sliders icon, not a gear, so you will not mix it up with BYD's own Settings icon.
 - BYD's own Settings can be a normal dock app. On a **fresh install** it is added to the default dock if the car has it (`com.byd.carsettings`, or `com.byd.systemsettings` if not). If you already have a saved dock, Song Home does not change it: add BYD Settings yourself in edit mode (tap **+** in the dock).
 
 ### A proper app icon
@@ -42,13 +42,13 @@ A navy square with a soft blue glow and a white house over a curved road. It is 
 
 ### Commands you can copy when BYD blocks a screen
 BYD blocks two Android screens (the home-screen chooser and the music-access list). Song Home cannot tell when that has happened, so Settings now shows the fix next to each one:
-- **Home screen:** when Song Home is switched off, under **Use Song Home** you see: "If BYD blocks the home screen list: tap Use Song Home, then run this in Remote ADB Shell (on a computer, put adb shell in front):", then the command and a **Copy** button.
+- **Home screen:** when Settings shows **Use Song Home** (Song Home is switched off, not chosen as home, or the check failed), under it you see: "If BYD blocks the home screen list: tap Use Song Home, then run this in Remote ADB Shell (on a computer, put adb shell in front):", then the command and a **Copy** button.
 - **Music access:** when music access is not allowed, under it you see: "If BYD blocks this screen, run this in Remote ADB Shell (on a computer, put adb shell in front):", then the command and a **Copy** button.
 - Tap **Copy** and Song Home says "Copied". Paste it into Remote ADB Shell. If copying fails it says "Couldn't copy. Type the command shown." The command is on the screen, so you can also type it.
 - The commands are in section 6 and section 7 too.
 
 ### "Nothing playing"
-When no music is playing, the music card now says **Nothing playing** instead of "Unknown title". The play and next buttons still work.
+When no music is playing, the music card now says **Nothing playing** instead of "Unknown title". If a paused player sends no song name, the play and next buttons still work; with no player at all they are greyed out.
 
 ### Installing over v0.3
 v0.3.1 installs over v0.3 without uninstalling. It keeps your layout, wallpaper, accent colour, transparency and settings. It is signed with the same key as v0.1 to v0.3. Install it the way section 5 says. After the update, if Song Home is not the home screen, run the first command in section 6 again.
@@ -262,7 +262,7 @@ These could only be tried on an emulator, not on the car, so please look at them
 - [ ] **Icon after the update.** After updating from v0.3, does the list show the new icon (and not the old one)?
 - [ ] **Tap the icon.** With Song Home on, it opens Song Home. Tap **Use BYD home screen** in Settings, then tap the icon: it opens Song Home Settings.
 - [ ] **The sliders button.** Tap it in the dock: Settings opens. Press Home or go to another app, come back and tap it again: Settings opens again. Check this in portrait (tall) too: the dock buttons must still fit and be easy to tap.
-- [ ] **BYD Settings in the dock.** On a fresh install the gear for BYD Settings is in the dock (it does not appear if you update and already had a saved dock).
+- [ ] **BYD Settings in the dock.** On a fresh install BYD's own Settings app icon (whatever it looks like) is in the dock (it does not appear if you update and already had a saved dock).
 - [ ] **Copy buttons.** Tap **Copy** and paste into Remote ADB Shell. The command should run without errors. Does BYD show a message when you copy?
 - [ ] **Music card.** With nothing playing it says "Nothing playing".
 

@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import app.songhome.launcher.safety.HomeSwitch
 
 /**
@@ -14,18 +15,29 @@ import app.songhome.launcher.safety.HomeSwitch
  */
 class EntryActivity : Activity() {
     private var routed = false
+    private val timeout = Runnable { route(false) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Background.run(onError = { route(false) }) {
+        // Invisible window: never swallow touches meant for the launcher underneath while we wait.
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        Background.runSwitch(onError = { route(false) }) {
             val on = homeEnabled(applicationContext)
             Background.post { route(on) }
         }
+        // Fail closed: if the check has not answered in time, open Settings.
+        Background.main.postDelayed(timeout, TIMEOUT_MS)
+    }
+
+    override fun onDestroy() {
+        Background.main.removeCallbacks(timeout)
+        super.onDestroy()
     }
 
     private fun route(on: Boolean) {
         if (routed || isDestroyed) return
         routed = true
+        Background.main.removeCallbacks(timeout)
         if (on) {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(ComponentName(packageName, ALIAS))
@@ -51,6 +63,7 @@ class EntryActivity : Activity() {
     }
 
     companion object {
+        const val TIMEOUT_MS = 1500L
         const val ALIAS = "app.songhome.launcher.HomeAlias"
 
         /** Test seam; restore with [resetForTest]. */

@@ -241,6 +241,17 @@ abstract class SettingsActivityTestBase {
         assertNull("already granted: no prompt", shadowOf(b).lastRequestedPermission)
     }
 
+    @Test fun firstRunExtraInNewIntentAsksForPermission() {
+        val c = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java).setup())
+        TestSupport.idleMain()
+        assertNull(shadowOf(c.get()).lastRequestedPermission)
+        c.newIntent(Intent(app, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_FIRST_RUN, true))
+        assertArrayEquals(
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
+            shadowOf(c.get()).lastRequestedPermission.requestedPermissions
+        )
+    }
+
     @Test fun firstOpenFromOwnIconAlsoAsksAndRemembers() {
         Prefs.get(app)!!.firstRunDone = false
         val a = open() // no first-run extra: Settings was opened from its launcher icon

@@ -89,4 +89,35 @@ class EntryActivityTest {
         val a = launch()
         assertEquals(SettingsActivity::class.java.name, next(a)!!.component!!.className)
     }
+
+    @Test fun opensSettingsAfterTimeoutWhenTheCheckNeverRuns() {
+        EntryActivity.homeEnabled = { true }
+        Background.switchExecutor = java.util.concurrent.Executor { /* never runs */ }
+        val c = TestSupport.track(Robolectric.buildActivity(EntryActivity::class.java).create())
+        val a = c.get()
+        TestSupport.idleMain()
+        assertNull(next(a))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(EntryActivity.TIMEOUT_MS + 100))
+        assertEquals(SettingsActivity::class.java.name, next(a)!!.component!!.className)
+        assertTrue(a.isFinishing)
+    }
+
+    @Test fun lateAnswerAfterTimeoutDoesNotRouteTwice() {
+        EntryActivity.homeEnabled = { true }
+        var queued: Runnable? = null
+        Background.switchExecutor = java.util.concurrent.Executor { queued = it }
+        val a = TestSupport.track(Robolectric.buildActivity(EntryActivity::class.java).create()).get()
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(EntryActivity.TIMEOUT_MS + 100))
+        assertNotNull(next(a))
+        queued!!.run()
+        TestSupport.idleMain()
+        assertNull(next(a))
+    }
+
+    @Test fun entryWindowIsNotTouchableWhileWaiting() {
+        EntryActivity.homeEnabled = { true }
+        Background.switchExecutor = java.util.concurrent.Executor { }
+        val a = TestSupport.track(Robolectric.buildActivity(EntryActivity::class.java).create()).get()
+        assertTrue(a.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+    }
 }

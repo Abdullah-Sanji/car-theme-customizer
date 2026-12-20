@@ -96,6 +96,10 @@ class SettingsActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // singleTask: a first-run start can land on an already open Settings.
+        if (intent?.getBooleanExtra(EXTRA_FIRST_RUN, false) == true && !storageGranted()) {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+        }
     }
 
     override fun onResume() {
