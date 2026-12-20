@@ -21,18 +21,21 @@ class LayoutStore(private val dir: File, private val lookup: app.songhome.launch
     }
 
     /** Never throws: missing, unreadable or corrupt files give the default layout. */
-    fun load(o: Orientation): HomeLayout = try {
-        val f = file(o)
+    fun load(o: Orientation): HomeLayout = readFile(file(o), o)
+        ?: DefaultLayouts.forOrientation(o, DefaultLayouts.dockFor(lookup))
+
+    /** The valid layout in [f], or null when it is missing, unreadable or invalid. Never throws. */
+    internal fun readFile(f: File, o: Orientation): HomeLayout? = try {
         val decoded = if (f.isFile) decode(f.readText()) else null
-        if (decoded != null && LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) decoded
-        else DefaultLayouts.forOrientation(o, DefaultLayouts.dockFor(lookup))
+        if (decoded != null && LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) decoded else null
     } catch (e: Exception) {
-        DefaultLayouts.forOrientation(o, DefaultLayouts.dockFor(lookup))
+        null
     }
 
     /** Like [load] but says whether the file was absent, good or unusable (never substitutes a default). */
-    fun loadStrict(o: Orientation): Strict = try {
-        val f = file(o)
+    fun loadStrict(o: Orientation): Strict = strictFile(file(o), o)
+
+    internal fun strictFile(f: File, o: Orientation): Strict = try {
         if (!f.exists()) Strict.Absent else {
             val skipped = IntArray(1)
             val decoded = decode(f.readText(), skipped)
@@ -76,15 +79,27 @@ class LayoutStore(private val dir: File, private val lookup: app.songhome.launch
                 }
             }
         }
-        val tmp = File(dir, target.name + ".tmp")
-        FileOutputStream(tmp).use {
-            it.write(json.encodeToString(HomeLayout.serializer(), l).toByteArray())
-            it.fd.sync()
-        }
-        try {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        writeAtomic(target, json.encodeToString(HomeLayout.serializer(), l))
+    }
+
+    internal fun saveFile(target: File, l: HomeLayout) {
+        target.parentFile?.mkdirs()
+        writeAtomic(target, json.encodeToString(HomeLayout.serializer(), l))
+    }
+
+    companion object {
+        /** tmp + fsync + rename. */
+        internal fun writeAtomic(target: File, text: String) {
+            val tmp = File(target.parentFile, target.name + ".tmp")
+            FileOutputStream(tmp).use {
+                it.write(text.toByteArray())
+                it.fd.sync()
+            }
+            try {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
         }
     }
 

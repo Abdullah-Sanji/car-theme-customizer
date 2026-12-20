@@ -29,6 +29,7 @@ import app.songhome.launcher.layout.LayoutPreset
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutEngine
 import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.places.PlacesEditActivity
@@ -979,30 +980,91 @@ object LayoutSaves {
     @Volatile
     var writer: (Context, Orientation, HomeLayout) -> Unit = { ctx, o, l -> store(ctx).save(o, l) }
 
-    private val latest = ConcurrentHashMap<Orientation, HomeLayout>()
+    @Volatile
+    var pageWriter: (Context, Orientation, String, HomeLayout) -> Unit = { ctx, o, id, l -> pages(ctx).savePage(o, id, l) }
 
-    /** The newest layout committed in this process for [o], if any. Never touches disk. */
-    fun latest(o: Orientation): HomeLayout? = latest[o]
+    @Volatile
+    var manifestWriter: (Context, Orientation, List<String>) -> Unit = { ctx, o, ids -> pages(ctx).saveManifest(o, ids) }
 
-    /** Main thread: records [l] as the newest for [o] and queues its write. */
-    fun save(ctx: Context, o: Orientation, l: HomeLayout) {
-        latest[o] = l
-        val app = ctx.applicationContext
-        executor.execute { write(app, o, l) }
+    @Volatile
+    var pageDeleter: (Context, Orientation, String) -> Unit = { ctx, o, id -> pages(ctx).deletePage(o, id) }
+
+    @Volatile
+    var idDeleter: (Context, List<Int>) -> Unit = { ctx, ids ->
+        val backend = app.songhome.launcher.widgets.Widgets.get(ctx)
+        for (id in ids) backend.delete(id)
     }
 
-    private fun write(ctx: Context, o: Orientation, l: HomeLayout) {
-        try {
-            writer(ctx, o, l)
-        } catch (t: Throwable) {
-            Log.w("SongHome", "layout save failed", t)
+    private val latest = ConcurrentHashMap<Orientation, HomeLayout>()
+    private val latestPage = ConcurrentHashMap<Pair<Orientation, String>, HomeLayout>()
+    private val latestManifest = ConcurrentHashMap<Orientation, List<String>>()
+
+    /** The newest layout committed in this process for [o] (and extra [page]), if any. Never touches disk. */
+    fun latest(o: Orientation, page: String = PageStore.MAIN): HomeLayout? =
+        if (page == PageStore.MAIN) latest[o] else latestPage[o to page]
+
+    /** The newest extra-page id list committed in this process for [o], if any. */
+    fun latestPages(o: Orientation): List<String>? = latestManifest[o]
+
+    /** Every extra page committed in this process for [o] (used by widget cleanup to keep their ids). */
+    fun latestExtraPages(o: Orientation): Map<String, HomeLayout> =
+        latestPage.entries.filter { it.key.first == o }.associate { it.key.second to it.value }
+
+    /** Main thread: records [l] as the newest for [o] (page 1 unless [page]) and queues its write. */
+    fun save(ctx: Context, o: Orientation, l: HomeLayout, page: String = PageStore.MAIN) {
+        val app = ctx.applicationContext
+        if (page == PageStore.MAIN) {
+            latest[o] = l
+            executor.execute { guarded("layout save") { writer(app, o, l) } }
+        } else {
+            latestPage[o to page] = l
+            executor.execute { guarded("page save") { pageWriter(app, o, page, l) } }
         }
     }
+
+    /** Queues the manifest write (record first so readers see the new list). */
+    fun saveManifest(ctx: Context, o: Orientation, ids: List<String>) {
+        latestManifest[o] = ids
+        val app = ctx.applicationContext
+        executor.execute { guarded("manifest save") { manifestWriter(app, o, ids) } }
+    }
+
+    /**
+     * Queues deleting page [id]'s file, then its widget ids. The manifest without [id] must already be queued, so a
+     * crash in between leaves at worst an unlisted file or an unused widget id, never a listed page with no file.
+     */
+    fun deletePage(ctx: Context, o: Orientation, id: String, widgetIds: List<Int>) {
+        latestPage.remove(o to id)
+        val app = ctx.applicationContext
+        executor.execute {
+            guarded("page delete") { pageDeleter(app, o, id) }
+            if (widgetIds.isNotEmpty()) guarded("widget delete") { idDeleter(app, widgetIds) }
+        }
+    }
+
+    private fun guarded(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            Log.w("SongHome", "$what failed", t)
+        }
+    }
+
+    private fun pages(ctx: Context) = PageStore(File(ctx.filesDir, "layouts"))
 
     private fun store(ctx: Context) = LayoutStore(File(ctx.filesDir, "layouts"))
 
     internal fun resetForTest() {
         latest.clear()
+        latestPage.clear()
+        latestManifest.clear()
+        pageWriter = { ctx, o, id, l -> pages(ctx).savePage(o, id, l) }
+        manifestWriter = { ctx, o, ids -> pages(ctx).saveManifest(o, ids) }
+        pageDeleter = { ctx, o, id -> pages(ctx).deletePage(o, id) }
+        idDeleter = { ctx, ids ->
+            val backend = app.songhome.launcher.widgets.Widgets.get(ctx)
+            for (id in ids) backend.delete(id)
+        }
         executor = serial
     }
 }

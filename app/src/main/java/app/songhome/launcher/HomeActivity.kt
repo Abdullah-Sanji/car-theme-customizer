@@ -20,6 +20,9 @@ import app.songhome.launcher.layout.DefaultLayouts
 import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.PageRef
+import app.songhome.launcher.layout.PageSet
+import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.look.DayNight
 import app.songhome.launcher.safety.EventKind
@@ -335,6 +338,10 @@ class HomeActivity : Activity() {
      * read off the main thread; the grid stays empty for those few ms. A layout committed earlier in this
      * process wins over the file (its write may still be queued).
      */
+    /** Page 1 and the extra pages as loaded at start-up (only page 1 is shown until the pager arrives). */
+    internal var pageSet: PageSet? = null
+        private set
+
     private fun setUpHome(ctx: Context) {
         val grid = findViewById<CardGridView>(R.id.card_area)
         val dock = findViewById<DockView>(R.id.dock)
@@ -347,8 +354,10 @@ class HomeActivity : Activity() {
         Background.run {
             val layout = LayoutSaves.latest(o)
                 ?: try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
+            val extras = try { pageLoader(ctx, o) } catch (t: Throwable) { PageSet(emptyList(), false) }
             Background.post {
                 if (isFinishing || isDestroyed) return@post
+                pageSet = PageSet(listOf(PageRef(PageStore.MAIN, layout)) + extras.pages, extras.manifestOk)
                 edit.bind(layout)
             }
         }
@@ -786,6 +795,12 @@ class HomeActivity : Activity() {
         @Volatile
         var layoutLoader: (Context, Orientation) -> HomeLayout = { ctx, o ->
             LayoutStore(File(ctx.filesDir, "layouts"), app.songhome.launcher.apps.AppCatalog.get(ctx)).load(o)
+        }
+
+        /** Reads the extra pages (not page 1); runs on a background thread. Test seam. */
+        @Volatile
+        var pageLoader: (Context, Orientation) -> PageSet = { ctx, o ->
+            PageStore(File(ctx.filesDir, "layouts"), app.songhome.launcher.apps.AppCatalog.get(ctx)).loadExtras(o)
         }
 
         /** Test seams; tests must restore them. */

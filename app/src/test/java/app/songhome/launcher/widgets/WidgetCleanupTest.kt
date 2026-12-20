@@ -9,6 +9,7 @@ import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.ui.LayoutSaves
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,7 +50,7 @@ class WidgetCleanupTest {
     )
 
     private fun run(land: LayoutStore.Strict, port: LayoutStore.Strict) {
-        WidgetCleanup.runOnce(app, fake) { o -> if (o == Orientation.LANDSCAPE) land else port }
+        WidgetCleanup.runOnce(app, fake) { listOf(land, port) }
         TestSupport.idleMain()
     }
 
@@ -76,6 +77,31 @@ class WidgetCleanupTest {
     @Test fun cleanupSkipsWhenALayoutFailsToLoad() {
         fake.hostIds = intArrayOf(3, 4, 5)
         run(LayoutStore.Strict.Loaded(widgets(3)), LayoutStore.Strict.Failed)
+        assertEquals(emptyList<Int>(), fake.deleted)
+    }
+
+    @Test fun cleanupKeepsIdsOnExtraPages() {
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            LayoutStore(dir).save(Orientation.LANDSCAPE, widgets(1))
+            PageStore(dir).saveManifest(Orientation.LANDSCAPE, listOf("aaaaaaaa"))
+            PageStore(dir).savePage(Orientation.LANDSCAPE, "aaaaaaaa", widgets(9))
+        }
+        fake.hostIds = intArrayOf(1, 9, 11)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(listOf(11), fake.deleted)
+    }
+
+    @Test fun cleanupSkipsWhenAnyPageFailed() {
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            PageStore(dir).saveManifest(Orientation.PORTRAIT, listOf("cccccccc"))
+            File(dir, "page-portrait-cccccccc.json").writeText("{broken")
+        }
+        fake.hostIds = intArrayOf(1, 11)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
         assertEquals(emptyList<Int>(), fake.deleted)
     }
 
