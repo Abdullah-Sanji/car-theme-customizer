@@ -39,6 +39,14 @@ import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
+import app.songhome.launcher.ui.cards.WidgetCardView
+import app.songhome.launcher.ui.cards.PlacesCardView
+import app.songhome.launcher.ui.cards.PrayerCardView
+import app.songhome.launcher.widgets.FakeWidgetBackend
+import app.songhome.launcher.widgets.Widgets
+import app.songhome.launcher.widgets.WidgetPickerActivity
+import app.songhome.launcher.ui.EditController
+import android.app.Activity
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -451,6 +459,75 @@ abstract class HomeFlowTestBase {
         rotate(ownQualifiers)
         assertEquals(movedHere, home.editController!!.layout)
         assertEquals(DefaultLayouts.forOrientation(other), stored(other))
+    }
+
+    /** Destinations + Prayer times + a (fake backend) widget in landscape: saved, restored, widget id freed. */
+    @Test fun liveCardsFlow() {
+        if (orientation == Orientation.PORTRAIT) return
+        val fake = FakeWidgetBackend()
+        val clockWidget = ComponentName("com.example.clock", "com.example.clock.Widget")
+        Widgets.backend = fake
+        try {
+            val roomy = HomeLayout(
+                listOf(Card("clock", CardType.CLOCK, 0, 0, 2, 2), Card("music", CardType.MUSIC, 4, 0, 4, 2)),
+                emptyList(),
+            )
+            io { store().save(Orientation.LANDSCAPE, roomy) }
+            launch()
+            enterEdit()
+            val edit = home.editController!!
+            val overlay = home.findViewById<EditOverlay>(R.id.edit_overlay)
+
+            overlay.addButton.performClick()
+            edit.addMenuItem(CardType.PLACES)!!.performClick()
+            idle()
+            overlay.addButton.performClick()
+            edit.addMenuItem(CardType.PRAYER)!!.performClick()
+            idle()
+            overlay.addButton.performClick()
+            edit.addMenuItem(CardType.WIDGET)!!.performClick()
+            idle()
+            val req = shadowOf(home).nextStartedActivityForResult
+            assertEquals(EditController.REQ_WIDGET_PICK, req.requestCode)
+            val data = Intent()
+                .putExtra(WidgetPickerActivity.EXTRA_PROVIDER, clockWidget.flattenToString())
+                .putExtra(WidgetPickerActivity.EXTRA_HAS_CONFIGURE, false)
+                .putExtra(WidgetPickerActivity.EXTRA_ORIENTATION, "LANDSCAPE")
+            shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, data)
+            idle()
+
+            val types = edit.layout!!.cards.map { it.type }
+            assertTrue(types.containsAll(listOf(CardType.PLACES, CardType.PRAYER, CardType.WIDGET)))
+            val widgetCard = edit.layout!!.cards.first { it.type == CardType.WIDGET }
+            assertEquals(listOf(100), fake.allocated)
+            assertEquals(100, widgetCard.widgetId)
+            assertEquals(edit.layout, stored(Orientation.LANDSCAPE))
+            val portraitFile = File(app.filesDir, "layouts/layout-portrait.json")
+            assertFalse("portrait untouched", portraitFile.exists())
+
+            // restart from the saved file: all three come back
+            val saved = stored(Orientation.LANDSCAPE)
+            LayoutSaves.resetForTest()
+            LayoutSaves.executor = offMain
+            ctl.destroy()
+            launch()
+            assertEquals(saved, home.editController!!.layout)
+            fun kind(c: Card) = grid.viewFor(c.id)
+            assertTrue(kind(saved.cards.first { it.type == CardType.PLACES }) is PlacesCardView)
+            assertTrue(kind(saved.cards.first { it.type == CardType.PRAYER }) is PrayerCardView)
+            assertTrue(kind(saved.cards.first { it.type == CardType.WIDGET }) is WidgetCardView)
+
+            // removing the widget frees its id
+            enterEdit()
+            overlay.decorFor(widgetCard.id)!!.remove.performClick()
+            idle()
+            assertEquals(listOf(100), fake.deleted)
+            assertTrue(stored(Orientation.LANDSCAPE).cards.none { it.type == CardType.WIDGET })
+            assertFalse("portrait still untouched", portraitFile.exists())
+            assertEquals(emptyList<String>(), fake.wrongThread)
+        } finally {
+            Widgets.resetForTest()
+        }
     }
 
     /** Some cell where the clock card can be dropped and end up different from where it is. */
