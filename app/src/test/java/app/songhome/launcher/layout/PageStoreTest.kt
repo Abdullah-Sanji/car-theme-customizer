@@ -117,4 +117,35 @@ class PageStoreTest {
         s.deletePage(L, ids[0])
         assertFalse(File(dir, "page-landscape-${ids[0]}.json").exists())
     }
+
+    @Test fun corruptPageKeptAsBadOnceBeforeOverwrite() {
+        val dir = tmp.newFolder("d")
+        val f = File(dir, "page-landscape-aaaaaaaa.json")
+        f.writeText("{broken")
+        val s = PageStore(dir)
+        s.savePage(L, "aaaaaaaa", layout("a"))
+        val bad = File(dir, f.name + ".bad")
+        assertEquals("{broken", bad.readText())
+        f.writeText("{broken2")
+        s.savePage(L, "aaaaaaaa", layout("a"))
+        assertEquals("{broken", bad.readText())
+    }
+
+    @Test fun referencedIdsSkipRemovedPageAndFailOnUnreadable() {
+        val dir = tmp.newFolder("d")
+        val s = PageStore(dir)
+        fun w(id: Int) = HomeLayout(listOf(Card("w$id", CardType.WIDGET, 0, 0, 2, 2, widgetId = id, provider = "a/.B")), emptyList())
+        LayoutStore(dir).save(L, w(1))
+        s.savePage(L, "aaaaaaaa", w(2))
+        s.savePage(L, "bbbbbbbb", w(3))
+        s.saveManifest(L, listOf("aaaaaaaa", "bbbbbbbb"))
+        assertEquals(setOf(1, 3), s.referencedWidgetIds(L, "aaaaaaaa", null, emptyMap()))
+        File(dir, "page-landscape-bbbbbbbb.json").writeText("{x")
+        assertNull(s.referencedWidgetIds(L, "aaaaaaaa", null, emptyMap()))
+    }
+
+    @Test fun saveManifestRejectsBadIds() {
+        val s = PageStore(tmp.newFolder("d"))
+        assertThrows(IllegalArgumentException::class.java) { s.saveManifest(L, listOf("../x")) }
+    }
 }

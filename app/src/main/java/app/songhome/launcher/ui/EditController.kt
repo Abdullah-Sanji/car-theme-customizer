@@ -1026,7 +1026,7 @@ object LayoutSaves {
     fun saveManifest(ctx: Context, o: Orientation, ids: List<String>) {
         latestManifest[o] = ids
         val app = ctx.applicationContext
-        executor.execute { guarded("manifest save") { manifestWriter(app, o, ids) } }
+        executor.execute { manifestFailed[o] = !guarded("manifest save") { manifestWriter(app, o, ids) } }
     }
 
     /**
@@ -1036,18 +1036,37 @@ object LayoutSaves {
     fun deletePage(ctx: Context, o: Orientation, id: String, widgetIds: List<Int>) {
         latestPage.remove(o to id)
         val app = ctx.applicationContext
+        val page1 = latest[o]
+        val memory = latestExtraPages(o)
         executor.execute {
-            guarded("page delete") { pageDeleter(app, o, id) }
-            if (widgetIds.isNotEmpty()) guarded("widget delete") { idDeleter(app, widgetIds) }
+            // Each step runs only if the one before it worked: a failed manifest write keeps the page file and its
+            // widget ids; a failed file delete keeps the ids.
+            if (manifestFailed[o] == true) return@execute
+            if (!guarded("page delete") { pageDeleter(app, o, id) }) return@execute
+            if (widgetIds.isEmpty()) return@execute
+            var doomed: List<Int> = emptyList()
+            val ok = guarded("widget keep-check") {
+                val used = referenced(app, o, id, page1, memory)
+                    ?: throw java.io.IOException("a page is unreadable; keeping widget ids")
+                doomed = widgetIds.filter { it !in used }
+            }
+            if (ok && doomed.isNotEmpty()) guarded("widget delete") { idDeleter(app, doomed) }
         }
     }
 
-    private fun guarded(what: String, block: () -> Unit) {
-        try {
-            block()
-        } catch (t: Throwable) {
-            Log.w("SongHome", "$what failed", t)
-        }
+    /** Test seam: widget ids still used by page 1 or another page; null when unknown (nothing is deleted then). */
+    @Volatile
+    var referenced: (Context, Orientation, String, HomeLayout?, Map<String, HomeLayout>) -> Set<Int>? =
+        { ctx, o, skip, page1, memory -> pages(ctx).referencedWidgetIds(o, skip, page1, memory) }
+
+    private val manifestFailed = ConcurrentHashMap<Orientation, Boolean>()
+
+    private fun guarded(what: String, block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (t: Throwable) {
+        Log.w("SongHome", "$what failed", t)
+        false
     }
 
     private fun pages(ctx: Context) = PageStore(File(ctx.filesDir, "layouts"))
@@ -1058,6 +1077,8 @@ object LayoutSaves {
         latest.clear()
         latestPage.clear()
         latestManifest.clear()
+        manifestFailed.clear()
+        referenced = { ctx, o, skip, page1, memory -> pages(ctx).referencedWidgetIds(o, skip, page1, memory) }
         pageWriter = { ctx, o, id, l -> pages(ctx).savePage(o, id, l) }
         manifestWriter = { ctx, o, ids -> pages(ctx).saveManifest(o, ids) }
         pageDeleter = { ctx, o, id -> pages(ctx).deletePage(o, id) }

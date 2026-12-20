@@ -83,4 +83,31 @@ class LayoutSavesPagesTest {
             LayoutSaves.resetForTest()
         }
     }
+
+    @Test fun failedManifestWriteKeepsFileAndIds() {
+        LayoutSaves.manifestWriter = { _, _, _ -> throw java.io.IOException("disk full") }
+        LayoutSaves.saveManifest(app, L, emptyList())
+        LayoutSaves.deletePage(app, L, "aaaaaaaa", listOf(7))
+        assertEquals(emptyList<String>(), calls.toList())
+    }
+
+    @Test fun failedFileDeleteKeepsIds() {
+        LayoutSaves.pageDeleter = { _, _, _ -> throw java.io.IOException("busy") }
+        LayoutSaves.saveManifest(app, L, emptyList())
+        LayoutSaves.deletePage(app, L, "aaaaaaaa", listOf(7))
+        assertEquals(listOf("saveManifest([])"), calls.toList())
+    }
+
+    @Test fun idsUsedElsewhereAreNotDeleted() {
+        LayoutSaves.referenced = { _, _, _, _, _ -> setOf(7) }
+        LayoutSaves.saveManifest(app, L, emptyList())
+        LayoutSaves.deletePage(app, L, "aaaaaaaa", listOf(7, 8))
+        assertEquals(listOf("saveManifest([])", "deletePage(aaaaaaaa)", "deleteIds([8])"), calls.toList())
+    }
+
+    @Test fun unreadablePageKeepsAllIds() {
+        LayoutSaves.referenced = { _, _, _, _, _ -> null }
+        LayoutSaves.deletePage(app, L, "aaaaaaaa", listOf(7))
+        assertEquals(listOf("deletePage(aaaaaaaa)"), calls.toList())
+    }
 }

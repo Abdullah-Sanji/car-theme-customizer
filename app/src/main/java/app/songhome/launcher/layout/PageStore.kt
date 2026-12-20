@@ -38,6 +38,23 @@ class PageStore(private val dir: File, private val lookup: AppLookup? = null) {
         return PageSet(listOf(page1) + ids.map { PageRef(it, loadPage(o, it)) }, ok)
     }
 
+    /** Widget ids on page 1 and every listed page except [skipId]; null when any of them cannot be read. */
+    fun referencedWidgetIds(o: Orientation, skipId: String, page1: HomeLayout?, memory: Map<String, HomeLayout>): Set<Int>? {
+        val out = HashSet<Int>()
+        fun add(st: LayoutStore.Strict): Boolean = when (st) {
+            is LayoutStore.Strict.Failed -> false
+            is LayoutStore.Strict.Absent -> true
+            is LayoutStore.Strict.Loaded -> { st.layout.cards.filter { it.type == CardType.WIDGET }.mapTo(out) { it.widgetId }; true }
+        }
+        if (page1 != null) add(LayoutStore.Strict.Loaded(page1)) else if (!add(main.loadStrict(o))) return null
+        val ids = manifestIds(o) ?: return null
+        for (id in (ids + memory.keys).distinct()) {
+            if (id == skipId) continue
+            if (!add(memory[id]?.let { LayoutStore.Strict.Loaded(it) } ?: loadPageStrict(o, id))) return null
+        }
+        return out
+    }
+
     /** Extra pages only (page 1 is the caller's), with whether the manifest was readable. */
     fun loadExtras(o: Orientation): PageSet {
         val set = loadPages(o)
@@ -71,13 +88,24 @@ class PageStore(private val dir: File, private val lookup: AppLookup? = null) {
     fun savePage(o: Orientation, id: String, l: HomeLayout) {
         require(ID.matches(id)) { "bad page id" }
         dir.mkdirs()
+        val target = pageFile(o, id)
+        // A page file we could not read is kept once as <file>.bad (never overwritten) before we replace it.
+        if (target.exists() && main.strictFile(target, o) == LayoutStore.Strict.Failed) {
+            val bad = File(dir, target.name + ".bad")
+            if (!bad.exists()) try {
+                java.nio.file.Files.copy(target.toPath(), bad.toPath())
+            } catch (e: Exception) {
+                Log.w("SongHome", "couldn't keep ${bad.name}", e)
+            }
+        }
         LayoutStore.writeAtomic(
-            pageFile(o, id),
+            target,
             json.encodeToString(HomeLayout.serializer(), l.copy(dock = emptyList())),
         )
     }
 
     fun saveManifest(o: Orientation, ids: List<String>) {
+        require(ids.size <= MAX_PAGES - 1 && ids.toSet().size == ids.size && ids.all { ID.matches(it) }) { "bad page ids" }
         dir.mkdirs()
         val body = ids.joinToString(",", "{\"pages\":[", "]}") { "\"$it\"" }
         LayoutStore.writeAtomic(manifestFile(o), body)
@@ -85,8 +113,9 @@ class PageStore(private val dir: File, private val lookup: AppLookup? = null) {
 
     fun deletePage(o: Orientation, id: String) {
         if (!ID.matches(id)) return
-        pageFile(o, id).delete()
-        File(dir, pageFile(o, id).name + ".tmp").delete()
+        val f = pageFile(o, id)
+        File(dir, f.name + ".tmp").delete()
+        if (f.exists() && !f.delete()) throw java.io.IOException("couldn't delete ${f.name}")
     }
 
     private fun name(o: Orientation) = if (o == Orientation.LANDSCAPE) "landscape" else "portrait"
