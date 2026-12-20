@@ -33,6 +33,8 @@ import app.songhome.launcher.ui.EditController
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.cards.CardView
 import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.HijriSetting
@@ -66,6 +68,7 @@ class HomeActivity : Activity() {
     private var appliedVersion = 0
     private var appliedAccent = Palette.accent
     private var appliedCardAlpha = Palette.cardAlpha
+    private var appliedStyle = Style.signature()
     private var shownWallpaper: String? = null
     private var packageReceiver: BroadcastReceiver? = null
     private val listeners = ArrayList<(StartupState) -> Unit>()
@@ -185,6 +188,7 @@ class HomeActivity : Activity() {
         appliedVersion = Prefs.version
         appliedAccent = Palette.accent
         appliedCardAlpha = Palette.cardAlpha
+        appliedStyle = Style.signature()
         setUpHome(ctx)
         Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
@@ -312,7 +316,7 @@ class HomeActivity : Activity() {
             val s = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
             for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(s)
         }
-        if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha) {
+        if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {
             recreate()
             return
         }
@@ -486,7 +490,9 @@ class HomeActivity : Activity() {
         videoShown = false
     }
 
-    private fun createCard(card: Card): View = when (card.type) {
+    private fun createCard(card: Card): View = buildCard(card).also { (it as? CardView)?.applyStyle(card) }
+
+    private fun buildCard(card: Card): View = when (card.type) {
         CardType.CLOCK -> ClockCardView(this, hijri = hijriSetting())
         CardType.MUSIC -> MusicCardView(this)
         CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)

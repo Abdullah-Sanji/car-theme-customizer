@@ -18,9 +18,9 @@ import app.songhome.launcher.islamic.Methods
 import app.songhome.launcher.islamic.Prayer
 import app.songhome.launcher.islamic.PrayerTimes
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.fitTextSize
-import app.songhome.launcher.ui.sp
 import java.util.Date
 import kotlin.math.ceil
 
@@ -38,6 +38,7 @@ class PrayerCardView(
 ) : CardView(ctx) {
 
     private fun label(color: Int = Palette.textSecondary) = TextView(context).apply {
+        typeface = Style.typeface(typeface)
         setTextColor(color)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -117,7 +118,7 @@ class PrayerCardView(
             header.visibility = View.GONE
             countdown.visibility = View.GONE
             setRowsVisible(false)
-            val size = fitTextSize(nextView.paint, nextView.text, minOf(context.sp(40f), h / 1.25f), w)
+            val size = fitTextSize(nextView.paint, nextView.text, minOf(Style.sp(context, 40f), h / 1.25f), w)
             nextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             nextView.measureWrap(w)
             return
@@ -126,8 +127,8 @@ class PrayerCardView(
         countdown.visibility = View.VISIBLE
         val gap = context.dp(8f).toInt()
         // Rows only when header + next + countdown + six rows all fit at >= 16 sp.
-        val r = minOf(context.sp(22f), (h - gap) / 12.35f)
-        showRows = r >= context.sp(16f)
+        val r = minOf(Style.sp(context, 22f), (h - gap) / 12.35f)
+        showRows = r >= Style.sp(context, 16f)
         setRowsVisible(showRows)
         if (showRows) {
             for (v in listOf(header, countdown)) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, r)
@@ -139,12 +140,12 @@ class PrayerCardView(
                 t.measureWrap(w / 2)
             }
         } else {
-            header.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.sp(16f))
-            countdown.setTextSize(TypedValue.COMPLEX_UNIT_PX, context.sp(18f))
+            header.setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(context, 16f))
+            countdown.setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(context, 18f))
             header.measureWrap(w)
             countdown.measureWrap(w)
             val left = h - header.measuredHeight - countdown.measuredHeight
-            val size = minOf(context.sp(40f), left / 1.25f).coerceAtLeast(context.sp(20f))
+            val size = minOf(Style.sp(context, 40f), left / 1.25f).coerceAtLeast(Style.sp(context, 20f))
             nextView.setTextSize(TypedValue.COMPLEX_UNIT_PX, fitTextSize(nextView.paint, nextView.text, size, w))
         }
         header.measureWrap(w)

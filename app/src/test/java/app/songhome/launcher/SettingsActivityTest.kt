@@ -595,6 +595,19 @@ abstract class SettingsActivityTestBase {
         assertTrue(bar.isEnabled)
     }
 
+    @Test fun styleRowOpensStyleScreen() {
+        val a = open()
+        assertNotNull(find(a, "Card corners, glow, shadow, fonts, icons, day and night"))
+        shadowOf(a).clearNextStartedActivities()
+        // The "Open" button on the Style row (the row's label sits in its first child).
+        val styleLabel = find(a, "Style")
+        val row = styleLabel.parent.parent as ViewGroup
+        val open = texts(row).first { it.text.toString() == "Open" }
+        open.performClick()
+        TestSupport.idleMain()
+        assertEquals(StyleActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+    }
+
     @Test fun defaultWallpaperClearsThePath() {
         Prefs.get(app)!!.setWallpaper("/data/x/wallpaper", isVideo = false)
         val a = open()

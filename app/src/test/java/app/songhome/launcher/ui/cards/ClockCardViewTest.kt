@@ -1,5 +1,9 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Font
 import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
@@ -148,5 +152,31 @@ class ClockCardViewTest {
         val a = clockOf(HijriSetting(adjust = 0)).hijriView.text.toString()
         val b = clockOf(HijriSetting(adjust = 1)).hijriView.text.toString()
         assertEquals(a.substringBefore(' ').toInt() + 1, b.substringBefore(' ').toInt())
+    }
+
+    private fun sized(w: Int, h: Int): ClockCardView {
+        val v = ClockCardView(activity, { now })
+        activity.setContentView(FrameLayout(activity).apply { addView(v, w, h) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    @Test fun fontAppliesToCardText() {
+        Style.font = Font.SERIF
+        val v = sized(600, 420)
+        val ts = StyleCheck.visibleTexts(v)
+        assertTrue(ts.size >= 2)
+        for (t in ts) assertEquals("serif", StyleCheck.family(t.typeface))
+    }
+
+    @Test fun defaultFontKeepsLightClock() {
+        val v = sized(600, 420)
+        assertEquals("sans-serif-light", StyleCheck.family(v.timeView.typeface))
+    }
+
+    @Test fun extraLargeTextStaysInsideCard() {
+        Style.textSize = TextSize.XLARGE
+        for ((w, h) in listOf(210 to 200, 240 to 200)) StyleCheck.assertChildrenInside(sized(w, h))
+        for ((w, h) in listOf(420 to 150, 900 to 120)) StyleCheck.assertChildrenInside(sized(w, h))
     }
 }

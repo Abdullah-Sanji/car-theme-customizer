@@ -437,6 +437,10 @@ class SettingsActivity : Activity() {
         tRow.addView(transparencyLabel, LinearLayout.LayoutParams(-1, -2))
         tRow.addView(transparencyBar, LinearLayout.LayoutParams(-1, dpi(48)).apply { topMargin = dpi(4) })
         look.addView(tRow, rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
+        look.addView(row(
+            STYLE_ROW, STYLE_SUB,
+            button("Open") { startActivity(Intent(this, StyleActivity::class.java)) }
+        ))
         hijriSwitch = Switch(this).apply {
             text = HIJRI_SWITCH
             textSize = 22f
@@ -601,6 +605,8 @@ class SettingsActivity : Activity() {
         const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
         /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
         const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
+        const val STYLE_ROW = "Style"
+        const val STYLE_SUB = "Card corners, glow, shadow, fonts, icons, day and night"
         const val HIJRI_SWITCH = "Hijri date on the clock"
         const val HIJRI_ADJUST = "Hijri date adjustment"
         const val HIJRI_CAPTION = "Use this if the date differs from Jordan's official calendar."

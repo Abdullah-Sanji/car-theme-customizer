@@ -57,6 +57,7 @@ object TestSupport {
         AppCatalog.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
         app.songhome.launcher.settings.Prefs.resetForTest()
+        app.songhome.launcher.ui.Style.resetForTest()
         // The in-flight flag is committed on a real thread, finished before the call returns (never on main).
         app.songhome.launcher.settings.Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
         app.songhome.launcher.settings.WallpaperFiles.factory = { app.songhome.launcher.settings.WallpaperFiles() }

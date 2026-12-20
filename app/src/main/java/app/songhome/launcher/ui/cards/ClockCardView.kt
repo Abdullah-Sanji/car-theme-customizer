@@ -16,9 +16,9 @@ import android.view.View
 import android.widget.TextView
 import app.songhome.launcher.islamic.Hijri
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.fitTextSize
-import app.songhome.launcher.ui.sp
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Calendar
@@ -38,7 +38,7 @@ class ClockCardView(
     private var hijriText: String? = null
 
     val timeView = TextView(ctx).apply {
-        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        typeface = Style.typeface(Typeface.create("sans-serif-light", Typeface.NORMAL))
         setTextColor(Palette.textPrimary)
         includeFontPadding = false
         maxLines = 1
@@ -46,19 +46,21 @@ class ClockCardView(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
     val dateView = TextView(ctx).apply {
+        typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
 
     val hijriView = TextView(ctx).apply {
+        typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
 
-    private val timeMaxPx = ctx.sp(96f)
-    private val dateMaxPx = ctx.sp(24f)
+    private val timeMaxPx = Style.sp(ctx, 96f)
+    private val dateMaxPx = Style.sp(ctx, 24f)
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = update()
@@ -116,7 +118,7 @@ class ClockCardView(
         super.onDetachedFromWindow()
     }
 
-    private val dateMinPx = ctx.sp(16f)
+    private val dateMinPx = Style.sp(ctx, 16f)
     private var sideBySide = false
 
     override fun measureContent(w: Int, h: Int) {

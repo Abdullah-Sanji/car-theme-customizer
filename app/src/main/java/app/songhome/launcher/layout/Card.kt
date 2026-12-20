@@ -5,7 +5,11 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class CardType { CLOCK, MUSIC, SHORTCUTS, PLACES, PRAYER, WIDGET }
 
-/** `apps` holds "package/activity" strings, used by SHORTCUTS cards. */
+/**
+ * `apps` holds "package/activity" strings, used by SHORTCUTS cards. The four style fields are optional and
+ * left out of the file when unset: [color] a `CardColors` key ("" = default), [transparency] percent 0..90 or
+ * -1 for the global value, [face] the clock face ("" = digital), [zone2] a second clock time zone id ("" = none).
+ */
 @Serializable
 data class Card(
     val id: String,
@@ -18,6 +22,10 @@ data class Card(
     val widgetId: Int = 0,
     val provider: String = "",
     val places: List<Place> = emptyList(),
+    val color: String = "",
+    val transparency: Int = -1,
+    val face: String = "",
+    val zone2: String = "",
 )
 
 enum class Orientation { LANDSCAPE, PORTRAIT }

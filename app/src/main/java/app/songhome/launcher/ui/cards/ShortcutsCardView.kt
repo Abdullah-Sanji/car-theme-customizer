@@ -14,6 +14,7 @@ import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.ui.AppDrawerActivity
 import app.songhome.launcher.ui.AppTileView
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
@@ -31,8 +32,9 @@ class ShortcutsCardView(
 
     val hint = TextView(ctx).apply {
         text = HINT
+        typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
         gravity = Gravity.CENTER
     }
 
@@ -46,8 +48,9 @@ class ShortcutsCardView(
 
     /** Shown in the last visible cell when there are more apps than fit: "+N", opens the app drawer. */
     val more = TextView(ctx).apply {
+        typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 24f))
         gravity = Gravity.CENTER
         background = ripple(ctx.dp(16f))
         visibility = View.INVISIBLE
@@ -91,7 +94,13 @@ class ShortcutsCardView(
     private fun show(list: List<AppEntry>, force: Boolean) {
         apps = list
         while (tiles.size < list.size) {
-            val t = AppTileView(context)
+            val t = AppTileView(
+                context,
+                showLabel = Style.showLabels,
+                iconDp = Style.iconSize.dp,
+                labelSp = 18f * Style.textSize.scale,
+                labelTypeface = Style.typeface(null),
+            )
             t.alpha = if (editing) EDIT_ALPHA else 1f
             t.setOnClickListener { v -> (v as AppTileView).entry?.let { AppLauncher.launch(context, it.component) } }
             tiles.add(t)

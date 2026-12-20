@@ -169,4 +169,11 @@ class ManifestTest {
         assertEquals(listOf("app.songhome.launcher.media.MediaListenerService"), exported.map { it.name })
         assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", exported.single().permission)
     }
+
+    @Test fun styleActivityIsNotExportedAndInSettingsTask() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.StyleActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("app.songhome.launcher.settings", info.taskAffinity)
+        assertEquals("Style", info.loadLabel(pm).toString())
+    }
 }

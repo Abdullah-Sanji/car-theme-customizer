@@ -40,6 +40,9 @@ import app.songhome.launcher.settings.VideoFiles
 import app.songhome.launcher.ui.FakePlayer
 import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Corner
+import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.Style
 import android.widget.ImageView
 import org.junit.After
 import org.junit.Assert.*
@@ -565,6 +568,41 @@ abstract class HomeActivityTestBase {
         runBackground()
         assertTrue("recreated to pick up the new look", before.isDestroyed || before.isFinishing)
         assertEquals(0xFFFFB020.toInt(), Palette.accent)
+    }
+
+    @Test fun cardsGetStyleApplied() {
+        prefsLoaded { it.firstRunDone = true }
+        val styled = Card("k", CardType.CLOCK, 0, 0, 2, 2, color = "navy")
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(styled), emptyList()) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val v = a.findViewById<CardGridView>(R.id.card_area).viewFor("k") as app.songhome.launcher.ui.cards.CardView
+        assertEquals(styled, v.styledCard)
+        val bg = v.background as android.graphics.drawable.GradientDrawable
+        assertEquals((0xFF16233F.toInt() and 0xFFFFFF) or (Palette.cardAlpha shl 24), bg.color!!.defaultColor)
+    }
+
+    @Test fun styleChangeRebuildsOnResume() {
+        val prefs = prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        assertFalse(before.isFinishing)
+        prefs.cardCorner = Corner.LARGE // Style screen, then back to Home
+        c.pause().resume()
+        runBackground()
+        assertTrue("recreated to pick up the new style", before.isDestroyed || before.isFinishing)
+    }
+
+    @Test fun styleFromLateLoadedPrefsRebuilds() {
+        prefsLoaded { it.firstRunDone = true; it.cardFont = Font.SERIF }
+        Prefs.resetForTest()
+        Style.resetForTest()
+        val c = create().start().resume()
+        val first = c.get()
+        runBackground()
+        assertEquals(Font.SERIF, Style.font)
+        assertTrue("rebuilt with the loaded style", first.isDestroyed || first.isFinishing)
     }
 
     @Test fun homeAppliesNewTransparencyOnResume() {

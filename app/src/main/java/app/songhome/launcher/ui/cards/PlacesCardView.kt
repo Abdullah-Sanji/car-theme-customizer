@@ -12,6 +12,7 @@ import app.songhome.launcher.layout.NavApp
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.places.NavLauncher
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
@@ -26,15 +27,17 @@ class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
 
     val hint = TextView(ctx).apply {
         text = EMPTY
+        typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
         gravity = Gravity.CENTER
     }
 
     private class Button(ctx: Context, val place: Place) : LinearLayout(ctx) {
-        val emoji = TextView(ctx).apply { text = place.icon; gravity = Gravity.CENTER; includeFontPadding = false }
+        val emoji = TextView(ctx).apply { text = place.icon; typeface = Style.typeface(typeface); gravity = Gravity.CENTER; includeFontPadding = false }
         val label = TextView(ctx).apply {
             text = place.label
+            typeface = Style.typeface(typeface)
             setTextColor(Palette.textPrimary)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -42,8 +45,9 @@ class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
         }
         val caption = TextView(ctx).apply {
             text = if (place.app == NavApp.WAZE) "Waze" else "Maps"
+            typeface = Style.typeface(typeface)
             setTextColor(Palette.textSecondary)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 14f))
             maxLines = 1
             gravity = Gravity.CENTER
         }
@@ -62,10 +66,11 @@ class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
 
         fun fit(cellW: Int, cellH: Int) {
             val hDp = cellH / resources.displayMetrics.density
-            emoji.setTextSize(TypedValue.COMPLEX_UNIT_SP, (hDp * 0.34f).coerceIn(24f, 48f))
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, (hDp * 0.16f).coerceIn(16f, 22f))
+            val k = Style.textSize.scale
+            emoji.setTextSize(TypedValue.COMPLEX_UNIT_SP, (hDp * 0.34f).coerceIn(24f * k, 48f * k))
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, (hDp * 0.16f).coerceIn(16f * k, 22f * k))
             caption.visibility = if (hDp < 92f) GONE else VISIBLE
-            if (cellW < dpi(80)) label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            if (cellW < dpi(80)) label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f * k)
         }
     }
 

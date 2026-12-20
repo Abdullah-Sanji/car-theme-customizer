@@ -1,5 +1,9 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Font
 import android.app.Activity
 import android.graphics.Bitmap
 import android.view.View
@@ -348,5 +352,40 @@ class MusicCardViewTest {
         val c = richCard(1100, 540, track(source = null))
         c.art.performClick()
         assertEquals(null, shadowOf(activity).nextStartedActivity)
+    }
+
+    private fun sized(w: Int, h: Int, state: NowPlayingState? = null): MusicCardView {
+        val src = FakeMediaSource()
+        val v = MusicCardView(activity, src)
+        activity.setContentView(FrameLayout(activity).apply { addView(v, w, h) })
+        TestSupport.idleMain()
+        activity.window.decorView.dispatchWindowVisibilityChanged(View.VISIBLE)
+        if (state != null) { src.emit(state); TestSupport.idleMain() }
+        return v
+    }
+
+    private val playing = NowPlayingState.Track(
+        "A fairly long song title for the test", "An artist with a long name", null, true, null, 30_000, 200_000, 0, 1f,
+    )
+
+    @Test fun fontAppliesToCardText() {
+        Style.font = Font.SERIF
+        val v = sized(687, 420, playing)
+        val ts = StyleCheck.visibleTexts(v)
+        assertTrue(ts.size >= 2)
+        for (t in ts) assertEquals("serif", StyleCheck.family(t.typeface))
+    }
+
+    @Test fun defaultFontKeepsMediumTitle() {
+        assertEquals("sans-serif-medium", StyleCheck.family(card.title.typeface))
+    }
+
+    @Test fun extraLargeTextStaysInsideCard() {
+        Style.textSize = TextSize.XLARGE
+        for ((w, h) in listOf(210 to 200, 240 to 200)) {
+            StyleCheck.assertChildrenInside(sized(w, h))
+            StyleCheck.assertChildrenInside(sized(w, h, playing))
+        }
+        for ((w, h) in listOf(687 to 420, 924 to 198, 1200 to 420)) StyleCheck.assertChildrenInside(sized(w, h, playing))
     }
 }

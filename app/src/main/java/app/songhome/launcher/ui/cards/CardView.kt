@@ -3,25 +3,38 @@ package app.songhome.launcher.ui.cards
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import app.songhome.launcher.ui.Palette
+import android.view.ViewOutlineProvider
+import app.songhome.launcher.layout.Card
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
-import app.songhome.launcher.ui.roundRect
 
 /**
- * Base of every card: rounded #1A1F27 surface, 24 dp corners. [pad] is 24 dp on normal cards and shrinks
+ * Base of every card: a rounded surface (#1A1F27, 24 dp corners unless styled, see [CardSurface]). [pad] is 24 dp on normal cards and shrinks
  * (down to 12 dp) on small ones so content still fits. Subclasses measure and place their children
  * themselves from the card's exact size.
  */
 abstract class CardView(ctx: Context) : ViewGroup(ctx) {
-    protected val radius: Float = ctx.dp(24f)
+    protected val radius: Float = Style.cornerPx(ctx)
 
     /** Inner padding for the current size; valid from onMeasure on. */
     protected var pad: Int = ctx.dp(24f).toInt()
         private set
 
     init {
-        background = roundRect(Palette.cardColor(), radius)
+        background = CardSurface.build(ctx, null)
         clipToPadding = false
+    }
+
+    /** The card this view was last styled for (tests). */
+    var styledCard: Card? = null
+        private set
+
+    /** Colour, see-through, glow and shadow from the card's own fields and the global style. */
+    fun applyStyle(card: Card) {
+        styledCard = card
+        background = CardSurface.build(context, card)
+        elevation = CardSurface.elevationPx(context, card)
+        outlineProvider = ViewOutlineProvider.BACKGROUND
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

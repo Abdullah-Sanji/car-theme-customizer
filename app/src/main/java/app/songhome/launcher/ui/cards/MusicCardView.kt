@@ -23,6 +23,7 @@ import app.songhome.launcher.media.MediaSource
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.media.NowPlayingState
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
@@ -44,7 +45,7 @@ class MusicCardView(
         }
         clipToOutline = true
     }
-    val title = text(28f, Palette.textPrimary).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+    val title = text(28f, Palette.textPrimary).apply { typeface = Style.typeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
     val artist = text(20f, Palette.textSecondary)
     val hint = text(20f, Palette.textSecondary).apply {
         text = NO_ACCESS
@@ -491,8 +492,9 @@ class MusicCardView(
     }
 
     private fun text(sp: Float, color: Int) = TextView(context).apply {
+        typeface = Style.typeface(typeface)
         setTextColor(color)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(context, sp))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }

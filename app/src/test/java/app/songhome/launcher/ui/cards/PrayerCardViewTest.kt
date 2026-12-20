@@ -1,5 +1,9 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Font
 import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
@@ -138,5 +142,26 @@ class PrayerCardViewTest {
         val tomorrow = PrayerTimes.forDate(PrayerTimes.cityDate(now).plusDays(1)).times.getValue(Prayer.FAJR)
         assertEquals(hhmm(tomorrow), v.rows[0].second.text.toString())
         assertTrue(v.nextView.text.toString().endsWith(hhmm(tomorrow)))
+    }
+
+    private fun sized(w: Int, h: Int): PrayerCardView {
+        val v = PrayerCardView(activity, { now })
+        activity.setContentView(FrameLayout(activity).apply { addView(v, w, h) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    @Test fun fontAppliesToCardText() {
+        Style.font = Font.SERIF
+        val v = sized(600, 700)
+        val ts = StyleCheck.visibleTexts(v)
+        assertTrue(ts.size >= 4)
+        for (t in ts) assertEquals("serif", StyleCheck.family(t.typeface))
+    }
+
+    @Test fun extraLargeTextStaysInsideCard() {
+        Style.textSize = TextSize.XLARGE
+        for ((w, h) in listOf(210 to 200, 240 to 200)) StyleCheck.assertChildrenInside(sized(w, h))
+        for ((w, h) in listOf(600 to 700, 600 to 420, 900 to 120)) StyleCheck.assertChildrenInside(sized(w, h))
     }
 }

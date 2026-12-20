@@ -92,6 +92,14 @@
             android:label="Choose a widget"
             android:theme="@style/Theme.SongHome.Drawer" />
 
+        <!-- Sub-screen of Settings (Look): card corners, glow, shadow, fonts, icons. Same task as Settings. -->
+        <activity
+            android:name=".StyleActivity"
+            android:exported="false"
+            android:label="Style"
+            android:taskAffinity="${applicationId}.settings"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
         <activity
             android:name=".ui.AppPickerActivity"
             android:exported="false"

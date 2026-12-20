@@ -1,5 +1,9 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Font
 import android.app.Activity
 import android.view.View
 import android.widget.FrameLayout
@@ -87,5 +91,19 @@ class PlacesCardViewTest {
         assertEquals(2, grid.buttons.map { it.left }.toSet().size)
         assertEquals(2, grid.buttons.map { it.top }.toSet().size)
         grid.buttons.forEach { assertTrue(inside(grid, it) && it.height >= min) }
+    }
+
+    @Test fun fontAppliesToCardText() {
+        Style.font = Font.SERIF
+        val v = card(listOf(place(1), place(2)), 924, 300)
+        val ts = StyleCheck.visibleTexts(v)
+        assertTrue(ts.size >= 4)
+        for (t in ts) assertEquals("serif", StyleCheck.family(t.typeface))
+    }
+
+    @Test fun extraLargeTextStaysInsideCard() {
+        Style.textSize = TextSize.XLARGE
+        for ((w, h) in listOf(210 to 200, 240 to 200)) StyleCheck.assertChildrenInside(card(listOf(place(1), place(2), place(3), place(4)), w, h))
+        for ((w, h) in listOf(924 to 198, 600 to 420)) StyleCheck.assertChildrenInside(card(listOf(place(1), place(2)), w, h))
     }
 }

@@ -1,6 +1,7 @@
 package app.songhome.launcher.ui
 
 import android.content.Context
+import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -12,17 +13,24 @@ import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
 
 /**
- * App icon (up to 72 dp) over an 18 sp label, centered in whatever cell it gets. Smaller cells shrink the
+ * App icon (up to [iconDp], 72 by default) over an 18 sp label ([labelSp]), centered in whatever cell it gets. Smaller cells shrink the
  * icon; very small ones drop the label. The icon loads off the UI thread.
  */
-class AppTileView(ctx: Context, private val showLabel: Boolean = true) : ViewGroup(ctx) {
+class AppTileView(
+    ctx: Context,
+    private val showLabel: Boolean = true,
+    iconDp: Int = 72,
+    labelSp: Float = 18f,
+    labelTypeface: Typeface? = null,
+) : ViewGroup(ctx) {
     val icon = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         setImageResource(R.drawable.ic_app_placeholder)
     }
     val label = TextView(ctx).apply {
         setTextColor(Palette.textPrimary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSp)
+        if (labelTypeface != null) typeface = labelTypeface
         gravity = Gravity.CENTER_HORIZONTAL
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -31,7 +39,7 @@ class AppTileView(ctx: Context, private val showLabel: Boolean = true) : ViewGro
     var entry: AppEntry? = null
         private set
 
-    private val maxIcon = dpi(72)
+    private val maxIcon = dpi(iconDp)
     private val minIconWithLabel = dpi(40)
     private val gap = dpi(6)
 

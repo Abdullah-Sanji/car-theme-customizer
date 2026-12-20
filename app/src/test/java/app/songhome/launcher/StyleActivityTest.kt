@@ -1,0 +1,148 @@
+package app.songhome.launcher
+
+import android.app.AlertDialog
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.ui.Corner
+import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.TextSize
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+class StyleActivityTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @Before fun setUp() {
+        TestSupport.reset()
+        TestSupport.syncBackground()
+        io {
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+            Prefs.load(app).firstRunDone = true
+        }
+    }
+
+    @After fun tearDown() = TestSupport.reset()
+
+    private fun <T> io(block: () -> T): T {
+        var r: Result<T>? = null
+        Thread { r = runCatching(block) }.apply { start(); join() }
+        return r!!.getOrThrow()
+    }
+
+    private fun open(): StyleActivity {
+        val c = Robolectric.buildActivity(StyleActivity::class.java)
+        TestSupport.track(c)
+        c.setup()
+        TestSupport.idleMain()
+        return c.get()
+    }
+
+    private fun texts(v: View): List<TextView> =
+        if (v is TextView) listOf(v)
+        else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+
+    private fun chip(a: StyleActivity, row: String, label: String) =
+        a.chipsForTest(row).first { it.text.toString() == label }
+
+    private fun click(v: View) { v.performClick(); TestSupport.idleMain() }
+
+    private fun prefs() = Prefs.get(app)!!
+
+    @Test fun showsTitleAndSections() {
+        val a = open()
+        val all = texts(a.window.decorView).map { it.text.toString() }
+        for (t in listOf("Style", "Cards", "Text on cards", "Corner roundness", "Border glow", "Shadow", "Font", "Text size", "Reset style",
+            "Shadows show on cards that are at most 40 % see-through.",
+            "To change one card's colour or see-through: long-press Home, then tap Style on the card.")) {
+            assertTrue("missing $t", t in all)
+        }
+        assertEquals(listOf("Square", "Small", "Medium", "Large"), a.chipsForTest("Corner roundness").map { it.text.toString() })
+        assertEquals(listOf("Default", "Light", "Medium", "Condensed", "Serif", "Mono"), a.chipsForTest("Font").map { it.text.toString() })
+        assertEquals(listOf("Normal", "Large", "Extra large"), a.chipsForTest("Text size").map { it.text.toString() })
+        // Defaults are selected.
+        assertTrue(chip(a, "Corner roundness", "Medium").isSelected)
+        assertFalse(chip(a, "Corner roundness", "Large").isSelected)
+    }
+
+    @Test fun cornerChipsStorePref() {
+        val a = open()
+        click(chip(a, "Corner roundness", "Large"))
+        assertEquals(Corner.LARGE, prefs().cardCorner)
+        assertEquals(Corner.LARGE, Style.corner)
+        assertTrue(chip(a, "Corner roundness", "Large").isSelected)
+        assertFalse(chip(a, "Corner roundness", "Medium").isSelected)
+    }
+
+    @Test fun glowAndShadowSwitchesStore() {
+        val a = open()
+        a.switchForTest("Border glow").isChecked = true
+        assertTrue(prefs().cardGlow)
+        a.switchForTest("Shadow").isChecked = true
+        assertTrue(prefs().cardShadow)
+        a.switchForTest("Border glow").isChecked = false
+        assertFalse(prefs().cardGlow)
+    }
+
+    @Test fun fontChipsStore() {
+        val a = open()
+        click(chip(a, "Font", "Mono"))
+        assertEquals(Font.MONO, prefs().cardFont)
+        assertEquals(Font.MONO, Style.font)
+    }
+
+    @Test fun textSizeChipsStore() {
+        val a = open()
+        click(chip(a, "Text size", "Extra large"))
+        assertEquals(TextSize.XLARGE, prefs().cardTextSize)
+    }
+
+    @Test fun controlsDisabledUntilPrefsLoad() {
+        Prefs.resetForTest()
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        val a = open()
+        assertTrue(a.chipsForTest("Corner roundness").none { it.isEnabled })
+        assertFalse(a.switchForTest("Border glow").isEnabled)
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertTrue(a.chipsForTest("Corner roundness").all { it.isEnabled })
+        assertTrue(a.switchForTest("Border glow").isEnabled)
+    }
+
+    @Test fun resetAsksThenResets() {
+        val a = open()
+        click(chip(a, "Corner roundness", "Square"))
+        click(chip(a, "Font", "Serif"))
+        assertNull(a.resetDialogOrNull())
+        click(texts(a.window.decorView).first { it.text.toString() == "Reset style" })
+        val d = a.resetDialogOrNull()!!
+        assertTrue(d.isShowing)
+        assertEquals("Reset all style settings to the original look? Wallpaper, layouts and single-card colours are kept.",
+            texts(d.window!!.decorView).map { it.text.toString() }.first { it.startsWith("Reset all") })
+        d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        TestSupport.idleMain()
+        assertEquals(Corner.SQUARE, prefs().cardCorner)
+        assertEquals(Font.SERIF, prefs().cardFont)
+
+        click(texts(a.window.decorView).first { it.text.toString() == "Reset style" })
+        a.resetDialogOrNull()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertEquals(Corner.MEDIUM, prefs().cardCorner)
+        assertEquals(Font.DEFAULT, prefs().cardFont)
+        assertTrue(chip(a, "Corner roundness", "Medium").isSelected)
+        assertTrue(chip(a, "Font", "Default").isSelected)
+    }
+}

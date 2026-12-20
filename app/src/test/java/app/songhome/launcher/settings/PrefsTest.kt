@@ -1,5 +1,11 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.Corner
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.TestSupport
@@ -272,5 +278,89 @@ class PrefsTest {
         assertEquals(v + 1, Prefs.version)
         p.hijriAdjust = 1
         assertEquals(v + 2, Prefs.version)
+    }
+
+    @Test fun styleDefaults() {
+        val p = io { Prefs.load(app) }
+        assertEquals(Corner.MEDIUM, p.cardCorner)
+        assertFalse(p.cardGlow)
+        assertFalse(p.cardShadow)
+        assertEquals(Font.DEFAULT, p.cardFont)
+        assertEquals(TextSize.NORMAL, p.cardTextSize)
+        assertEquals(IconSize.MEDIUM, p.iconSize)
+        assertEquals(IconShape.ORIGINAL, p.iconShape)
+        assertTrue(p.iconLabels)
+        assertEquals("", p.iconPack)
+        assertEquals("", p.wallpaperMode)
+        assertEquals(5, p.slideshowMinutes)
+        assertFalse(p.dayNight)
+        assertNull(p.nightWallpaperPath)
+        assertEquals(0, p.nightAccent)
+        assertEquals(p.accent, p.effectiveAccent(System.currentTimeMillis()))
+    }
+
+    @Test fun styleSettersBumpVersionAndUpdateStyle() {
+        val p = io { Prefs.load(app) }
+        var v = Prefs.version
+        fun bumped() { assertEquals(++v, Prefs.version) }
+        p.cardCorner = Corner.LARGE; bumped(); assertEquals(Corner.LARGE, Style.corner); assertEquals(Corner.LARGE, p.cardCorner)
+        p.cardGlow = true; bumped(); assertTrue(Style.glow); assertTrue(p.cardGlow)
+        p.cardShadow = true; bumped(); assertTrue(Style.shadow); assertTrue(p.cardShadow)
+        p.cardFont = Font.SERIF; bumped(); assertEquals(Font.SERIF, Style.font); assertEquals(Font.SERIF, p.cardFont)
+        p.cardTextSize = TextSize.XLARGE; bumped(); assertEquals(TextSize.XLARGE, Style.textSize)
+        p.iconSize = IconSize.LARGE; bumped(); assertEquals(IconSize.LARGE, Style.iconSize)
+        p.iconShape = IconShape.SQUIRCLE; bumped(); assertEquals(IconShape.SQUIRCLE, Style.iconShape)
+        p.iconLabels = false; bumped(); assertFalse(Style.showLabels); assertFalse(p.iconLabels)
+        p.iconPack = "com.pack"; bumped(); assertEquals("com.pack", Style.iconPack)
+        p.dayNight = true; bumped(); assertTrue(p.dayNight)
+        p.nightAccent = 0xFFFFB020.toInt(); bumped(); assertEquals(0xFFFFB020.toInt(), p.nightAccent)
+        p.slideshowMinutes = 15; bumped(); assertEquals(15, p.slideshowMinutes)
+        // A fresh load reads the stored values back.
+        Prefs.resetForTest()
+        val q = io { Prefs.load(app) }
+        assertEquals(Corner.LARGE, q.cardCorner)
+        assertEquals(Font.SERIF, Style.font)
+        assertEquals("com.pack", q.iconPack)
+    }
+
+    @Test fun invalidSlideshowMinutesReadAs5() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("slideshowMinutes", 7).commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals(5, p.slideshowMinutes)
+        for (ok in listOf(1, 5, 15, 60)) {
+            io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("slideshowMinutes", ok).commit() }
+            assertEquals(ok, p.slideshowMinutes)
+        }
+    }
+
+    @Test fun unknownStoredStyleValuesReadAsDefault() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("cardCorner", "huge").putString("cardFont", "x").commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals(Corner.MEDIUM, p.cardCorner)
+        assertEquals(Font.DEFAULT, p.cardFont)
+        assertEquals(Corner.MEDIUM, Style.corner)
+    }
+
+    @Test fun resetStyleKeepsWallpaperAndAccent() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaper("/files/wallpaper", false)
+        p.accent = 0xFFFFB020.toInt()
+        p.cardTransparency = 60
+        p.cardCorner = Corner.SQUARE
+        p.cardFont = Font.MONO
+        p.iconPack = "com.pack"
+        p.dayNight = true
+        val v = Prefs.version
+        p.resetStyle()
+        assertTrue(Prefs.version > v)
+        assertEquals(Corner.MEDIUM, p.cardCorner)
+        assertEquals(Font.DEFAULT, p.cardFont)
+        assertEquals("", p.iconPack)
+        assertFalse(p.dayNight)
+        assertEquals(Corner.MEDIUM, Style.corner)
+        assertEquals("", Style.iconPack)
+        assertEquals("/files/wallpaper", p.wallpaperPath)
+        assertEquals(0xFFFFB020.toInt(), p.accent)
+        assertEquals(60, p.cardTransparency)
     }
 }

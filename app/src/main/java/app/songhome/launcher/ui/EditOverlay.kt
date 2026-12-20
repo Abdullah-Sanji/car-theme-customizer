@@ -193,7 +193,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     private val rf = RectF()
 
     override fun dispatchDraw(canvas: Canvas) {
-        val radius = dpi(24).toFloat()
+        val radius = Style.cornerPx(context)
         preview?.let {
             val accent = Palette.accent
             previewFill.color = (accent and 0x00FFFFFF) or 0x33000000
@@ -238,7 +238,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
 
         /** 2 dp accent outline drawn over a card while editing (set as its foreground). */
         fun outline(ctx: Context): Drawable = GradientDrawable().apply {
-            cornerRadius = ctx.dp(24f)
+            cornerRadius = Style.cornerPx(ctx)
             setColor(Color.TRANSPARENT)
             setStroke(ctx.dpi(2), Palette.accent)
         }

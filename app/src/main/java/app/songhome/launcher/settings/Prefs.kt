@@ -3,7 +3,13 @@ package app.songhome.launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import app.songhome.launcher.Background
+import app.songhome.launcher.ui.Corner
+import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.IconSize
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.TextSize
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -126,9 +132,91 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         get() = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
         set(v) {
             sp.edit().putInt(KEY_ACCENT, v).apply()
-            Palette.accent = v
+            Palette.accent = effectiveAccent(System.currentTimeMillis())
             changed()
         }
+
+    /** The accent in use at [nowMs]: [accent], or at night the night accent (the day/night rule arrives in a later task). */
+    fun effectiveAccent(nowMs: Long): Int = accent
+
+    // ---- style (v0.5): every key missing or unknown reads as the v0.4 look ----
+
+    var cardCorner: Corner
+        get() = Corner.of(sp.getString(KEY_CARD_CORNER, null))
+        set(v) = putStyle { putString(KEY_CARD_CORNER, v.key) }
+
+    var cardGlow: Boolean
+        get() = sp.getBoolean(KEY_CARD_GLOW, false)
+        set(v) = putStyle { putBoolean(KEY_CARD_GLOW, v) }
+
+    var cardShadow: Boolean
+        get() = sp.getBoolean(KEY_CARD_SHADOW, false)
+        set(v) = putStyle { putBoolean(KEY_CARD_SHADOW, v) }
+
+    var cardFont: Font
+        get() = Font.of(sp.getString(KEY_CARD_FONT, null))
+        set(v) = putStyle { putString(KEY_CARD_FONT, v.key) }
+
+    var cardTextSize: TextSize
+        get() = TextSize.of(sp.getString(KEY_CARD_TEXT_SIZE, null))
+        set(v) = putStyle { putString(KEY_CARD_TEXT_SIZE, v.key) }
+
+    var iconSize: IconSize
+        get() = IconSize.of(sp.getString(KEY_ICON_SIZE, null))
+        set(v) = putStyle { putString(KEY_ICON_SIZE, v.key) }
+
+    var iconShape: IconShape
+        get() = IconShape.of(sp.getString(KEY_ICON_SHAPE, null))
+        set(v) = putStyle { putString(KEY_ICON_SHAPE, v.key) }
+
+    /** Show app names under icons on shortcuts cards (default on). */
+    var iconLabels: Boolean
+        get() = sp.getBoolean(KEY_ICON_LABELS, true)
+        set(v) = putStyle { putBoolean(KEY_ICON_LABELS, v) }
+
+    /** Package of the chosen icon pack, "" for none. */
+    var iconPack: String
+        get() = sp.getString(KEY_ICON_PACK, "") ?: ""
+        set(v) = putStyle { putString(KEY_ICON_PACK, v) }
+
+    /** ""|"scene:gradient"|"scene:stars"|"scene:aurora"|"slideshow"; written by the wallpaper helpers of later tasks. */
+    val wallpaperMode: String
+        get() = sp.getString(KEY_WALLPAPER_MODE, "") ?: ""
+
+    /** Minutes between slideshow pictures: 1, 5, 15 or 60 (anything else reads as 5). */
+    var slideshowMinutes: Int
+        get() = sp.getInt(KEY_SLIDESHOW_MINUTES, 5).takeIf { it in SLIDESHOW_MINUTES } ?: 5
+        set(v) = putStyle { putInt(KEY_SLIDESHOW_MINUTES, if (v in SLIDESHOW_MINUTES) v else 5) }
+
+    var dayNight: Boolean
+        get() = sp.getBoolean(KEY_DAY_NIGHT, false)
+        set(v) = putStyle { putBoolean(KEY_DAY_NIGHT, v) }
+
+    /** The picture shown at night; written by a later task. */
+    val nightWallpaperPath: String?
+        get() = sp.getString(KEY_NIGHT_WALLPAPER, null)
+
+    /** Accent colour at night; 0 = same as day. */
+    var nightAccent: Int
+        get() = sp.getInt(KEY_NIGHT_ACCENT, 0)
+        set(v) = putStyle { putInt(KEY_NIGHT_ACCENT, v) }
+
+    /**
+     * Back to the original look in one write: card, text and icon style, day/night. Wallpaper, wallpaper mode,
+     * night picture, accent and card transparency are kept.
+     */
+    fun resetStyle() {
+        putStyle {
+            for (k in STYLE_KEYS) remove(k)
+        }
+    }
+
+    private inline fun putStyle(block: SharedPreferences.Editor.() -> Unit) {
+        sp.edit().apply(block).apply()
+        Style.load(this)
+        Palette.accent = effectiveAccent(System.currentTimeMillis())
+        changed()
+    }
 
     /** Percent of card/dock see-through, 0..90 (default 25); coerced on read and write. */
     var cardTransparency: Int
@@ -179,6 +267,27 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_TRANSPARENCY = "cardTransparency"
         const val DEFAULT_TRANSPARENCY = 25
         const val MAX_TRANSPARENCY = 90
+        private const val KEY_CARD_CORNER = "cardCorner"
+        private const val KEY_CARD_GLOW = "cardGlow"
+        private const val KEY_CARD_SHADOW = "cardShadow"
+        private const val KEY_CARD_FONT = "cardFont"
+        private const val KEY_CARD_TEXT_SIZE = "cardTextSize"
+        private const val KEY_ICON_SIZE = "iconSize"
+        private const val KEY_ICON_SHAPE = "iconShape"
+        private const val KEY_ICON_LABELS = "iconLabels"
+        private const val KEY_ICON_PACK = "iconPack"
+        private const val KEY_WALLPAPER_MODE = "wallpaperMode"
+        private const val KEY_SLIDESHOW_MINUTES = "slideshowMinutes"
+        private const val KEY_DAY_NIGHT = "dayNight"
+        private const val KEY_NIGHT_WALLPAPER = "nightWallpaperPath"
+        private const val KEY_NIGHT_ACCENT = "nightAccent"
+        private val SLIDESHOW_MINUTES = setOf(1, 5, 15, 60)
+
+        /** What [resetStyle] removes. */
+        private val STYLE_KEYS = listOf(
+            KEY_CARD_CORNER, KEY_CARD_GLOW, KEY_CARD_SHADOW, KEY_CARD_FONT, KEY_CARD_TEXT_SIZE,
+            KEY_ICON_SIZE, KEY_ICON_SHAPE, KEY_ICON_LABELS, KEY_ICON_PACK, KEY_DAY_NIGHT, KEY_NIGHT_ACCENT,
+        )
         private const val KEY_SHOW_HIJRI = "showHijri"
         private const val KEY_HIJRI_ADJUST = "hijriAdjust"
         private const val KEY_FIRST_RUN_DONE = "firstRunDone"
@@ -261,7 +370,8 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             synchronized(lock) {
                 if (gen != generation) return p // a reset happened while we were reading
                 cached = p
-                Palette.accent = p.accent
+                Style.load(p)
+                Palette.accent = p.effectiveAccent(System.currentTimeMillis())
                 Palette.cardAlpha = Palette.alphaForTransparency(p.cardTransparency)
                 toRun = ArrayList(waiting)
                 waiting.clear()
@@ -279,6 +389,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             started.set(false)
             flagExecutor = flagThread
             version = 0
+            Style.resetForTest()
             Palette.accent = DEFAULT_ACCENT
             Palette.cardAlpha = Palette.alphaForTransparency(DEFAULT_TRANSPARENCY)
         }

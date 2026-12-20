@@ -1,5 +1,9 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.TextSize
+import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.Font
 import android.app.Activity
 import android.view.View
 import android.widget.FrameLayout
@@ -147,5 +151,49 @@ class ShortcutsCardViewTest {
         shadowOf(activity.application).checkActivities(true)
         assertEquals(false, AppLauncher.launch(activity, "com.gone/com.gone.Main"))
         assertEquals("App not available", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun fontAppliesToCardText() {
+        Style.font = Font.SERIF
+        val v = card(listOf("com.waze", "com.spotify.music"))
+        val ts = StyleCheck.visibleTexts(v)
+        assertTrue(ts.isNotEmpty())
+        for (t in ts) assertEquals("serif", StyleCheck.family(t.typeface))
+    }
+
+    @Test fun extraLargeTextStaysInsideCard() {
+        Style.textSize = TextSize.XLARGE
+        for ((w, h) in listOf(210 to 200, 240 to 200)) {
+            val v = ShortcutsCardView(activity, listOf("com.waze", "com.spotify.music"), AppCatalog.get(activity))
+            activity.setContentView(FrameLayout(activity).apply { addView(v, w, h) })
+            TestSupport.idleMain()
+            StyleCheck.assertChildrenInside(v)
+        }
+        val e = ShortcutsCardView(activity, emptyList(), AppCatalog.get(activity))
+        activity.setContentView(FrameLayout(activity).apply { addView(e, 210, 200) })
+        TestSupport.idleMain()
+        StyleCheck.assertChildrenInside(e)
+    }
+
+    @Test fun iconSizeAndLabelsFromStyle() {
+        val dp = activity.resources.displayMetrics.density
+        fun big(): ShortcutsCardView {
+            val v = ShortcutsCardView(activity, listOf("com.waze", "com.spotify.music"), AppCatalog.get(activity))
+            activity.setContentView(FrameLayout(activity).apply { addView(v, 924, 420) })
+            TestSupport.idleMain()
+            return v
+        }
+        val normal = tiles(big())[0].icon.measuredWidth
+        assertTrue(normal <= Math.round(72 * dp))
+        Style.iconSize = IconSize.LARGE
+        val t = tiles(big())[0]
+        assertTrue("icon ${t.icon.measuredWidth}", t.icon.measuredWidth <= Math.round(88 * dp) && t.icon.measuredWidth > Math.round(72 * dp))
+        Style.iconSize = IconSize.SMALL
+        assertTrue(tiles(big())[0].icon.measuredWidth <= Math.round(56 * dp))
+        Style.resetForTest()
+        Style.showLabels = false
+        val labels = tiles(big())
+        assertEquals(2, labels.size)
+        for (tile in labels) assertEquals(View.GONE, tile.label.visibility)
     }
 }

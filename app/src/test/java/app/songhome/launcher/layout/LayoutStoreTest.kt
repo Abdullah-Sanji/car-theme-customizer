@@ -185,4 +185,43 @@ class LayoutStoreTest {
         assertEquals(1, s.load(Orientation.LANDSCAPE).cards.size)
         assertEquals(LayoutStore.Strict.Failed, s.loadStrict(Orientation.LANDSCAPE))
     }
+
+    private val clock = Card("c", CardType.CLOCK, 0, 0, 2, 2)
+
+    @Test fun unstyledCardJsonHasNoNewKeys() {
+        val text = kotlinx.serialization.json.Json.encodeToString(Card.serializer(), clock)
+        for (k in listOf("color", "transparency", "face", "zone2")) assertFalse("$k in $text", text.contains("\"$k\""))
+        val s = LayoutStore(tmp.newFolder("u"))
+        s.save(Orientation.LANDSCAPE, HomeLayout(listOf(clock), emptyList()))
+        val saved = File(tmp.root, "u/layout-landscape.json").readText()
+        for (k in listOf("color", "transparency", "face", "zone2")) assertFalse("$k in $saved", saved.contains("\"$k\""))
+    }
+
+    @Test fun styledCardRoundTrips() {
+        val styled = clock.copy(color = "navy", transparency = 40, face = "flip", zone2 = "Asia/Tokyo")
+        val l = HomeLayout(listOf(styled), emptyList())
+        val s = LayoutStore(tmp.newFolder("s"))
+        s.save(Orientation.LANDSCAPE, l)
+        assertEquals(l, s.load(Orientation.LANDSCAPE))
+        assertEquals(LayoutStore.Strict.Loaded(l), s.loadStrict(Orientation.LANDSCAPE))
+    }
+
+    @kotlinx.serialization.Serializable
+    private data class V04Card(
+        val id: String, val type: CardType, val col: Int, val row: Int, val w: Int, val h: Int,
+        val apps: List<String> = emptyList(), val widgetId: Int = 0, val provider: String = "", val places: List<Place> = emptyList(),
+    )
+
+    @Test fun v05FileReadByV04Shape() {
+        val styled = clock.copy(color = "navy", transparency = 40, face = "flip", zone2 = "Asia/Tokyo")
+        val s = LayoutStore(tmp.newFolder("v"))
+        s.save(Orientation.LANDSCAPE, HomeLayout(listOf(styled), emptyList()))
+        val text = File(tmp.root, "v/layout-landscape.json").readText()
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val root = json.parseToJsonElement(text) as kotlinx.serialization.json.JsonObject
+        val cards = (root["cards"] as kotlinx.serialization.json.JsonArray).map { json.decodeFromJsonElement(V04Card.serializer(), it) }
+        assertEquals(listOf("c"), cards.map { it.id })
+        assertEquals(listOf(0 to 0), cards.map { it.col to it.row })
+        assertEquals(listOf(2 to 2), cards.map { it.w to it.h })
+    }
 }
