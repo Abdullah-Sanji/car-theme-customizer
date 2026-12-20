@@ -582,6 +582,17 @@ abstract class HomeActivityTestBase {
         assertEquals((0xFF16233F.toInt() and 0xFFFFFF) or (Palette.cardAlpha shl 24), bg.color!!.defaultColor)
     }
 
+    @Test fun clockCardGetsFaceFromLayout() {
+        prefsLoaded { it.firstRunDone = true }
+        val c = Card("k", CardType.CLOCK, 0, 0, 2, 2, face = "analog", zone2 = "Asia/Tokyo")
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(c), emptyList()) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val v = a.findViewById<CardGridView>(R.id.card_area).viewFor("k") as ClockCardView
+        assertEquals(View.VISIBLE, v.dial.visibility)
+        assertEquals(View.GONE, v.timeView.visibility)
+    }
+
     @Test fun styleChangeRebuildsOnResume() {
         val prefs = prefsLoaded { it.firstRunDone = true }
         val c = create().start().resume()

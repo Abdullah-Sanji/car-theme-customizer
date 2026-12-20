@@ -37,6 +37,7 @@ import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.cards.CardView
 import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.cards.ClockCardView
+import app.songhome.launcher.ui.cards.ClockFace
 import app.songhome.launcher.ui.cards.HijriSetting
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
@@ -493,7 +494,7 @@ class HomeActivity : Activity() {
     private fun createCard(card: Card): View = buildCard(card).also { (it as? CardView)?.applyStyle(card) }
 
     private fun buildCard(card: Card): View = when (card.type) {
-        CardType.CLOCK -> ClockCardView(this, hijri = hijriSetting())
+        CardType.CLOCK -> ClockCardView(this, hijri = hijriSetting(), face = ClockFace.of(card.face), zone2 = card.zone2)
         CardType.MUSIC -> MusicCardView(this)
         CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)
         CardType.PLACES -> app.songhome.launcher.ui.cards.PlacesCardView(this, card.places)

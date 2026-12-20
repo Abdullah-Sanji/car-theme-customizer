@@ -179,4 +179,108 @@ class ClockCardViewTest {
         for ((w, h) in listOf(210 to 200, 240 to 200)) StyleCheck.assertChildrenInside(sized(w, h))
         for ((w, h) in listOf(420 to 150, 900 to 120)) StyleCheck.assertChildrenInside(sized(w, h))
     }
+
+    // ---- faces and second zone ----
+
+    private fun face(f: ClockFace, w: Int = 600, h: Int = 420, zone: String = "", hijri: HijriSetting = HijriSetting()): ClockCardView {
+        val v = ClockCardView(activity, { now }, hijri, f, zone)
+        activity.setContentView(FrameLayout(activity).apply { addView(v, w, h) })
+        TestSupport.idleMain()
+        return v
+    }
+
+    private fun kids(v: ClockCardView) = (0 until v.childCount).map { v.getChildAt(it) }
+
+    @Test fun digitalFaceUnchanged() {
+        val v = face(ClockFace.DIGITAL)
+        val d = sized(600, 420)
+        assertEquals(d.childCount, v.childCount)
+        assertEquals(listOf(v.timeView, v.dateView, v.hijriView), kids(v).filter { it.visibility == View.VISIBLE })
+        assertEquals(View.VISIBLE, v.timeView.visibility)
+        assertEquals(View.GONE, v.zoneView.visibility)
+        assertEquals(d.timeView.text.toString(), v.timeView.text.toString())
+        assertEquals(d.dateView.text.toString(), v.dateView.text.toString())
+        assertEquals(View.VISIBLE, v.hijriView.visibility)
+        assertEquals(View.GONE, v.dial.visibility)
+        assertEquals(View.GONE, v.flip.visibility)
+    }
+
+    @Test fun analogFaceShowsDialAndDate() {
+        use24h(true)
+        val v = face(ClockFace.ANALOG, 420, 420)
+        assertEquals(View.VISIBLE, v.dial.visibility)
+        assertEquals(View.GONE, v.timeView.visibility)
+        assertTrue(v.dial.width > 0 && v.dial.right <= v.width && v.dial.bottom <= v.height)
+        assertEquals("14:05", v.dial.contentDescription.toString())
+        assertEquals(View.VISIBLE, v.dateView.visibility)
+        StyleCheck.assertChildrenInside(v)
+    }
+
+    @Test fun analogWideCardPutsDialLeft() {
+        val v = face(ClockFace.ANALOG, 900, 330)
+        assertEquals(View.VISIBLE, v.dial.visibility)
+        assertTrue(v.dateView.left >= v.dial.right)
+        StyleCheck.assertChildrenInside(v)
+    }
+
+    @Test fun flipFaceShowsTiles() {
+        use24h(true)
+        val v = face(ClockFace.FLIP)
+        assertEquals(View.VISIBLE, v.flip.visibility)
+        assertEquals(View.GONE, v.timeView.visibility)
+        assertEquals("14", v.flip.hours.text.toString())
+        assertEquals("05", v.flip.minutes.text.toString())
+        StyleCheck.assertChildrenInside(v)
+    }
+
+    @Test fun zoneLineShownWhenSet() {
+        val v = face(ClockFace.DIGITAL, 600, 420, "Europe/London")
+        assertEquals(View.VISIBLE, v.zoneView.visibility)
+        assertTrue(v.zoneView.text.toString(), v.zoneView.text.toString().startsWith("London"))
+        StyleCheck.assertChildrenInside(v)
+    }
+
+    @Test fun zoneDroppedBeforeHijriOnShortCards() {
+        // Room for date + one extra line only: the zone goes, Hijri stays.
+        var found = false
+        for (h in 200..330 step 5) {
+            val v = face(ClockFace.DIGITAL, 600, h, "Europe/London")
+            if (v.zoneView.visibility == View.GONE && v.hijriView.visibility == View.VISIBLE) found = true
+            // Hijri never goes while the zone stays visible the other way round.
+            assertTrue(!(v.zoneView.visibility == View.VISIBLE && v.hijriView.visibility == View.GONE))
+        }
+        assertTrue(found)
+    }
+
+    @Test fun oneRowCardHidesZone() {
+        assertEquals(View.GONE, face(ClockFace.DIGITAL, 600, 150, "Europe/London").zoneView.visibility)
+        assertEquals(View.GONE, face(ClockFace.ANALOG, 600, 150, "Europe/London").zoneView.visibility)
+    }
+
+    @Test fun unknownFaceIsDigital() {
+        assertEquals(ClockFace.DIGITAL, ClockFace.of("sundial"))
+        assertEquals(ClockFace.ANALOG, ClockFace.of("analog"))
+        assertEquals(ClockFace.FLIP, ClockFace.of("flip"))
+        assertEquals(View.VISIBLE, face(ClockFace.of("sundial")).timeView.visibility)
+    }
+
+    @Test fun facesStayInsideCardAtXLarge() {
+        Style.textSize = TextSize.XLARGE
+        for (f in ClockFace.values()) for ((w, h) in listOf(210 to 200, 240 to 200, 420 to 150, 900 to 120, 600 to 420)) {
+            StyleCheck.assertChildrenInside(face(f, w, h, "Asia/Tokyo"))
+        }
+    }
+
+    @Test fun updateRefreshesDialFlipAndZone() {
+        use24h(true)
+        val v = face(ClockFace.FLIP, 600, 420, "Europe/London")
+        now = at(15, 6)
+        v.update()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS) // the fold finishes
+        assertEquals("15", v.flip.hours.text.toString())
+        assertEquals("06", v.flip.minutes.text.toString())
+        assertEquals("London 15:06", v.zoneView.text.toString())
+        val a = face(ClockFace.ANALOG, 420, 420)
+        assertEquals(93f, a.dial.handAngles().first, 0.01f)
+    }
 }
