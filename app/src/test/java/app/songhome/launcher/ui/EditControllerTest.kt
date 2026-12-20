@@ -23,7 +23,10 @@ import app.songhome.launcher.layout.DefaultLayouts
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutPreset
 import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.NavApp
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.layout.Place
+import app.songhome.launcher.places.PlacesEditActivity
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.UsbRescue
@@ -868,6 +871,90 @@ class EditControllerTest {
         assertNull(edit.layoutsMenu)
         assertNotNull(edit.addMenu)
     }
+
+    // ---- Destinations -----------------------------------------------------------------------------
+
+    private val placesSeed = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+        Card("places", CardType.PLACES, 0, 2, 2, 1, places = listOf(Place("Home", "🏠", "Abdali"))))
+
+    @Test fun addMenuHasDestinations() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.PLACES)!!.let {
+            assertEquals("Destinations", (it as android.widget.TextView).text.toString())
+            it.performClick()
+        }
+        idle()
+        val added = edit.layout!!.cards.last()
+        assertEquals(CardType.PLACES, added.type)
+        assertEquals(2 to 1, added.w to added.h)
+        assertEquals(edit.layout, stored())
+    }
+
+    @Test fun editPlacesOpensEditor() {
+        seed(placesSeed)
+        start()
+        enterEdit()
+        val pill = overlay.decorFor("places")!!.editApps!!
+        assertEquals("Edit places", (pill as android.widget.TextView).text.toString())
+        pill.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(PlacesEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals("places", req.intent.getStringExtra(PlacesEditActivity.EXTRA_CARD_ID))
+        assertEquals(EditController.REQ_PLACES, req.requestCode)
+    }
+
+    private fun placesResult(req: org.robolectric.shadows.ShadowActivity.IntentForResult, json: String, orientation: String = "LANDSCAPE") =
+        Intent(req.intent)
+            .putExtra(PlacesEditActivity.EXTRA_PLACES, json)
+            .putExtra(PlacesEditActivity.EXTRA_ORIENTATION, orientation)
+
+    @Test fun placesResultUpdatesCard() {
+        seed(placesSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("places")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val json = """[{"label":"Work","icon":"🏢","query":"31.9,35.9","app":"WAZE"},{"label":"A","query":"a"},{"label":"B","query":"b"},{"label":"C","query":"c"},{"label":"D","query":"d"}]"""
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, placesResult(req, json))
+        idle()
+        val places = card("places").places
+        assertEquals(4, places.size)
+        assertEquals("Work", places[0].label)
+        assertEquals(NavApp.WAZE, places[0].app)
+        assertEquals(edit.layout, stored())
+        assertTrue(edit.editing)
+    }
+
+    @Test fun badPlacesJsonIsIgnored() {
+        seed(placesSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("places")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, placesResult(req, "{nope"))
+        idle()
+        assertEquals(placesSeed, edit.layout)
+    }
+
+    @Test fun placesResultAfterRotationIsIgnoredWithToast() {
+        seed(placesSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("places")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        ctl.recreate()
+        idle()
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, placesResult(req, """[{"label":"X","query":"x"}]"""))
+        idle()
+        assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
+        assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
+        assertEquals(placesSeed, stored(Orientation.LANDSCAPE))
+    }
+
 }
 
 /** Portrait: the same gestures map onto the 4 x 8 grid. */

@@ -80,6 +80,13 @@
             android:theme="@style/Theme.SongHome.Drawer" />
 
         <activity
+            android:name=".places.PlacesEditActivity"
+            android:exported="false"
+            android:label="Destinations"
+            android:theme="@style/Theme.SongHome.Drawer"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.AppPickerActivity"
             android:exported="false"
             android:label="Choose apps"

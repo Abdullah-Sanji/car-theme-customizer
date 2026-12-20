@@ -75,7 +75,11 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                 card = c,
                 remove = RemoveBadge(context).apply { contentDescription = "Remove card" },
                 handle = ResizeHandle(context).apply { contentDescription = "Resize card" },
-                editApps = if (c.type == CardType.SHORTCUTS) pill("Edit apps", filled = false) else null,
+                editApps = when (c.type) {
+                    CardType.SHORTCUTS -> pill("Edit apps", filled = false)
+                    CardType.PLACES -> pill("Edit places", filled = false)
+                    else -> null
+                },
             )
             d.editApps?.let { addView(it) }
             addView(d.remove)

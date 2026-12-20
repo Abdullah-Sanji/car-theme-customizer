@@ -4,8 +4,14 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
+/** Robolectric only for android.util.Log (the store logs skipped cards). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29])
 class LayoutStoreTest {
     @get:Rule val tmp = TemporaryFolder()
 
@@ -90,5 +96,83 @@ class LayoutStoreTest {
 
     @Test fun noLookupKeepsV030Default() {
         assertEquals(DefaultLayouts.DOCK, LayoutStore(File(tmp.root, "x")).load(Orientation.LANDSCAPE).dock)
+    }
+
+    // ---- v0.4 format ------------------------------------------------------------------------------
+
+    /** Exactly what v0.3.1 wrote for the landscape default (compact, no new keys). */
+    private fun v031Fixture(): String {
+        val l = DefaultLayouts.forOrientation(Orientation.LANDSCAPE)
+        val cards = l.cards.joinToString(",") { c ->
+            val apps = if (c.apps.isEmpty()) "" else ""","apps":[${c.apps.joinToString(",") { "\"$it\"" }}]"""
+            """{"id":"${c.id}","type":"${c.type.name}","col":${c.col},"row":${c.row},"w":${c.w},"h":${c.h}$apps}"""
+        }
+        val dock = l.dock.joinToString(",") { "\"$it\"" }
+        return """{"cards":[$cards],"dock":[$dock]}"""
+    }
+
+    @Test fun v031FileRoundTripsByteIdentical() {
+        val dir = tmp.newFolder("d")
+        val fixture = v031Fixture()
+        File(dir, "layout-landscape.json").writeText(fixture)
+        val loaded = LayoutStore(dir).load(Orientation.LANDSCAPE)
+        assertEquals(DefaultLayouts.forOrientation(Orientation.LANDSCAPE), loaded)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        assertEquals(fixture, json.encodeToString(HomeLayout.serializer(), loaded))
+    }
+
+    @Test fun unknownCardTypeIsSkipped() {
+        val dir = tmp.newFolder("d")
+        File(dir, "layout-landscape.json").writeText(
+            """{"cards":[{"id":"c","type":"CLOCK","col":0,"row":0,"w":2,"h":2},{"id":"x","type":"FUTURE","col":5,"row":0,"w":1,"h":1}],"dock":["a/b"]}""")
+        assertEquals(HomeLayout(listOf(Card("c", CardType.CLOCK, 0, 0, 2, 2)), listOf("a/b")), LayoutStore(dir).load(Orientation.LANDSCAPE))
+    }
+
+    @Test fun damagedCardIsSkipped() {
+        val dir = tmp.newFolder("d")
+        File(dir, "layout-landscape.json").writeText(
+            """{"cards":[{"id":"c","type":"CLOCK","col":0,"row":0,"w":2,"h":2},{"id":"m","col":2,"row":0,"w":2,"h":2}],"dock":[]}""")
+        assertEquals(listOf("c"), LayoutStore(dir).load(Orientation.LANDSCAPE).cards.map { it.id })
+    }
+
+    @Test fun newFieldsRoundTrip() {
+        val dir = tmp.newFolder("d")
+        val places = listOf(Place("Home", "🏠", "Abdali", NavApp.MAPS), Place("Work", "🏢", "31.9,35.9", NavApp.WAZE))
+        val l = HomeLayout(listOf(Card("p", CardType.PLACES, 0, 0, 2, 1, places = places), Card("c", CardType.CLOCK, 2, 0, 2, 2)), emptyList())
+        val s = LayoutStore(dir)
+        s.save(Orientation.LANDSCAPE, l)
+        assertEquals(l, s.load(Orientation.LANDSCAPE))
+        val text = File(dir, "layout-landscape.json").readText()
+        val clock = text.substringAfter("""{"id":"c"""").substringBefore("}")
+        assertFalse(clock.contains("widgetId") || clock.contains("provider") || clock.contains("places"))
+    }
+
+    @Test fun firstSaveKeepsPreV04CopyOnce() {
+        val dir = tmp.newFolder("d")
+        val s = LayoutStore(dir)
+        val a = "{\"cards\":[],\"dock\":[]}"
+        File(dir, "layout-landscape.json").writeText(a)
+        s.save(Orientation.LANDSCAPE, custom)
+        assertEquals(a, File(dir, "layout-landscape.json.pre-v0.4").readText())
+        val b = File(dir, "layout-landscape.json").readText()
+        assertNotEquals(a, b)
+        s.save(Orientation.LANDSCAPE, custom.copy(dock = emptyList()))
+        assertEquals(a, File(dir, "layout-landscape.json.pre-v0.4").readText())
+        val d2 = tmp.newFolder("e")
+        LayoutStore(d2).save(Orientation.PORTRAIT, custom)
+        assertFalse(File(d2, "layout-portrait.json.pre-v0.4").exists())
+    }
+
+    @Test fun loadStrictReportsAbsentLoadedFailed() {
+        val dir = tmp.newFolder("d")
+        val s = LayoutStore(dir)
+        assertEquals(LayoutStore.Strict.Absent, s.loadStrict(Orientation.LANDSCAPE))
+        s.save(Orientation.LANDSCAPE, custom)
+        assertEquals(LayoutStore.Strict.Loaded(custom), s.loadStrict(Orientation.LANDSCAPE))
+        File(dir, "layout-landscape.json").writeText("garbage")
+        assertEquals(LayoutStore.Strict.Failed, s.loadStrict(Orientation.LANDSCAPE))
+        File(dir, "layout-landscape.json").writeText(
+            """{"cards":[{"id":"a","type":"CLOCK","col":0,"row":0,"w":2,"h":2},{"id":"b","type":"MUSIC","col":1,"row":1,"w":2,"h":2}],"dock":[]}""")
+        assertEquals(LayoutStore.Strict.Failed, s.loadStrict(Orientation.LANDSCAPE))
     }
 }

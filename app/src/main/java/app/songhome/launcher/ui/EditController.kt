@@ -30,6 +30,9 @@ import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutEngine
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.layout.Place
+import app.songhome.launcher.places.PlacesEditActivity
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -194,7 +197,7 @@ class EditController(
             d.handle.setOnTouchListener { v, ev -> onHandleTouch(d.card.id, v, ev); true }
             d.editApps?.setOnClickListener {
                 val card = layout?.cards?.firstOrNull { it.id == d.card.id } ?: return@setOnClickListener
-                openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
+                if (card.type == CardType.PLACES) openPlaces(card) else openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
             }
         }
     }
@@ -360,8 +363,51 @@ class EditController(
         }
     }
 
+    private fun openPlaces(card: Card) {
+        if (pickerOpen) return
+        val intent = Intent(activity, PlacesEditActivity::class.java)
+            .putExtra(PlacesEditActivity.EXTRA_PLACES, Json.encodeToString(PLACES_SER, card.places))
+            .putExtra(PlacesEditActivity.EXTRA_CARD_ID, card.id)
+            .putExtra(PlacesEditActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_PLACES)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "places editor missing", e)
+        }
+    }
+
+    private fun onPlacesResult(resultCode: Int, data: Intent?, requestCode: Int) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val places = try {
+            Json.decodeFromString(PLACES_SER, data.getStringExtra(PlacesEditActivity.EXTRA_PLACES) ?: return)
+        } catch (e: Exception) {
+            Log.w("SongHome", "bad places result", e)
+            return
+        }
+        val from = data.getStringExtra(PlacesEditActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        val cardId = data.getStringExtra(PlacesEditActivity.EXTRA_CARD_ID)
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val l = layout ?: run {
+            pendingResult = Triple(requestCode, resultCode, data)
+            return
+        }
+        commit(l.copy(cards = l.cards.map {
+            if (it.id == cardId && it.type == CardType.PLACES) it.copy(places = places.take(Place.MAX)) else it
+        }))
+    }
+
     /** Returns true if the result was the picker's. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQ_PLACES) {
+            pickerOpen = false
+            onPlacesResult(resultCode, data, requestCode)
+            return true
+        }
         if (requestCode != REQ_SHORTCUTS && requestCode != REQ_DOCK) return false
         pickerOpen = false
         if (resultCode != Activity.RESULT_OK || data == null) return true
@@ -598,11 +644,13 @@ class EditController(
         const val SNAP_MS = 150L
         const val REQ_SHORTCUTS = 0x5401
         const val REQ_DOCK = 0x5402
+        const val REQ_PLACES = 0x5403
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"
         private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
-        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts")
+        private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
+        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.PLACES to "Destinations")
     }
 }
 

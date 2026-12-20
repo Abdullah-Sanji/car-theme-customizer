@@ -9,6 +9,7 @@ import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.Place
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -134,5 +135,19 @@ class CardGridViewPortraitTest : CardGridViewTestBase() {
     @Test fun bottomRowEndsOneGutterAboveTheEdge() {
         val v = laidOut(GridSpec.PORTRAIT, 1080, 1752, listOf(Card("c", CardType.MUSIC, 0, 6, 4, 2)))
         assertEquals(Rect(24, 24 + 6 * 216, 1080 - 24, 1752 - 24), rect(v.getChildAt(0)))
+    }
+}
+
+@Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
+class CardGridViewContentTest : CardGridViewTestBase() {
+    @Test fun placesChangeRebuildsView() {
+        val p1 = listOf(Place("A", "🏠", "x"))
+        val v = CardGridView(app).apply { grid = GridSpec.LANDSCAPE }
+        v.bind(HomeLayout(listOf(Card("p", CardType.PLACES, 0, 0, 2, 1, places = p1)), emptyList())) { View(app) }
+        val first = v.viewFor("p")
+        v.bind(HomeLayout(listOf(Card("p", CardType.PLACES, 1, 0, 3, 1, places = p1)), emptyList())) { View(app) }
+        assertEquals("move/resize keeps the view", first, v.viewFor("p"))
+        v.bind(HomeLayout(listOf(Card("p", CardType.PLACES, 1, 0, 3, 1, places = p1 + p1)), emptyList())) { View(app) }
+        org.junit.Assert.assertNotSame(first, v.viewFor("p"))
     }
 }

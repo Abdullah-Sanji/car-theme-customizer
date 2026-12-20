@@ -26,10 +26,16 @@ object LayoutEngine {
         return replace(l, card, resized)
     }
 
+    fun defaultW(type: CardType): Int = 2
+    fun defaultH(type: CardType): Int = if (type == CardType.SHORTCUTS || type == CardType.PLACES) 1 else 2
+    fun defaultSize(type: CardType): Pair<Int, Int> = defaultW(type) to defaultH(type)
+
     /** Places a new card at the first free slot (row-major scan), or null if none fits. */
-    fun add(l: HomeLayout, type: CardType, g: GridSpec, newId: String): HomeLayout? {
+    fun add(
+        l: HomeLayout, type: CardType, g: GridSpec, newId: String,
+        w: Int = defaultW(type), h: Int = defaultH(type),
+    ): HomeLayout? {
         if (l.cards.any { it.id == newId }) return null
-        val (w, h) = if (type == CardType.SHORTCUTS) 2 to 1 else 2 to 2
         for (row in 0..g.rows - h) {
             for (col in 0..g.cols - w) {
                 val c = Card(newId, type, col, row, w, h)

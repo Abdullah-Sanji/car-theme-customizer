@@ -92,4 +92,18 @@ class LayoutEngineTest {
         assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 0, 0, 2, 2), Card("b", CardType.MUSIC, 1, 1, 2, 2)), g))
         assertFalse(LayoutEngine.isValid(layout(Card("a", CardType.CLOCK, 0, 0, 1, 1), Card("a", CardType.MUSIC, 3, 0, 1, 1)), g))
     }
+
+    @Test fun placesCardDefaultsTo2x1() {
+        val c = LayoutEngine.add(HomeLayout(emptyList(), emptyList()), CardType.PLACES, g, "p")!!.cards.single()
+        assertEquals(2 to 1, c.w to c.h)
+        assertEquals(2 to 1, LayoutEngine.defaultSize(CardType.PLACES))
+        assertEquals(2 to 2, LayoutEngine.defaultSize(CardType.MUSIC))
+    }
+
+    @Test fun addWithExplicitSize() {
+        val l = layout(Card("a", CardType.CLOCK, 0, 0, 2, 2))
+        val ok = LayoutEngine.add(l, CardType.CLOCK, g, "n", w = 6, h = 2)!!.cards.last()
+        assertEquals(Card("n", CardType.CLOCK, 2, 0, 6, 2), ok)
+        assertNull(LayoutEngine.add(l, CardType.CLOCK, g, "n", w = 8, h = 4))
+    }
 }

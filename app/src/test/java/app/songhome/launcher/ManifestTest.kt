@@ -133,6 +133,12 @@ class ManifestTest {
         assertFalse(info.exported)
     }
 
+    @Test fun placesEditorIsNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.places.PlacesEditActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("Destinations", info.loadLabel(pm).toString())
+    }
+
     @Test fun appPickerIsNotExported() {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppPickerActivity"), 0)
         assertFalse(info.exported)

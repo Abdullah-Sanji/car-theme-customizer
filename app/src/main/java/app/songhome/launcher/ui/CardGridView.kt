@@ -54,7 +54,7 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     val gutterPx: Int = dpi(16)
 
     /**
-     * Shows [layout]. A card whose id, type and apps are unchanged keeps its view (only its position is
+     * Shows [layout]. A card whose content (everything but position and size) is unchanged keeps its view (only its position is
      * updated), so moving or resizing does not rebuild cards or restart their media/icon loading.
      */
     fun bind(layout: HomeLayout, factory: (Card) -> View) {
@@ -64,7 +64,7 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
             val child = getChildAt(i)
             val old = cardOf(child)
             val now = old?.let { o -> layout.cards.firstOrNull { it.id == o.id } }
-            if (old != null && now != null && now.type == old.type && now.apps == old.apps && old.id !in keep) {
+            if (old != null && now != null && now.copy(col = 0, row = 0, w = 0, h = 0) == old.copy(col = 0, row = 0, w = 0, h = 0) && old.id !in keep) {
                 keep[old.id] = child
             } else {
                 removeViewAt(i)

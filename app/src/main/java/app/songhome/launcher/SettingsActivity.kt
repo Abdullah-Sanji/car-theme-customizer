@@ -294,14 +294,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Clipboard access is a binder call: off the main thread. */
-    private fun copy(text: String) {
-        val ctx = applicationContext
-        Background.run(onError = { if (!isDestroyed) toast(COPY_FAILED) }) {
-            clipboardWriter(ctx, text)
-            Background.post { if (!isDestroyed) toast(COPIED) }
-        }
-    }
+    private fun copy(text: String) = app.songhome.launcher.ui.CopyText.copy(this, text)
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 

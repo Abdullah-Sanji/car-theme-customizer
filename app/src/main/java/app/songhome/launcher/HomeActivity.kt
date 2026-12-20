@@ -474,6 +474,7 @@ class HomeActivity : Activity() {
         CardType.CLOCK -> ClockCardView(this)
         CardType.MUSIC -> MusicCardView(this)
         CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)
+        CardType.PLACES -> app.songhome.launcher.ui.cards.PlacesCardView(this, card.places)
     }
 
     /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
