@@ -22,6 +22,7 @@ class AppCatalog(
     private val pm: PackageManager,
     private val ownPackage: String,
     memoryClassMb: Int = 64,
+    private val context: Context? = null,
 ) : AppLookup {
 
     /** Bumped by [invalidate]; a load that started before a bump does not cache its (old) bitmap. */
@@ -82,7 +83,7 @@ class AppCatalog(
     }
 
     /** Memory cache only; safe on the UI thread. */
-    fun cachedIcon(component: String, sizePx: Int): Bitmap? = icons.get(key(component, sizePx))
+    fun cachedIcon(component: String, sizePx: Int): Bitmap? = icons.get(key(component, sizePx, IconStyle.current()))
 
     /** Loads (or reuses) the icon off the UI thread; [done] runs on the UI thread, with null if unavailable. */
     fun loadIcon(component: String, sizePx: Int, done: (Bitmap?) -> Unit) {
@@ -97,18 +98,40 @@ class AppCatalog(
     fun iconBlocking(component: String, sizePx: Int): Bitmap? {
         cachedIcon(component, sizePx)?.let { return it }
         val cn = ComponentName.unflattenFromString(component) ?: return null
+        val style = IconStyle.current()
         val gen = generation(cn.packageName)
         blockingCall()
-        val d: Drawable = try {
-            pm.getActivityIcon(cn)
-        } catch (e: PackageManager.NameNotFoundException) {
-            return null
+        return try {
+            var cacheable = true
+            var bmp: Bitmap? = null
+            if (style.pack != "") {
+                when (IconPacks.state(style.pack)) {
+                    IconPacks.State.READY -> {
+                        val ctx = context
+                        if (ctx != null) bmp = IconPacks.iconFor(ctx, style.pack, component, sizePx)
+                    }
+                    IconPacks.State.FAILED -> {}
+                    else -> cacheable = false // loading (or not started): do not cache the own icon under the pack's key
+                }
+            }
+            if (bmp == null) {
+                val d: Drawable = try {
+                    pm.getActivityIcon(cn)
+                } catch (e: PackageManager.NameNotFoundException) {
+                    return null
+                }
+                bmp = IconShapes.render(d, style.shape, sizePx)
+            }
+            if (cacheable) {
+                synchronized(generations) {
+                    if (gen == generation(cn.packageName)) icons.put(key(component, sizePx, style), bmp)
+                }
+            }
+            bmp
+        } catch (t: Throwable) {
+            android.util.Log.w("SongHome", "icon shaping failed for $component", t)
+            try { pm.getActivityIcon(cn).toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888) } catch (t2: Throwable) { null }
         }
-        val bmp = d.toBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        synchronized(generations) {
-            if (gen == generation(cn.packageName)) icons.put(key(component, sizePx), bmp)
-        }
-        return bmp
     }
 
     /** Drops cached icons of [pkg] (or all, if null) after an install/update/uninstall. */
@@ -124,7 +147,7 @@ class AppCatalog(
 
     private val homeAlias = "$ownPackage/$ownPackage.HomeAlias"
 
-    private fun key(component: String, sizePx: Int) = "$component@$sizePx"
+    private fun key(component: String, sizePx: Int, style: IconStyle) = "$component@$sizePx#${style.key}"
 
     private fun blockingCall() { onBlockingCall?.invoke() }
 
@@ -140,7 +163,7 @@ class AppCatalog(
             shared ?: run {
                 val app = ctx.applicationContext
                 val am = app.getSystemService(ActivityManager::class.java)
-                AppCatalog(app.packageManager, app.packageName, am?.memoryClass ?: 64).also { shared = it }
+                AppCatalog(app.packageManager, app.packageName, am?.memoryClass ?: 64, app).also { shared = it }
             }
         }
 

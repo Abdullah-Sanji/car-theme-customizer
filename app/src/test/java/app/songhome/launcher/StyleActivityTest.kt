@@ -1,5 +1,12 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.apps.FakeIconPackSource
+import app.songhome.launcher.apps.IconPackInfo
+import app.songhome.launcher.apps.IconPacks
+import app.songhome.launcher.apps.AppFilterParser
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.Style
 import android.app.AlertDialog
 import android.app.Application
 import android.view.View
@@ -9,7 +16,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
-import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.TextSize
 import org.junit.After
 import org.junit.Assert.*
@@ -144,5 +150,59 @@ class StyleActivityTest {
         assertEquals(Font.DEFAULT, prefs().cardFont)
         assertTrue(chip(a, "Corner roundness", "Medium").isSelected)
         assertTrue(chip(a, "Font", "Default").isSelected)
+    }
+
+    private fun withPack(): FakeIconPackSource {
+        val f = FakeIconPackSource()
+        f.packs = listOf(IconPackInfo("com.pack.one", "Pack One"))
+        IconPacks.source = { f }
+        return f
+    }
+
+    private fun dialogRows(d: AlertDialog): List<String> =
+        (0 until d.listView.count).map { d.listView.adapter.getItem(it).toString() }
+
+    @Test fun iconSizeAndShapeChipsStore() {
+        val a = open()
+        click(chip(a, "Icon size", "Large"))
+        assertEquals(IconSize.LARGE, prefs().iconSize)
+        click(chip(a, "Icon shape", "Squircle"))
+        assertEquals(IconShape.SQUIRCLE, prefs().iconShape)
+        assertEquals(IconShape.SQUIRCLE, Style.iconShape)
+    }
+
+    @Test fun labelsSwitchStores() {
+        val a = open()
+        assertTrue(a.switchForTest("Show app names").isChecked)
+        click(a.switchForTest("Show app names"))
+        assertFalse(prefs().iconLabels)
+    }
+
+    @Test fun iconPackDialogListsPacksAndStores() {
+        withPack()
+        val a = open()
+        click(texts(a.window.decorView).first { it.text.toString() == "Choose" })
+        val d = a.iconPackDialogOrNull()!!
+        assertEquals(listOf("None (app icons)", "Pack One"), dialogRows(d))
+        d.listView.performItemClick(null, 1, 1)
+        TestSupport.idleMain()
+        assertEquals("com.pack.one", prefs().iconPack)
+        assertEquals("Pack One", a.iconPackStatusForTest())
+    }
+
+    @Test fun noPacksShowsEmptyText() {
+        IconPacks.source = { FakeIconPackSource() }
+        val a = open()
+        click(texts(a.window.decorView).first { it.text.toString() == "Choose" })
+        val d = a.iconPackDialogOrNull()!!
+        assertEquals("No icon packs installed. Icon packs that support Nova or ADW launcher work here.",
+            d.findViewById<TextView>(android.R.id.message).text.toString())
+    }
+
+    @Test fun missingPackShowsFallbackText() {
+        withPack()
+        prefs().iconPack = "com.gone"
+        val a = open()
+        assertEquals("Icon pack not installed — using app icons", a.iconPackStatusForTest())
     }
 }

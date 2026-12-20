@@ -15,9 +15,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.songhome.launcher.apps.IconPackInfo
+import app.songhome.launcher.apps.IconPacks
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.IconSize
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.TextSize
 import app.songhome.launcher.ui.dpi
@@ -37,6 +41,9 @@ class StyleActivity : Activity() {
     private val switchValue = HashMap<String, (Prefs) -> Boolean>()
     private val needsPrefs = ArrayList<View>()
     private var resetDialog: AlertDialog? = null
+    private var packDialog: AlertDialog? = null
+    private var packStatus: TextView? = null
+    private var packRequest = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,6 +60,8 @@ class StyleActivity : Activity() {
     override fun onDestroy() {
         resetDialog?.dismiss()
         resetDialog = null
+        packDialog?.dismiss()
+        packDialog = null
         super.onDestroy()
     }
 
@@ -71,6 +80,37 @@ class StyleActivity : Activity() {
             val want = switchValue.getValue(row)(p)
             if (sw.isChecked != want) sw.isChecked = want
         }
+        refreshPackStatus(p.iconPack)
+    }
+
+    /** "None", the pack's label, or the missing text; the label needs PackageManager, so it is read off the main thread. */
+    private fun refreshPackStatus(pkg: String) {
+        val view = packStatus ?: return
+        if (pkg.isEmpty()) { view.text = PACK_NONE; return }
+        val r = ++packRequest
+        Background.run {
+            val label = IconPacks.installed(this).firstOrNull { it.pkg == pkg }?.label
+            Background.post { if (r == packRequest && !isDestroyed) view.text = label ?: PACK_MISSING }
+        }
+    }
+
+    private fun askIconPack() {
+        Background.run {
+            val packs = IconPacks.installed(this)
+            Background.post { if (!isDestroyed) showIconPackDialog(packs) }
+        }
+    }
+
+    private fun showIconPackDialog(packs: List<IconPackInfo>) {
+        packDialog?.dismiss()
+        val b = AlertDialog.Builder(this).setTitle(ROW_ICON_PACK)
+        if (packs.isEmpty()) {
+            b.setMessage(NO_PACKS).setPositiveButton("OK", null)
+        } else {
+            val rows = (listOf(PACK_NONE_ROW) + packs.map { it.label }).toTypedArray()
+            b.setItems(rows) { _, which -> pick { p -> p.iconPack = if (which == 0) "" else packs[which - 1].pkg } }
+        }
+        packDialog = b.show()
     }
 
     // ---- test seams ---------------------------------------------------------------------------
@@ -78,6 +118,10 @@ class StyleActivity : Activity() {
     fun chipsForTest(row: String): List<TextView> = chipRows.first { it.row == row }.views
 
     fun switchForTest(row: String): Switch = switches.getValue(row)
+
+    fun iconPackDialogOrNull(): AlertDialog? = packDialog?.takeIf { it.isShowing }
+
+    fun iconPackStatusForTest(): String = packStatus?.text?.toString() ?: ""
 
     fun resetDialogOrNull(): AlertDialog? = resetDialog?.takeIf { it.isShowing }
 
@@ -112,6 +156,32 @@ class StyleActivity : Activity() {
         sizes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.cardTextSize = TextSize.values()[i] } } }
         textGroup.addView(sizes.first)
         col.addView(textGroup, lp())
+
+        col.addView(sectionTitle(SECTION_ICONS), lp(top = 24, bottom = 8))
+        val icons = group()
+        val iconSizes = chipRow(ROW_ICON_SIZE, listOf("Small", "Medium", "Large")) { p -> IconSize.values().indexOf(p.iconSize) }
+        iconSizes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.iconSize = IconSize.values()[i] } } }
+        icons.addView(iconSizes.first)
+        val shapes = chipRow(ROW_ICON_SHAPE, listOf("Original", "Round", "Squircle", "Square")) { p -> IconShape.values().indexOf(p.iconShape) }
+        shapes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.iconShape = IconShape.values()[i] } } }
+        icons.addView(shapes.first)
+        icons.addView(switchRow(ROW_LABELS, { it.iconLabels }) { p, on -> p.iconLabels = on })
+        val status = text(PACK_NONE, 18f, Palette.textSecondary).also { packStatus = it }
+        val choose = button(CHOOSE) { askIconPack() }
+        needsPrefs.add(choose)
+        icons.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dpi(72)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(ROW_ICON_PACK, 22f, Palette.textPrimary))
+                addView(status)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(choose)
+            layoutParams = rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(12) }
+        })
+        col.addView(icons, lp())
 
         val reset = button(RESET) { askReset() }
         needsPrefs.add(reset)
@@ -258,6 +328,16 @@ class StyleActivity : Activity() {
         const val ROW_TEXT_SIZE = "Text size"
         const val SHADOW_CAPTION = "Shadows show on cards that are at most 40 % see-through."
         const val CARD_CAPTION = "To change one card's colour or see-through: long-press Home, then tap Style on the card."
+        const val SECTION_ICONS = "App icons"
+        const val ROW_ICON_SIZE = "Icon size"
+        const val ROW_ICON_SHAPE = "Icon shape"
+        const val ROW_LABELS = "Show app names"
+        const val ROW_ICON_PACK = "Icon pack"
+        const val CHOOSE = "Choose"
+        const val PACK_NONE = "None"
+        const val PACK_NONE_ROW = "None (app icons)"
+        const val NO_PACKS = "No icon packs installed. Icon packs that support Nova or ADW launcher work here."
+        const val PACK_MISSING = "Icon pack not installed — using app icons"
         const val RESET = "Reset style"
         const val RESET_CONFIRM = "Reset all style settings to the original look? Wallpaper, layouts and single-card colours are kept."
     }

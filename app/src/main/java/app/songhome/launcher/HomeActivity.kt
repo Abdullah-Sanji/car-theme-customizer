@@ -13,6 +13,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.ImageView
 import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.apps.IconPacks
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.DefaultLayouts
@@ -321,6 +322,7 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
+        IconPacks.ensureLoaded(ctx, prefs.iconPack) { if (!isFinishing && !isDestroyed) refreshIcons() }
         // A video is never decoded as a picture: the photo view stays empty and the video view plays it.
         wantedWallpaper = if (prefs.wallpaperIsVideo) null else prefs.wallpaperPath
         updateWallpaper()
@@ -505,6 +507,15 @@ class HomeActivity : Activity() {
     private fun hijriSetting(): HijriSetting =
         Prefs.get(this)?.let { HijriSetting(it.showHijri, it.hijriAdjust) } ?: HijriSetting()
 
+    /** The icon pack finished loading: drop every cached icon and rebind the dock and shortcut tiles. */
+    private fun refreshIcons() {
+        AppCatalog.get(this).invalidate(null)
+        findViewById<DockView>(R.id.dock)?.refresh()
+        findViewById<CardGridView>(R.id.card_area)?.let { grid ->
+            for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+        }
+    }
+
     /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
     // Export flags don't exist on API 29; package broadcasts come from the system.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -518,6 +529,10 @@ class HomeActivity : Activity() {
                 dock.refresh()
                 for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
                 homeWidgets?.onPackageChanged(pkg)
+                if (pkg != null && pkg == Style.iconPack) {
+                    IconPacks.drop(pkg)
+                    IconPacks.ensureLoaded(c, pkg) { if (!isFinishing && !isDestroyed) refreshIcons() }
+                }
             }
         }
         registerReceiver(r, IntentFilter().apply {

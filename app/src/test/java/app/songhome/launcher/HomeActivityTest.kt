@@ -1,5 +1,12 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.apps.FakeIconPackSource
+import app.songhome.launcher.apps.IconPackInfo
+import app.songhome.launcher.apps.IconPacks
+import app.songhome.launcher.apps.AppFilterParser
+import app.songhome.launcher.ui.IconSize
+import app.songhome.launcher.ui.IconShape
+import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.cards.WidgetCardView
 import app.songhome.launcher.widgets.Widgets
 import app.songhome.launcher.widgets.FakeWidgetBackend
@@ -42,7 +49,6 @@ import app.songhome.launcher.ui.VideoBackgroundView
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
-import app.songhome.launcher.ui.Style
 import android.widget.ImageView
 import org.junit.After
 import org.junit.Assert.*
@@ -427,6 +433,28 @@ abstract class HomeActivityTestBase {
         val dock = a.findViewById<DockView>(R.id.dock)
         assertEquals(listOf("Waze"), dock.apps.map { it.label })
         assertEquals(3, dock.childCount)
+    }
+
+    @Test fun iconPackReadyRefreshesIcons() {
+        TestSupport.installApp(app, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
+        val fake = FakeIconPackSource()
+        val comp = "com.waze/com.waze.FreeMapAppActivity"
+        fake.filter = AppFilterParser.Result(mapOf(comp to "w"), emptyMap())
+        val pack = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { it.eraseColor(android.graphics.Color.GREEN) }
+        fake.drawables["com.pack/w"] = android.graphics.drawable.BitmapDrawable(app.resources, pack)
+        IconPacks.source = { fake }
+        TestSupport.syncIconPackExecutor()
+        io { Prefs.load(app).iconPack = "com.pack" }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertEquals(IconPacks.State.READY, IconPacks.state("com.pack"))
+        assertEquals(1, fake.appfilterCalls.get())
+        runBackground()
+        val dock = a.findViewById<DockView>(R.id.dock)
+        val icon = dock.getChildAt(0) as ImageView
+        val bmp = (icon.drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        assertEquals(android.graphics.Color.GREEN, bmp.getPixel(bmp.width / 2, bmp.height / 2))
     }
 
     @Test fun layoutLoadFailureFallsBackToDefault() {

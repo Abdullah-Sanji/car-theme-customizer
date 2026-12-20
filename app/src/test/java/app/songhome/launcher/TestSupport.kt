@@ -27,6 +27,21 @@ object TestSupport {
         Background.switchExecutor = Background.executor
     }
 
+    /** Icon pack loads run on a real helper thread, synchronously; the ready callback waits for [idleMain]. */
+    fun syncIconPackExecutor() {
+        app.songhome.launcher.apps.IconPacks.executor = Executor { r -> Thread(r).apply { start(); join() } }
+    }
+
+    /** Waits for the app's own background prefs load, so it cannot overwrite a `Style` value a test sets. */
+    fun awaitPrefs(ctx: Context) {
+        app.songhome.launcher.settings.Prefs.ensureLoading(ctx)
+        val end = System.currentTimeMillis() + 10_000
+        while (app.songhome.launcher.settings.Prefs.get(ctx) == null && System.currentTimeMillis() < end) {
+            Thread.sleep(10)
+            idleMain()
+        }
+    }
+
     private val controllers = ArrayList<ActivityController<*>>()
 
     /** Builds and sets up an activity that [reset] destroys (so its window's resources are released). */
@@ -55,6 +70,7 @@ object TestSupport {
         HomeActivity.resetForTest()
         EntryActivity.resetForTest()
         AppCatalog.resetForTest()
+        app.songhome.launcher.apps.IconPacks.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
         app.songhome.launcher.settings.Prefs.resetForTest()
         app.songhome.launcher.ui.Style.resetForTest()
