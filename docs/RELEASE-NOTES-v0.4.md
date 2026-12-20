@@ -12,7 +12,7 @@ Install guide: `docs/INSTALL-v0.4.md` (replaces the v0.3.1 guide).
 5. **Bigger music card.** On cards of about 560 × 220 dp or more: bigger buttons, progress bar, times, and the playing app's name. Smaller cards are unchanged.
 
 ## Upgrade note
-Nothing changes until you add a card or edit the layout. v0.3.1 layout and settings files are read as they are and are not rewritten at start. The first time v0.4 saves a layout it keeps a copy, `layout-landscape.json.pre-v0.4` / `layout-portrait.json.pre-v0.4` (one time, never read automatically), so v0.3.1 can be restored by hand. Checked on the emulator: md5 of every file under `files/` and `shared_prefs/` was identical before and after `adb install -r` over v0.3.1.
+Your layout stays as it is and new cards appear only when you add them. Two things change by themselves: clock cards show the Hijri date (on by default; switch it off in Settings → Look), and a big music card gets the richer look. v0.3.1 layout and settings files are read as they are and are not rewritten at start. The first time v0.4 saves a layout it keeps a copy, `layout-landscape.json.pre-v0.4` / `layout-portrait.json.pre-v0.4` (one time, never read automatically), so v0.3.1 can be restored by hand. Checked on the emulator: md5 of every file under `files/` and `shared_prefs/` was identical before and after `adb install -r` over v0.3.1.
 
 ## Safety
 - Unchanged: watchdog, safe mode, automatic hand-back, USB rescue file, "Use BYD home screen". `GuardMonitor.kt` is untouched.

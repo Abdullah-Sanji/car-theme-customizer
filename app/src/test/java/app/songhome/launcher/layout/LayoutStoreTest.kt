@@ -175,4 +175,14 @@ class LayoutStoreTest {
             """{"cards":[{"id":"a","type":"CLOCK","col":0,"row":0,"w":2,"h":2},{"id":"b","type":"MUSIC","col":1,"row":1,"w":2,"h":2}],"dock":[]}""")
         assertEquals(LayoutStore.Strict.Failed, s.loadStrict(Orientation.LANDSCAPE))
     }
+
+    @Test fun loadStrictFailsWhenAnyCardWasSkipped() {
+        val dir = tmp.newFolder("sk")
+        val s = LayoutStore(dir)
+        File(dir, "layout-landscape.json").writeText(
+            """{"cards":[{"id":"a","type":"CLOCK","col":0,"row":0,"w":2,"h":2},{"id":"w","type":"NOPE","col":2,"row":0,"w":2,"h":2}],"dock":[]}""")
+        // load() still shows the readable card; strict (used by widget cleanup) refuses, so no id is deleted.
+        assertEquals(1, s.load(Orientation.LANDSCAPE).cards.size)
+        assertEquals(LayoutStore.Strict.Failed, s.loadStrict(Orientation.LANDSCAPE))
+    }
 }

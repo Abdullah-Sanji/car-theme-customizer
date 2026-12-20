@@ -44,7 +44,7 @@ class PrayerCardView(
         includeFontPadding = false
     }
 
-    val header = label().apply { text = "Prayer times · ${city.name}" }
+    val header = label().apply { text = "Prayer times · ${city.name} · calculated" }
     val nextView = label(Palette.textPrimary)
     val countdown = label()
     val rows: List<Pair<TextView, TextView>> = Prayer.values().map { label() to label(Palette.textPrimary) }
@@ -81,7 +81,9 @@ class PrayerCardView(
         countdown.text = cd
         Prayer.values().forEachIndexed { i, pr ->
             val (n, t) = rows[i]
-            t.text = day.times[pr]?.let(::timeText) ?: "--:--"
+            // After Isha the highlighted Fajr is tomorrow's: show the same time as the "next" line.
+            val shown = if (pr == p && PrayerTimes.cityDate(at, city) != date) at else day.times[pr]
+            t.text = shown?.let(::timeText) ?: "--:--"
             val next = pr == p
             n.setTextColor(if (next) Palette.accent else Palette.textSecondary)
             t.setTextColor(if (next) Palette.accent else Palette.textPrimary)

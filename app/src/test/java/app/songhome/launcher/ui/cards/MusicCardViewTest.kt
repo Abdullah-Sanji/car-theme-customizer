@@ -245,6 +245,25 @@ class MusicCardViewTest {
         assertEquals(View.VISIBLE, c.sourceLabel.visibility)
     }
 
+    @Test fun unknownPositionHidesProgressAndTimes() {
+        val c = richCard(1100, 540, track(position = -1), visible = true)
+        assertTrue(c.rich)
+        assertEquals(View.GONE, c.progress.visibility)
+        assertEquals(View.GONE, c.times.visibility)
+        assertEquals(View.VISIBLE, c.sourceLabel.visibility)
+    }
+
+    @Test fun timeTickDoesNotRequestLayout() {
+        now = 100_000
+        val c = richCard(1100, 540, track(position = 10_000, positionAt = 100_000), visible = true)
+        assertFalse(c.isLayoutRequested)
+        now += 5000
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertEquals("0:15 / 3:45", c.times.text.toString())
+        assertFalse("tick must not relayout", c.isLayoutRequested)
+        assertFalse(c.times.isLayoutRequested)
+    }
+
     @Test fun noSourceHidesSourceRow() {
         val c = richCard(1100, 540, track(source = null))
         assertEquals(View.GONE, c.sourceLabel.visibility)

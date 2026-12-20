@@ -129,6 +129,14 @@ class PrayerCardViewTest {
     }
 
     @Test fun headerSaysAmman() {
-        assertEquals("Prayer times · Amman", attached().header.text.toString())
+        assertEquals("Prayer times · Amman · calculated", attached().header.text.toString())
+    }
+
+    @Test fun afterIshaFajrRowShowsTomorrow() {
+        now = at(22, 30)
+        val v = attached()
+        val tomorrow = PrayerTimes.forDate(PrayerTimes.cityDate(now).plusDays(1)).times.getValue(Prayer.FAJR)
+        assertEquals(hhmm(tomorrow), v.rows[0].second.text.toString())
+        assertTrue(v.nextView.text.toString().endsWith(hhmm(tomorrow)))
     }
 }

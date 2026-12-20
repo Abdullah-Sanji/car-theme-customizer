@@ -34,21 +34,24 @@ class LayoutStore(private val dir: File, private val lookup: app.songhome.launch
     fun loadStrict(o: Orientation): Strict = try {
         val f = file(o)
         if (!f.exists()) Strict.Absent else {
-            val decoded = decode(f.readText())
-            if (LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) Strict.Loaded(decoded) else Strict.Failed
+            val skipped = IntArray(1)
+            val decoded = decode(f.readText(), skipped)
+            // A skipped card may be a widget whose id cleanup would then delete: treat the file as unusable.
+            if (skipped[0] == 0 && LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) Strict.Loaded(decoded) else Strict.Failed
         }
     } catch (e: Exception) {
         Strict.Failed
     }
 
     /** Each card decodes on its own: an unknown or damaged card is skipped, not fatal. */
-    private fun decode(text: String): HomeLayout {
+    private fun decode(text: String, skipped: IntArray? = null): HomeLayout {
         val root = json.parseToJsonElement(text).jsonObject
         val cards = (root["cards"] as JsonArray).mapNotNull { el ->
             try {
                 json.decodeFromJsonElement(Card.serializer(), el)
             } catch (e: Exception) {
                 Log.w("SongHome", "skipping unreadable card", e)
+                if (skipped != null) skipped[0]++
                 null
             }
         }

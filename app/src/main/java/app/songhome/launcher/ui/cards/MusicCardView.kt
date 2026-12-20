@@ -26,6 +26,7 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
+import kotlin.math.ceil
 
 /** Album art, title, artist and previous / play-pause / next for the active media session. */
 @SuppressLint("ViewConstructor")
@@ -130,7 +131,7 @@ class MusicCardView(
 
     private fun tickerWanted(): Boolean {
         val t = state as? NowPlayingState.Track ?: return false
-        return running && rich && t.playing && t.durationMs > 0
+        return running && rich && t.playing && t.durationMs > 0 && t.positionMs >= 0
     }
 
     private fun updateTicker() {
@@ -151,8 +152,8 @@ class MusicCardView(
     /** Only the bar and the time text change here: no layout pass. */
     private fun updateProgress() {
         val t = state as? NowPlayingState.Track ?: return
-        if (t.durationMs <= 0) return
-        val pos = maxOf(0L, positionNow(t))
+        if (t.durationMs <= 0 || t.positionMs < 0) return
+        val pos = positionNow(t)
         progress.fraction = pos.toFloat() / t.durationMs
         val text = formatTime(pos) + " / " + formatTime(t.durationMs)
         if (times.text.toString() != text) times.text = text
@@ -315,11 +316,20 @@ class MusicCardView(
         artist.measureWrap(col)
         showSource = track?.source != null
         showArtist = artistWanted
-        showProgress = track != null && track.durationMs > 0
+        showProgress = track != null && track.durationMs > 0 && track.positionMs >= 0
         showTimes = showProgress
         val barH = ProgressBarView.heightPx(context)
         val rowH = dpi(24)
+        // Fixed size (widest text for this duration), so the per-second text change needs no layout pass.
+        val widest = timesTemplate(track)
         times.measureWrap(col)
+        val timesW = minOf(col, if (widest != null) ceil(times.paint.measureText(widest)).toInt() + 2 else times.measuredWidth)
+        val timesH = times.measuredHeight
+        val lp = times.layoutParams
+        if (lp == null || lp.width != timesW || lp.height != timesH) {
+            times.layoutParams = LayoutParams(timesW, timesH)
+        }
+        times.measureExactly(timesW, timesH)
         sourceLabel.measureWrap(maxOf(0, col - rowH - space))
         fun total(): Int {
             var t = title.measuredHeight + btn + space
@@ -351,6 +361,13 @@ class MusicCardView(
         val disc = minOf(btn, dpi(64))
         val inset = (btn - disc) / 2
         playDisc.setBounds(inset, inset, inset + disc, inset + disc)
+    }
+
+    /** Widest "m:ss / m:ss" for this track (digits are all 0, the widest glyphs), or null without a duration. */
+    private fun timesTemplate(t: NowPlayingState.Track?): String? {
+        if (t == null || t.durationMs <= 0) return null
+        val d = formatTime(t.durationMs).replace(Regex("[0-9]"), "0")
+        return "$d / $d"
     }
 
     private fun layoutRich(contentH: Int) {

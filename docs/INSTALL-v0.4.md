@@ -21,7 +21,7 @@ Read this guide once before you start. Do everything while the car is parked.
 
 ## 2. What's new in v0.4: live cards
 
-Nothing changes on your screen until you add a card yourself. All new cards start from edit mode: press and hold on the home screen, then tap **+ Add card**. The menu now lists: Clock, Music, Shortcuts, **Widget**, **Destinations**, **Prayer times**.
+Your layout stays as it is, and new cards appear only when you add them. Two things change by themselves after the update: clock cards show the Hijri date (switch it off in Settings → Look), and a big music card gets the richer look (section 2). All new cards start from edit mode: press and hold on the home screen, then tap **+ Add card**. The menu now lists: Clock, Music, Shortcuts, **Widget**, **Destinations**, **Prayer times**.
 
 ### Widget card
 Shows a widget from another app (for example Google Maps traffic, a weather widget, or one of BYD's) on your home screen.
@@ -46,7 +46,7 @@ Up to four saved places, each one tap away from starting navigation.
 
 ### Prayer times card (Amman)
 Shows today's prayer times for Amman (Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha), the next prayer, and how long until it ("in 1 h 05 min"). After Isha it shows tomorrow's Fajr.
-- The times are **calculated** by the card on the head unit (no internet needed) with Jordan's angles (18° for Fajr and Isha, Asr by the standard method). The card says "Amman · calculated". **They are not the official call to prayer. If they differ from the Awqaf timetable or the mosque, follow the official time.** Please compare them on the car (section 10) so the difference can be corrected in a later version.
+- The times are **calculated** by the card on the head unit (no internet needed) with Jordan's angles (18° for Fajr and Isha, Asr by the standard method). The card header reads "Prayer times · Amman · calculated". **They are not the official call to prayer. If they differ from the Awqaf timetable or the mosque, follow the official time.** Please compare them on the car (section 10) so the difference can be corrected in a later version.
 - The times are shown in the car's own time zone, the same as the clock card. If the car's time zone is wrong the times will look wrong, but the countdown stays right.
 
 ### Hijri date on the clock
@@ -306,7 +306,7 @@ These could only be tried on an emulator (which has no real music player, no Goo
 - [ ] **Prayer times.** Compare the six times with the official Awqaf timetable for today and write down the difference for each prayer (for example "Fajr 2 min early, Isha right"). A steady difference can be fixed in a later version. Also check the car's time zone is Amman.
 - [ ] **Hijri date.** Does the date under the clock match Jordan's official calendar today? If it is a day off, use the adjustment (−1 or +1).
 - [ ] **Music card.** Make the music card large (about 560 by 220 dp or more; for example 4 columns wide and 2 rows tall in landscape). Play something in BYD's music app. Do you see the album art, the progress bar moving, the time, and the app name?
-- [ ] **Unchanged after the update.** After updating from v0.3.1, does your home screen look exactly as it did before (apart from the Hijri line on the clock)?
+- [ ] **Unchanged after the update.** After updating from v0.3.1, is your home screen the same as before, apart from the two expected changes: the Hijri line on clock cards (switchable in Settings → Look) and the richer look on big music cards?
 
 ### Still to check from v0.3.1
 
