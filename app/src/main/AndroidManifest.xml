@@ -101,6 +101,12 @@
             android:theme="@style/Theme.SongHome.Drawer" />
 
         <activity
+            android:name=".ui.CardStyleActivity"
+            android:exported="false"
+            android:label="Card style"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
+        <activity
             android:name=".ui.AppPickerActivity"
             android:exported="false"
             android:label="Choose apps"

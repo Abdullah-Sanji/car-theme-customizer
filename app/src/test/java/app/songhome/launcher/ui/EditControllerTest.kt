@@ -1264,6 +1264,93 @@ class EditControllerTest {
         assertEquals(42, card("widget").widgetId)
     }
 
+
+    // ---- per-card style ---------------------------------------------------------------------------
+
+    private fun styleResult(c: Card, orientation: Orientation = Orientation.LANDSCAPE, id: String = c.id) = Intent()
+        .putExtra(CardStyleActivity.EXTRA_CARD, kotlinx.serialization.json.Json.encodeToString(Card.serializer(), c))
+        .putExtra(CardStyleActivity.EXTRA_CARD_ID, id)
+        .putExtra(CardStyleActivity.EXTRA_ORIENTATION, orientation.name)
+
+    @Test fun stylePillOpensCardStyle() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.decorFor("music")!!.style.performClick()
+        val request = shadowOf(home).nextStartedActivityForResult
+        assertEquals(CardStyleActivity::class.java.name, request.intent.component?.className)
+        assertEquals(EditController.REQ_CARD_STYLE, request.requestCode)
+        assertEquals("music", request.intent.getStringExtra(CardStyleActivity.EXTRA_CARD_ID))
+    }
+
+    @Test fun styleResultUpdatesOnlyStyleFields() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val m = card("music")
+        val r = m.copy(color = "wine", transparency = 0, face = "flip", zone2 = "Asia/Tokyo", col = 6, apps = listOf("x/y"))
+        assertTrue(edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(r)))
+        idle()
+        assertEquals(m.copy(color = "wine", transparency = 0, face = "flip", zone2 = "Asia/Tokyo"), card("music"))
+        assertEquals(edit.layout, stored())
+        assertTrue(edit.editing)
+    }
+
+    @Test fun styleResultForMissingCardIgnored() {
+        seed(seeded)
+        start()
+        enterEdit()
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(Card("nope", CardType.MUSIC, 0, 0, 1, 1, color = "wine")))
+        idle()
+        assertEquals(seeded, edit.layout)
+    }
+
+    @Test fun styleResultTypeMismatchIgnored() {
+        seed(seeded)
+        start()
+        enterEdit()
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(card("music").copy(type = CardType.CLOCK, color = "wine")))
+        idle()
+        assertEquals(seeded, edit.layout)
+    }
+
+    @Test fun styleResultBadJsonIgnoredAndTransparencyClamped() {
+        seed(seeded)
+        start()
+        enterEdit()
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, Intent().putExtra(CardStyleActivity.EXTRA_CARD, "{nope")
+            .putExtra(CardStyleActivity.EXTRA_ORIENTATION, Orientation.LANDSCAPE.name))
+        assertEquals(seeded, edit.layout)
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(card("music").copy(transparency = 500)))
+        idle()
+        assertEquals(90, card("music").transparency)
+    }
+
+    @Test fun styleResultAfterRotationIsIgnoredWithToast() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val before = edit.layout
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK,
+            styleResult(card("music").copy(color = "wine"), orientation = Orientation.PORTRAIT))
+        idle()
+        assertEquals(EditController.ROTATED, ShadowToast.getTextOfLatestToast())
+        assertEquals(before, edit.layout)
+    }
+
+    @Test fun styleChangeRebuildsThatCardOnly() {
+        seed(seeded)
+        start()
+        enterEdit()
+        val clockView = grid.viewFor("clock")
+        val musicView = grid.viewFor("music")
+        val shortcutsView = grid.viewFor("shortcuts")
+        edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(card("music").copy(color = "teal")))
+        idle()
+        assertSame(clockView, grid.viewFor("clock"))
+        assertSame(shortcutsView, grid.viewFor("shortcuts"))
+        assertFalse(musicView === grid.viewFor("music"))
+    }
 }
 
 /** Portrait: the same gestures map onto the 4 x 8 grid. */

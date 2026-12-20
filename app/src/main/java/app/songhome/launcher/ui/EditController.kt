@@ -216,6 +216,10 @@ class EditController(
         overlay.setCards(l.cards) { d ->
             d.remove.setOnClickListener { layout?.let { commit(LayoutEngine.remove(it, d.card.id)) } }
             d.handle.setOnTouchListener { v, ev -> onHandleTouch(d.card.id, v, ev); true }
+            d.style.setOnClickListener {
+                val card = layout?.cards?.firstOrNull { it.id == d.card.id } ?: return@setOnClickListener
+                openStyle(card)
+            }
             d.editApps?.setOnClickListener {
                 val card = layout?.cards?.firstOrNull { it.id == d.card.id } ?: return@setOnClickListener
                 if (card.type == CardType.PLACES) openPlaces(card) else openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
@@ -621,6 +625,44 @@ class EditController(
         }
     }
 
+    private fun openStyle(card: Card) {
+        if (pickerOpen) return
+        val intent = Intent(activity, CardStyleActivity::class.java)
+            .putExtra(CardStyleActivity.EXTRA_CARD, Json.encodeToString(Card.serializer(), card))
+            .putExtra(CardStyleActivity.EXTRA_CARD_ID, card.id)
+            .putExtra(CardStyleActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_CARD_STYLE)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "card style screen missing", e)
+        }
+    }
+
+    private fun onStyleResult(resultCode: Int, data: Intent?, requestCode: Int) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val r = try {
+            Json { ignoreUnknownKeys = true }.decodeFromString(Card.serializer(), data.getStringExtra(CardStyleActivity.EXTRA_CARD) ?: return)
+        } catch (e: Exception) {
+            Log.w("SongHome", "bad card style result", e)
+            return
+        }
+        val from = data.getStringExtra(CardStyleActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val l = layout ?: run {
+            pendingResult = Triple(requestCode, resultCode, data)
+            return
+        }
+        if (l.cards.none { it.id == r.id && it.type == r.type }) return
+        commit(l.copy(cards = l.cards.map {
+            if (it.id == r.id && it.type == r.type) it.copy(color = r.color, transparency = r.transparency.coerceIn(-1, 90), face = r.face, zone2 = r.zone2) else it
+        }))
+    }
+
     private fun onPlacesResult(resultCode: Int, data: Intent?, requestCode: Int) {
         if (resultCode != Activity.RESULT_OK || data == null) return
         val places = try {
@@ -654,6 +696,11 @@ class EditController(
                 return true
             }
             onWidgetResult(requestCode, resultCode, data)
+            return true
+        }
+        if (requestCode == REQ_CARD_STYLE) {
+            pickerOpen = false
+            onStyleResult(resultCode, data, requestCode)
             return true
         }
         if (requestCode == REQ_PLACES) {
@@ -901,6 +948,7 @@ class EditController(
         const val REQ_WIDGET_PICK = 0x5404
         const val REQ_WIDGET_BIND = 0x5405
         const val REQ_WIDGET_CONFIGURE = 0x5406
+        const val REQ_CARD_STYLE = 0x5407
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"

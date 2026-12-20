@@ -23,7 +23,7 @@ import app.songhome.launcher.layout.CardType
 
 /**
  * Edit-mode layer over the [CardGridView] (same bounds): the top bar ("+ Add card", "Done"), and for every
- * card a remove button (top-right), a resize handle (bottom-right) and, on shortcuts cards, "Edit apps".
+ * card a "Style" pill (top-left), a remove button (top-right), a resize handle (bottom-right) and, on shortcuts cards, "Edit apps".
  * It swallows every touch over the grid, so card content cannot be used while editing; touches that miss
  * its buttons go to [touchHandler] (card dragging). Positions come from [CardGridView.cardRect].
  */
@@ -33,7 +33,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
 
     var touchHandler: (MotionEvent) -> Unit = {}
 
-    class Decor(val card: Card, val remove: View, val handle: View, val editApps: TextView?)
+    class Decor(val card: Card, val remove: View, val handle: View, val editApps: TextView?, val style: TextView)
 
     val barHeight: Int = dpi(BAR_DP)
     private val touch = dpi(TOUCH_DP)
@@ -80,7 +80,9 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                     CardType.PLACES -> pill("Edit places", filled = false)
                     else -> null
                 },
+                style = pill("Style", filled = false),
             )
+            addView(d.style)
             d.editApps?.let { addView(it) }
             addView(d.remove)
             addView(d.handle)
@@ -94,6 +96,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         for (d in decors.values) {
             removeView(d.remove)
             removeView(d.handle)
+            removeView(d.style)
             d.editApps?.let { removeView(it) }
         }
         decors.clear()
@@ -103,13 +106,13 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     /** Moves card [id]'s decorations with the dragged card. */
     fun translate(id: String, dx: Float, dy: Float) {
         val d = decors[id] ?: return
-        for (v in listOfNotNull(d.remove, d.handle, d.editApps)) {
+        for (v in listOfNotNull(d.remove, d.handle, d.editApps, d.style)) {
             v.translationX = dx
             v.translationY = dy
         }
     }
 
-    fun decorViews(id: String): List<View> = decors[id]?.let { listOfNotNull(it.remove, it.handle, it.editApps) } ?: emptyList()
+    fun decorViews(id: String): List<View> = decors[id]?.let { listOfNotNull(it.remove, it.handle, it.editApps, it.style) } ?: emptyList()
 
     /** Where the card would land; null hides it. */
     var preview: Rect? = null
@@ -145,16 +148,25 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         for (d in decors.values) {
             d.remove.measure(exact, exact)
             d.handle.measure(exact, exact)
+            grid.cardRect(d.card, w, h, tmp)
+            // The pills stack in the left column; on a card too short for two full-size pills they shrink.
+            val ph = pillHeight(d, tmp.height())
+            val pillExact = MeasureSpec.makeMeasureSpec(ph, MeasureSpec.EXACTLY)
+            d.style.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), pillExact)
+            d.style.measure(MeasureSpec.makeMeasureSpec(minOf(d.style.measuredWidth, maxOf(touch, tmp.width() - touch - dpi(8))), MeasureSpec.EXACTLY), pillExact)
             d.editApps?.let { b ->
-                grid.cardRect(d.card, w, h, tmp)
-                b.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), exact)
+                b.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), pillExact)
                 val natural = b.measuredWidth
                 val centred = tmp.width() - 2 * touch >= natural
                 val room = if (centred) natural else maxOf(touch, tmp.width() - touch - dpi(8))
-                b.measure(MeasureSpec.makeMeasureSpec(minOf(natural, room), MeasureSpec.EXACTLY), exact)
+                b.measure(MeasureSpec.makeMeasureSpec(minOf(natural, room), MeasureSpec.EXACTLY), pillExact)
             }
         }
     }
+
+    /** Full touch height, or less on a card too short to stack "Style" and "Edit apps" with a 4 dp gap each. */
+    private fun pillHeight(d: Decor, cardHeight: Int): Int =
+        if (d.editApps == null) touch else minOf(touch, (cardHeight - 3 * dpi(4)) / 2)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         bar.layout(0, 0, r - l, barHeight)
@@ -163,18 +175,19 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
             d.remove.layout(rect.right - touch, rect.top, rect.right, rect.top + touch)
             // Short cards (1 row): the handle stays inside the card, 4 dp above its bottom edge, and moves
             // left of the remove button when the two would otherwise overlap.
-            val short = rect.height() < 2 * touch + dpi(4)
+            val short = rect.height() < 2 * touch
             val hy = if (short) rect.bottom - touch - dpi(4) else rect.bottom - touch
             val hx = if (short) rect.right - 2 * touch else rect.right - touch
             d.handle.layout(hx, hy, hx + touch, hy + touch)
+            d.style.layout(rect.left + dpi(4), rect.top + dpi(4), rect.left + dpi(4) + d.style.measuredWidth, rect.top + dpi(4) + d.style.measuredHeight)
             d.editApps?.let { btn ->
                 // Vertically centred; horizontally centred if that clears the corner buttons' column,
                 // else centred in the space left of it.
                 val bw = btn.measuredWidth
                 val x = if (rect.width() - 2 * touch >= bw) rect.centerX() - bw / 2
                 else rect.left + maxOf(0, (rect.width() - touch - bw) / 2)
-                val y = maxOf(rect.top, rect.centerY() - touch / 2)
-                btn.layout(x, y, x + bw, y + touch)
+                val y = maxOf(rect.top, rect.centerY() - btn.measuredHeight / 2, d.style.bottom + dpi(4))
+                btn.layout(x, y, x + bw, y + btn.measuredHeight)
             }
         }
     }
