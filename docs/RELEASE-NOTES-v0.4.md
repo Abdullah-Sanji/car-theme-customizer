@@ -25,4 +25,4 @@ Your layout stays as it is and new cards appear only when you add them. Two thin
 
 ## Checksum
 SHA-256 of `SongHome-v0.4.apk`:
-`82e2368739c8c37b7f753386fd808c1770288e7b40311c12279d5ac652613817`
+`fb945873227e80b146c989689a3f72f07c7f2b62d758cd10d36a0fbbd9213158`
