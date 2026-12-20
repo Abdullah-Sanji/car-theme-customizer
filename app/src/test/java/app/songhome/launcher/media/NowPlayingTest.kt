@@ -92,9 +92,14 @@ class NowPlayingTest {
         assertEquals(listOf<NowPlayingState>(NowPlayingState.Idle), seen)
     }
 
-    @Test fun nullMetadataIsUnknownTitle() {
+    @Test fun nullMetadataIsNothingPlaying() {
         started(FakeSessions(listOf(FakeHandle("a", null, state(PlaybackState.STATE_PLAYING)))))
-        assertEquals(NowPlayingState.Track("Unknown title", "", null, true), seen.last())
+        assertEquals(NowPlayingState.Track("Nothing playing", "", null, true), seen.last())
+    }
+
+    @Test fun blankTitleShowsNothingPlaying() {
+        started(FakeSessions(listOf(FakeHandle("a", meta("  "), state(PlaybackState.STATE_PLAYING)))))
+        assertEquals("Nothing playing", (seen.last() as NowPlayingState.Track).title)
     }
 
     @Test fun stateOnlyCallbacksDoNotRefetchMetadata() {

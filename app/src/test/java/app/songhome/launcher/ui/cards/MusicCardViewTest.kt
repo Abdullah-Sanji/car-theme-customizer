@@ -41,6 +41,18 @@ class MusicCardViewTest {
 
     @After fun tearDown() = TestSupport.reset()
 
+    @Test fun trackWithoutTitleShowsNothingPlayingWithControlsEnabled() {
+        source.emit(NowPlayingState.Track("Nothing playing", "", null, false))
+        assertEquals("Nothing playing", card.title.text.toString())
+        assertTrue(card.playPause.isEnabled)
+        assertEquals(1f, card.playPause.alpha, 0f)
+    }
+
+    @Test fun idleShowsNothingPlaying() {
+        source.emit(NowPlayingState.Idle)
+        assertEquals("Nothing playing", card.title.text.toString())
+    }
+
     @Test fun startsAndStopsWithTheWindow() {
         assertEquals(1, source.started)
         (card.parent as FrameLayout).removeView(card)

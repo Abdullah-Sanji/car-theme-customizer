@@ -37,6 +37,7 @@ import java.io.File
 abstract class SettingsActivityTestBase {
     @get:Rule val tmp = TemporaryFolder()
     private val realResolver = SettingsActivity.homeResolver
+    private val realWriter = SettingsActivity.clipboardWriter
     protected val app: Application = ApplicationProvider.getApplicationContext()
     protected abstract val expectedOrientation: Int
 
@@ -55,6 +56,7 @@ abstract class SettingsActivityTestBase {
         TestSupport.reset()
         RescueScanner.factory = { RescueScanner() }
         SettingsActivity.homeResolver = realResolver
+        SettingsActivity.clipboardWriter = realWriter
         io { SafetyLog.forContext(app).clear() }
     }
 
@@ -404,7 +406,7 @@ abstract class SettingsActivityTestBase {
         val a = open()
         click(a, "Open")
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(a).nextStartedActivity.action)
-        assertEquals(View.GONE, findContaining(a, "adb shell cmd notification")!!.visibility)
+        assertNotNull(findContaining(a, "cmd notification allow_listener"))
     }
 
     @Test fun missingListenerSettingsShowsAdbCommand() {
@@ -417,6 +419,99 @@ abstract class SettingsActivityTestBase {
         assertTrue(adb.text.contains(
             "cmd notification allow_listener app.songhome.launcher/app.songhome.launcher.media.MediaListenerService"
         ))
+    }
+
+    private fun clip(): CharSequence? =
+        (app.getSystemService(android.content.ClipboardManager::class.java)).primaryClip?.getItemAt(0)?.text
+
+    /** The Copy button in the same row as the command text. */
+    private fun copyNextTo(a: SettingsActivity, command: String): TextView {
+        val cmd = findContaining(a, command)!!
+        val row = cmd.parent as ViewGroup
+        return texts(row).first { it.text.toString() == "Copy" }
+    }
+
+    private fun shown(v: View): Boolean {
+        var x: View? = v
+        while (x != null) { if (x.visibility != View.VISIBLE) return false; x = x.parent as? View }
+        return true
+    }
+
+    @Test fun homeHintShownWithUseSongHome() {
+        HomeSwitch.handBackToByd(app, "x")
+        val a = open()
+        assertTrue(shown(find(a, SettingsActivity.HOME_HINT)))
+        val cmd = find(a, SettingsActivity.ADB_SET_HOME)
+        assertTrue(shown(cmd))
+        assertTrue(cmd.isTextSelectable)
+        assertTrue(shown(copyNextTo(a, SettingsActivity.ADB_SET_HOME)))
+
+        SettingsActivity.homeResolver = { "com.byd.launcher" }
+        HomeSwitch.enableOurHome(app)
+        val b = open()
+        assertTrue(shown(find(b, SettingsActivity.HOME_HINT)))
+        assertTrue(shown(copyNextTo(b, SettingsActivity.ADB_SET_HOME)))
+
+        SettingsActivity.homeResolver = { throw IllegalStateException("pm died") }
+        val c = open()
+        assertTrue(shown(find(c, SettingsActivity.HOME_HINT)))
+        assertTrue(shown(find(c, SettingsActivity.ADB_SET_HOME)))
+    }
+
+    @Test fun homeHintHiddenWhenSongHomeIsHome() {
+        SettingsActivity.homeResolver = { app.packageName }
+        val a = open()
+        assertFalse(shown(find(a, SettingsActivity.HOME_HINT)))
+        assertFalse(shown(find(a, SettingsActivity.ADB_SET_HOME)))
+    }
+
+    @Test fun copyHomeCommandPutsItOnClipboard() {
+        HomeSwitch.handBackToByd(app, "x")
+        val a = open()
+        copyNextTo(a, SettingsActivity.ADB_SET_HOME).performClick()
+        TestSupport.idleMain()
+        assertEquals(SettingsActivity.ADB_SET_HOME, clip().toString())
+        assertEquals("Copied", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun musicHintShownWhileNotGranted() {
+        listenerSetting(false)
+        val a = open()
+        assertTrue(shown(find(a, SettingsActivity.MUSIC_HINT)))
+        assertTrue(shown(find(a, SettingsActivity.ADB_MUSIC)))
+        assertTrue(shown(copyNextTo(a, SettingsActivity.ADB_MUSIC)))
+    }
+
+    @Test fun musicHintHiddenWhenGranted() {
+        listenerSetting(true)
+        val a = open()
+        assertFalse(shown(find(a, SettingsActivity.MUSIC_HINT)))
+        assertFalse(shown(find(a, SettingsActivity.ADB_MUSIC)))
+    }
+
+    @Test fun copyMusicCommandPutsItOnClipboard() {
+        listenerSetting(false)
+        val a = open()
+        copyNextTo(a, SettingsActivity.ADB_MUSIC).performClick()
+        TestSupport.idleMain()
+        assertEquals(SettingsActivity.ADB_MUSIC, clip().toString())
+    }
+
+    @Test fun copyFailureShowsCouldntCopy() {
+        listenerSetting(false)
+        val a = open()
+        SettingsActivity.clipboardWriter = { _, _ -> throw IllegalStateException("no clipboard") }
+        copyNextTo(a, SettingsActivity.ADB_MUSIC).performClick()
+        TestSupport.idleMain()
+        assertEquals("Couldn't copy. Type the command shown.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun openAndUseButtonsStillThere() {
+        HomeSwitch.handBackToByd(app, "x")
+        listenerSetting(false)
+        val a = open()
+        assertTrue(shown(find(a, "Use Song Home")))
+        assertTrue(shown(find(a, "Open")))
     }
 
     @Test fun safetyLogCountsRecentAndTotalAndClears() {

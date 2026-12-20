@@ -150,8 +150,8 @@ class NowPlaying(
         current = pick
         if (pick == null) return publish(NowPlayingState.Idle)
         val meta = pick.metadata
-        val title = meta?.text(MediaMetadata.METADATA_KEY_TITLE)
-            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: UNKNOWN_TITLE
+        val title = meta?.text(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
+            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: NO_TITLE
         val artist = meta?.text(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
@@ -185,7 +185,7 @@ class NowPlaying(
 
     companion object {
         const val MAX_ART_PX = 512
-        const val UNKNOWN_TITLE = "Unknown title"
+        const val NO_TITLE = "Nothing playing"
 
         @Volatile private var thread: HandlerThread? = null
 

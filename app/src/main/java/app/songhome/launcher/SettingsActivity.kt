@@ -3,6 +3,9 @@ package app.songhome.launcher
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -17,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
+import android.widget.Toast
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
 import app.songhome.launcher.safety.HomeSwitch
@@ -44,7 +48,8 @@ class SettingsActivity : Activity() {
     private lateinit var storageAdb: TextView
     private lateinit var musicStatus: TextView
     private lateinit var musicButton: TextView
-    private lateinit var musicAdb: TextView
+    private lateinit var musicHint: View
+    private lateinit var homeHint: View
     private lateinit var logText: TextView
     private lateinit var wallpaperText: TextView
     private lateinit var transparencyLabel: TextView
@@ -159,7 +164,9 @@ class SettingsActivity : Activity() {
         }
         // The way back to BYD is always reachable: only a successful check may hide it.
         bydRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN) View.GONE else View.VISIBLE
-        songRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN || state == HomeState.FAILED) View.VISIBLE else View.GONE
+        val songVisible = state == HomeState.OFF || state == HomeState.NOT_CHOSEN || state == HomeState.FAILED
+        songRow.visibility = if (songVisible) View.VISIBLE else View.GONE
+        homeHint.visibility = songRow.visibility
     }
 
     private fun refreshStorage() {
@@ -173,7 +180,7 @@ class SettingsActivity : Activity() {
         val ok = musicGranted()
         setStatus(musicStatus, ok, "Allowed", "Not allowed")
         musicButton.visibility = if (ok) View.GONE else View.VISIBLE
-        if (ok) musicAdb.visibility = View.GONE
+        musicHint.visibility = if (ok) View.GONE else View.VISIBLE
     }
 
     private fun refreshLog() {
@@ -277,11 +284,22 @@ class SettingsActivity : Activity() {
         try {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         } catch (e: ActivityNotFoundException) {
-            musicAdb.visibility = View.VISIBLE
+            musicHint.visibility = View.VISIBLE
         } catch (e: SecurityException) {
-            musicAdb.visibility = View.VISIBLE
+            musicHint.visibility = View.VISIBLE
         }
     }
+
+    /** Clipboard access is a binder call: off the main thread. */
+    private fun copy(text: String) {
+        val ctx = applicationContext
+        Background.run(onError = { if (!isDestroyed) toast(COPY_FAILED) }) {
+            clipboardWriter(ctx, text)
+            Background.post { if (!isDestroyed) toast(COPIED) }
+        }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun clearLog() {
         val ctx = applicationContext
@@ -330,6 +348,8 @@ class SettingsActivity : Activity() {
         songRow = row(null, song).apply { visibility = View.GONE }
         home.addView(bydRow, rowLp().apply { bottomMargin = dpi(12) })
         home.addView(songRow, rowLp().apply { bottomMargin = dpi(12) })
+        homeHint = adbHint(HOME_HINT, ADB_SET_HOME).apply { visibility = View.GONE }
+        home.addView(homeHint, rowLp().apply { bottomMargin = dpi(12) })
         homeMessage = text("", 18f, Palette.textPrimary).apply { setTextIsSelectable(true) }
         homeMessage.visibility = View.GONE
         home.addView(homeMessage, rowLp().apply { bottomMargin = dpi(16) })
@@ -347,10 +367,8 @@ class SettingsActivity : Activity() {
         musicStatus = text("", 20f, Palette.textPrimary, bold = true)
         musicButton = button("Open") { openMusicAccess() }
         prot.addView(row("Music access", "Lets the music card show what is playing.", musicStatus, musicButton))
-        musicAdb = adbText("This screen is missing on this unit. Grant it from a computer:\n" +
-            "adb shell cmd notification allow_listener " +
-            "app.songhome.launcher/app.songhome.launcher.media.MediaListenerService")
-        prot.addView(musicAdb, rowLp())
+        musicHint = adbHint(MUSIC_HINT, ADB_MUSIC).apply { visibility = View.GONE }
+        prot.addView(musicHint, rowLp())
         logText = text("", 18f, Palette.textPrimary, bold = true)
         prot.addView(row("Safety log", "Crashes and freezes Song Home recorded.", button("Clear") { clearLog() }))
         prot.addView(logText, rowLp())
@@ -468,6 +486,25 @@ class SettingsActivity : Activity() {
         setPadding(0, 0, 0, dpi(12))
     }
 
+    /** Caption, then the command (selectable, monospace) with a Copy button beside it. */
+    private fun adbHint(caption: String, command: String): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(text(caption, 16f, Palette.textSecondary))
+        val cmd = text(command, 16f, Palette.textPrimary).apply {
+            setTextIsSelectable(true)
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        val line = LinearLayout(this@SettingsActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(cmd, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(button("Copy") { copy(command) }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dpi(16) })
+        }
+        addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dpi(8) })
+    }
+
     /** A row at least 72 dp tall: optional label + sub line on the left, views on the right. */
     private fun row(label: String?, sub: String?, vararg right: View): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -518,7 +555,20 @@ class SettingsActivity : Activity() {
         const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
         /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
         const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
+        const val ADB_SET_HOME = "cmd package set-home-activity app.songhome.launcher/.HomeAlias"
+        const val ADB_MUSIC = "cmd notification allow_listener app.songhome.launcher/app.songhome.launcher.media.MediaListenerService"
+        const val HOME_HINT = "If BYD blocks the home screen list: tap Use Song Home, then run this in Remote ADB Shell (on a computer, put adb shell in front):"
+        const val MUSIC_HINT = "If BYD blocks this screen, run this in Remote ADB Shell (on a computer, put adb shell in front):"
+        const val COPIED = "Copied"
+        const val COPY_FAILED = "Couldn't copy. Type the command shown."
         private val PROBLEM = 0xFFFF5A5F.toInt()
+
+        /** Writes the clipboard (runs off the main thread). Test seam. */
+        @Volatile
+        var clipboardWriter: (Context, String) -> Unit = { c, text ->
+            c.getSystemService(ClipboardManager::class.java)!!
+                .setPrimaryClip(ClipData.newPlainText("Song Home command", text))
+        }
 
         /** Package of the activity HOME currently resolves to (null if none). Test seam. */
         @Volatile
