@@ -309,7 +309,7 @@ class WallpaperPickerTest {
         val vid = mp4("storage/ABCD-1234/b.mp4")
         val probed = java.util.concurrent.CopyOnWriteArrayList<File>()
         VideoFiles.defaultProbe = VideoProbe { probed.add(it); goodVideo(it.length()) }
-        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ -> true }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ -> true }
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
         assertEquals(listOf(pic, vid), a.adapter.files)
         val row = a.adapter.getView(1, null, a.list)
@@ -348,11 +348,11 @@ class WallpaperPickerTest {
         val before = photo.readBytes()
         mp4("storage/ABCD-1234/fast.mp4")
         VideoFiles.defaultProbe = VideoProbe { VideoInfo(1920, 1080, 5000, 60f, "video/avc", it.length()) }
-        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ -> true }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ -> true }
         // Queue background work so the in-progress state can be seen.
         val queue = java.util.ArrayDeque<Runnable>()
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        VideoFiles.executor = java.util.concurrent.Executor { queue.addLast(it) }
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
         assertTrue(texts(a.window.decorView).contains("Checking video…"))
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0) // ignored while working
@@ -385,7 +385,7 @@ class WallpaperPickerTest {
             if (android.os.Looper.myLooper() == main) onMain.add("probe")
             goodVideo(it.length())
         }
-        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ ->
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ ->
             if (android.os.Looper.myLooper() == main) onMain.add("decoders")
             true
         }
@@ -407,5 +407,38 @@ class WallpaperPickerTest {
         assertEquals(emptyList<String>(), onMain)
         assertEquals(emptyList<Any>(), violations)
         assertTrue(File(filesDir, "wallpaper.mp4").isFile)
+    }
+
+    @Test fun videoPickDoesNotOccupySharedBackgroundPool() {
+        io { Prefs.load(app) }
+        mp4("storage/ABCD-1234/b.mp4")
+        val release = java.util.concurrent.CountDownLatch(1)
+        val probeThread = java.util.concurrent.atomic.AtomicReference<String>()
+        val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
+        // Real executors from here on: the shared 2-thread pool and the video thread.
+        Background.resetForTest()
+        VideoFiles.resetForTest()
+        VideoFiles.defaultProbe = VideoProbe {
+            probeThread.set(Thread.currentThread().name)
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            goodVideo(it.length())
+        }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ -> true }
+        try {
+            a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+            val deadline = System.currentTimeMillis() + 5000
+            while (probeThread.get() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertEquals("songhome-video", probeThread.get())
+            // Both pool threads are free while the probe blocks: two tasks can meet at a barrier.
+            val barrier = java.util.concurrent.CyclicBarrier(3)
+            repeat(2) { Background.run { barrier.await(5, java.util.concurrent.TimeUnit.SECONDS) } }
+            barrier.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            release.countDown()
+        }
+        val deadline = System.currentTimeMillis() + 5000
+        while (!a.isFinishing && System.currentTimeMillis() < deadline) { Thread.sleep(10); TestSupport.idleMain() }
+        assertTrue(a.isFinishing)
+        assertTrue(Prefs.get(app)!!.wallpaperIsVideo)
     }
 }

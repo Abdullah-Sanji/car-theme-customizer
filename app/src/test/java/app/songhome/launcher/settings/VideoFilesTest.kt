@@ -24,8 +24,8 @@ class VideoFilesTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val filesDir: File by lazy { io { app.filesDir } }
 
-    private val allDecoders = DecoderSupport { _, _, _ -> true }
-    private val noDecoders = DecoderSupport { _, _, _ -> false }
+    private val allDecoders = DecoderSupport { _, _, _, _ -> true }
+    private val noDecoders = DecoderSupport { _, _, _, _ -> false }
 
     private fun info(
         w: Int = 1920, h: Int = 1080, durationMs: Long = 10_000, fps: Float? = 30f,
@@ -108,9 +108,16 @@ class VideoFilesTest {
     @Test fun rejectsUnsupportedCodec() {
         assertEquals(rejected("This head unit can't play this video format."), VideoRules.check(info(), noDecoders))
         assertEquals(rejected("This head unit can't play this video format."), VideoRules.check(info(mime = null), allDecoders))
-        var asked: Triple<String, Int, Int>? = null
-        VideoRules.check(info(mime = "video/hevc", w = 1280, h = 720), DecoderSupport { m, w, h -> asked = Triple(m, w, h); true })
-        assertEquals(Triple("video/hevc", 1280, 720), asked)
+        val asked = ArrayList<List<Any?>>()
+        val recording = DecoderSupport { m, w, h, fps -> asked.add(listOf(m, w, h, fps)); true }
+        VideoRules.check(info(mime = "video/hevc", w = 1280, h = 720, fps = 25f), recording)
+        VideoRules.check(info(mime = "video/avc", w = 1080, h = 1920, fps = null), recording)
+        assertEquals(listOf(listOf("video/hevc", 1280, 720, 25.0), listOf("video/avc", 1080, 1920, null)), asked)
+        // Size is fine but not at this frame rate.
+        assertEquals(
+            rejected("This head unit can't play this video format."),
+            VideoRules.check(info(fps = 30f), DecoderSupport { _, _, _, fps -> fps == null })
+        )
     }
 
     @Test fun corruptMp4IsRejected() {
@@ -213,6 +220,101 @@ class VideoFilesTest {
         assertNull(again.wallpaperPath)
         assertFalse(again.wallpaperIsVideo)
         assertFalse(again.videoDisabled)
+    }
+
+    @Test fun oversizeFileIsRejectedWithoutProbing() {
+        val big = io {
+            File(tmp.root, "huge.mp4").apply {
+                java.io.RandomAccessFile(this, "rw").use { f ->
+                    f.write(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray())
+                    f.setLength(200L * 1024 * 1024 + 1) // sparse
+                }
+            }
+        }
+        var probed = false
+        val r = io { VideoFiles.install(app, big, VideoProbe { probed = true; info(size = 1000) }, allDecoders) }
+        assertEquals("Video file is larger than 200 MB.", r.exceptionOrNull()?.message)
+        assertFalse(probed)
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
+        io { big.delete() }
+    }
+
+    private fun stored(vararg names: String) = names.toList().sorted()
+    private fun storedNow() = io { filesDir.list()!!.filter { it.startsWith("wallpaper") }.sorted() }
+
+    @Test fun reconcileClearsMissingWallpaper() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaper(File(filesDir, "wallpaper.mp4").path, isVideo = true)
+        p.videoDisabled = true
+        io { File(filesDir, "wallpaper").writeText("orphan photo") }
+        io { WallpaperFiles.reconcile(app, p) }
+        assertNull(p.wallpaperPath)
+        assertFalse(p.wallpaperIsVideo)
+        assertFalse(p.videoDisabled)
+        assertEquals(stored(), storedNow())
+    }
+
+    @Test fun reconcileDeletesOrphanOtherKind() {
+        val p = io { Prefs.load(app) }
+        io {
+            File(filesDir, "wallpaper").writeText("photo")
+            File(filesDir, "wallpaper.mp4").writeText("video")
+        }
+        p.setWallpaper(File(filesDir, "wallpaper.mp4").path, isVideo = true)
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored("wallpaper.mp4"), storedNow())
+        assertEquals(File(filesDir, "wallpaper.mp4").path, p.wallpaperPath)
+
+        io { File(filesDir, "wallpaper.mp4").writeText("video again") }
+        io { File(filesDir, "wallpaper").writeText("photo") }
+        p.setWallpaper(File(filesDir, "wallpaper").path, isVideo = false)
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored("wallpaper"), storedNow())
+
+        p.setWallpaper(null, isVideo = false) // default, both files left behind
+        io { File(filesDir, "wallpaper.mp4").writeText("video") }
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored(), storedNow())
+    }
+
+    @Test fun reconcileDeletesStaleTemps() {
+        val p = io { Prefs.load(app) }
+        io {
+            File(filesDir, "wallpaper.123.tmp").writeText("x")
+            File(filesDir, "wallpaper.mp4.456.tmp").writeText("x")
+        }
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored(), storedNow())
+    }
+
+    @Test fun reconcileKeepsConsistentState() {
+        val p = io { Prefs.load(app) }
+        io { File(filesDir, "wallpaper").writeText("photo") }
+        p.setWallpaper(File(filesDir, "wallpaper").path, isVideo = false)
+        val v = Prefs.version
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored("wallpaper"), storedNow())
+        assertEquals(File(filesDir, "wallpaper").path, p.wallpaperPath)
+        assertEquals("no prefs change", v, Prefs.version)
+    }
+
+    @Test fun reconcileStandsDownAfterAnInstallInThisProcess() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaper(File(filesDir, "wallpaper").path, isVideo = false)
+        // A video install finished but its prefs write has not happened yet.
+        io { VideoFiles.install(app, mp4("clip.mp4"), probeOf(info()), allDecoders) }.getOrThrow()
+        io { WallpaperFiles.reconcile(app, p) }
+        assertEquals(stored("wallpaper.mp4"), storedNow())
+        assertEquals(File(filesDir, "wallpaper").path, p.wallpaperPath)
+    }
+
+    @Test fun startupReconcileRunsOffMainAfterPrefsLoad() {
+        val p = io { Prefs.load(app) }
+        p.setWallpaper(File(filesDir, "wallpaper").path, isVideo = false) // file never written
+        WallpaperFiles.startupReconcileEnabled = true
+        WallpaperFiles.scheduleStartupReconcile(app)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(p.wallpaperPath)
     }
 
     @Test fun systemProbeReturnsNullForUnreadableFile() {

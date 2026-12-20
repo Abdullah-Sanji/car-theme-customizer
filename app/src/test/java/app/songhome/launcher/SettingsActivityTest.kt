@@ -477,7 +477,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun defaultWallpaperClearsThePath() {
-        Prefs.get(app)!!.wallpaperPath = "/data/x/wallpaper"
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper", isVideo = false)
         val a = open()
         assertNotNull(find(a, "A picture is set."))
         click(a, "Default wallpaper")

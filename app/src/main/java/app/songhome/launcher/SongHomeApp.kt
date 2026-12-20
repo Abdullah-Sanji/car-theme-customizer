@@ -6,6 +6,7 @@ import android.os.StrictMode
 import app.songhome.launcher.safety.CrashRecorder
 import app.songhome.launcher.safety.GuardClient
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.WallpaperFiles
 
 class SongHomeApp : Application() {
     /** Non-null only in the main (UI) process. */
@@ -25,6 +26,7 @@ class SongHomeApp : Application() {
             guardClient = GuardClient(this).also { it.bind() }
             DebugHooks.install(this)
             Prefs.ensureLoading(this) // off the main thread; sets the accent when done
+            WallpaperFiles.scheduleStartupReconcile(this) // off the main thread, after the prefs load
         }
     }
 }

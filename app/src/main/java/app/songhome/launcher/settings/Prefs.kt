@@ -13,12 +13,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class Prefs private constructor(private val sp: SharedPreferences) {
 
-    var wallpaperPath: String?
+    /** The stored wallpaper file; change it only with [setWallpaper]. */
+    val wallpaperPath: String?
         get() = sp.getString(KEY_WALLPAPER, null)
-        set(v) {
-            sp.edit().apply { if (v == null) remove(KEY_WALLPAPER) else putString(KEY_WALLPAPER, v) }.apply()
-            changed()
-        }
 
     /** True when [wallpaperPath] is the stored video ([VideoFiles.STORED_NAME]) rather than a photo. */
     val wallpaperIsVideo: Boolean

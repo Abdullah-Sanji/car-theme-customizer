@@ -70,6 +70,56 @@ open class WallpaperFiles(
          * Removes leftovers of installs that died mid-copy, of both kinds ("wallpaper.*.tmp" and
          * "wallpaper.mp4.*.tmp"). Call with [installLock] held (installs are serialized, so none is in flight).
          */
+        /** Set (under [installLock]) once this process installed or removed a wallpaper; startup reconciliation then stands down. */
+        @Volatile
+        internal var changedThisProcess = false
+
+        /** Off in unit tests (they call [reconcile] directly); see [scheduleStartupReconcile]. */
+        @Volatile
+        internal var startupReconcileEnabled = true
+
+        /**
+         * Once per main-process start, after prefs load: runs [reconcile] off the main thread. Main thread only.
+         */
+        fun scheduleStartupReconcile(ctx: Context) {
+            val appCtx = ctx.applicationContext
+            Prefs.whenLoaded(appCtx) {
+                if (!startupReconcileEnabled) return@whenLoaded
+                val prefs = Prefs.get(appCtx) ?: return@whenLoaded
+                app.songhome.launcher.Background.run { if (startupReconcileEnabled) reconcile(appCtx, prefs) }
+            }
+        }
+
+        /**
+         * Brings the stored files and prefs back in line after a crash or process death mid-change: a
+         * wallpaper whose file is gone is cleared, the stored file of the kind prefs do not reference is
+         * deleted, and stale temps are removed. Under [installLock]; does nothing if this process already
+         * changed the wallpaper (prefs may not have caught up with that install yet). Disk work: off-main.
+         */
+        fun reconcile(ctx: Context, prefs: Prefs) = synchronized(installLock) {
+            if (changedThisProcess) return@synchronized
+            val dir = ctx.filesDir
+            deleteStaleTemps(dir)
+            val photo = File(dir, STORED_NAME)
+            val video = File(dir, VideoFiles.STORED_NAME)
+            val path = prefs.wallpaperPath
+            if (path != null && !File(path).isFile) {
+                Log.w(TAG, "stored wallpaper missing; using the default background")
+                prefs.setWallpaper(null, isVideo = false)
+            }
+            val keep = prefs.wallpaperPath?.let { canonical(File(it)) }
+            for (f in listOf(photo, video)) {
+                if (f.exists() && canonical(f) != keep) f.delete()
+            }
+        }
+
+        private fun canonical(f: File): String = try { f.canonicalPath } catch (e: IOException) { f.absolutePath }
+
+        internal fun resetForTest() {
+            changedThisProcess = false
+            startupReconcileEnabled = false
+        }
+
         internal fun deleteStaleTemps(dir: File) {
             dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
         }
@@ -101,6 +151,7 @@ open class WallpaperFiles(
                 tmp.delete() // no-op after a successful move
             }
             File(dir, VideoFiles.STORED_NAME).delete()
+            changedThisProcess = true
             target
         }
 
@@ -167,6 +218,7 @@ open class WallpaperFiles(
                     val dir = ctx.filesDir
                     File(dir, STORED_NAME).delete()
                     File(dir, VideoFiles.STORED_NAME).delete()
+                    changedThisProcess = true
                 }
             } catch (t: Throwable) { }
         }

@@ -72,7 +72,7 @@ class PrefsTest {
 
     @Test fun valuesPersistAcrossReload() {
         val p = io { Prefs.load(app) }
-        p.wallpaperPath = "/data/x/wallpaper"
+        p.setWallpaper("/data/x/wallpaper", isVideo = false)
         p.accent = 0xFF1FC7B6.toInt()
         p.firstRunDone = true
         Prefs.resetForTest()
@@ -80,7 +80,7 @@ class PrefsTest {
         assertEquals("/data/x/wallpaper", again.wallpaperPath)
         assertEquals(0xFF1FC7B6.toInt(), again.accent)
         assertTrue(again.firstRunDone)
-        again.wallpaperPath = null
+        again.setWallpaper(null, isVideo = false)
         assertNull(again.wallpaperPath)
     }
 
@@ -100,7 +100,7 @@ class PrefsTest {
         p.firstRunDone = true
         assertEquals(v, Prefs.version)
         p.accent = 0xFFFF5A5F.toInt()
-        p.wallpaperPath = "/x"
+        p.setWallpaper("/x", isVideo = false)
         assertEquals(v + 2, Prefs.version)
     }
 

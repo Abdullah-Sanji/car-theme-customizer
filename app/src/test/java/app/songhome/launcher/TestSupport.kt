@@ -22,6 +22,7 @@ object TestSupport {
     /** Background work runs on a real helper thread, synchronously; its posts wait for [idleMain]. */
     fun syncBackground() {
         Background.executor = Executor { r -> Thread(r).apply { start(); join() } }
+        app.songhome.launcher.settings.VideoFiles.executor = Background.executor
     }
 
     private val controllers = ArrayList<ActivityController<*>>()
@@ -55,6 +56,7 @@ object TestSupport {
         app.songhome.launcher.settings.Prefs.resetForTest()
         app.songhome.launcher.settings.WallpaperFiles.factory = { app.songhome.launcher.settings.WallpaperFiles() }
         app.songhome.launcher.settings.VideoFiles.resetForTest()
+        app.songhome.launcher.settings.WallpaperFiles.resetForTest()
     }
 
     fun idleMain() = shadowOf(Looper.getMainLooper()).idle()

@@ -88,13 +88,13 @@ class WallpaperPickerActivity : Activity() {
         }
     }
 
-    /** Validation and the copy (up to 200 MB) run off the main thread; a rejection keeps the current wallpaper. */
+    /** Validation and the copy (up to 200 MB) run on the video thread, not the shared pool; a rejection keeps the current wallpaper. */
     private fun chooseVideo(file: File) {
         status.text = "Checking video…"
         val ctx = applicationContext
         val probe = VideoFiles.defaultProbe
         val decoders = VideoFiles.defaultDecoders
-        Background.run(onError = {
+        VideoFiles.run(onError = {
             busy = false
             if (!isDestroyed) status.text = "Could not use ${file.name}. Choose another video."
         }) {

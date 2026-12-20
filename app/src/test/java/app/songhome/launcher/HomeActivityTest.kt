@@ -498,7 +498,7 @@ abstract class HomeActivityTestBase {
     @Test fun safeModeHidesWallpaper() {
         HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
         val pic = realPng()
-        prefsLoaded { it.firstRunDone = true; it.wallpaperPath = pic.path }
+        prefsLoaded { it.firstRunDone = true; it.setWallpaper(pic.path, isVideo = false) }
         val a = create().start().resume().get()
         runBackground()
         assertTrue(a.safeMode)
@@ -507,7 +507,7 @@ abstract class HomeActivityTestBase {
 
     @Test fun wallpaperAppliedFromPrefs() {
         val pic = realPng()
-        prefsLoaded { it.firstRunDone = true; it.wallpaperPath = pic.path }
+        prefsLoaded { it.firstRunDone = true; it.setWallpaper(pic.path, isVideo = false) }
         val a = create().start().resume().visible().get()
         val view = a.findViewById<ImageView>(R.id.wallpaper)
         assertEquals(View.GONE, view.visibility)
