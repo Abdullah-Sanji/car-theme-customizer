@@ -125,6 +125,9 @@ class ShortcutsCardView(
             tiles[0].measuredHeight
         }
         rows = maxOf(1, h / maxOf(1, natural))
+        // More apps than fit at full size: squeeze rows (smaller icons) down to 88 dp before hiding any.
+        val squeezed = maxOf(1, h / dpi(88))
+        if (tiles.size > cols * rows && squeezed > rows) rows = minOf(squeezed, (tiles.size + cols - 1) / cols)
         cellH = h / rows
         val capacity = cols * rows
         visibleTiles = if (tiles.size > capacity) capacity - 1 else tiles.size

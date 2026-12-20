@@ -144,7 +144,84 @@ class MusicCardView(
         requestLayout()
     }
 
+    /** Narrow cards (under 560 dp wide, e.g. 2 landscape columns) stack everything vertically. */
+    private var compact = false
+    private var btnW = 0
+
+    private fun measureCompact(w: Int, h: Int) {
+        btn = target
+        btnW = w / 3
+        val space = dpi(8)
+        val noAccess = hint.visibility == View.VISIBLE
+        art.visibility = View.GONE
+        artSize = 0
+        if (noAccess) {
+            hint.measureWrap(w) // full width, up to 3 lines
+            return
+        }
+        // Controls: a full-width row, each button a third of the width, never under 64 dp tall.
+        btn = maxOf(minTarget, minOf(target, h / 3))
+        title.measureWrap(w)
+        artist.visibility = if (artistWanted) View.VISIBLE else View.GONE
+        artist.measureWrap(w)
+        var textH = title.measuredHeight + (if (artist.visibility == View.VISIBLE) artist.measuredHeight else 0)
+        if (artist.visibility == View.VISIBLE && textH + space + btn > h) {
+            artist.visibility = View.GONE
+            textH = title.measuredHeight
+        }
+        // Small art (<= 96 dp) only when the card is tall enough (>= 260 dp) and room is left.
+        val room = h - textH - btn - 2 * space
+        val tall = (h + 2 * pad) >= dpi(260)
+        artSize = minOf(dpi(96), room)
+        if (!tall || artSize < dpi(48)) artSize = 0
+        art.visibility = if (artSize > 0) View.VISIBLE else View.GONE
+        val artPad = if (artPlaceholder) artSize / 3 else 0
+        art.setPadding(artPad, artPad, artPad, artPad)
+        art.measureExactly(artSize, artSize)
+        val sidePad = maxOf(0, (btnW - dpi(40)) / 2)
+        val vPad = maxOf(0, (btn - dpi(40)) / 2)
+        previous.setPadding(sidePad, vPad, sidePad, vPad)
+        next.setPadding(sidePad, vPad, sidePad, vPad)
+        val midH = maxOf(0, (btnW - dpi(30)) / 2)
+        val midV = maxOf(0, (btn - dpi(30)) / 2)
+        playPause.setPadding(midH, midV, midH, midV)
+        listOf(previous, playPause, next).forEach { it.measureExactly(btnW, btn) }
+        val disc = minOf(btn, dpi(64), btnW)
+        val ix = (btnW - disc) / 2
+        val iy = (btn - disc) / 2
+        playDisc.setBounds(ix, iy, ix + disc, iy + disc)
+    }
+
+    private fun layoutCompact(contentH: Int) {
+        if (hint.visibility == View.VISIBLE) {
+            hint.place(pad, pad + maxOf(0, (contentH - hint.measuredHeight) / 2))
+            return
+        }
+        val space = dpi(8)
+        val textH = title.measuredHeight + (if (artist.visibility == View.VISIBLE) artist.measuredHeight else 0)
+        val block = (if (artSize > 0) artSize + space else 0) + textH + space + btn
+        var y = pad + maxOf(0, (contentH - block) / 2)
+        if (artSize > 0) {
+            art.place(pad + (width - 2 * pad - artSize) / 2, y)
+            y += artSize + space
+        }
+        title.place(pad, y)
+        y += title.measuredHeight
+        if (artist.visibility == View.VISIBLE) {
+            artist.place(pad, y)
+            y += artist.measuredHeight
+        }
+        y += space
+        var bx = pad
+        for (bt in listOf(previous, playPause, next)) {
+            bt.place(bx, y)
+            bx += btnW
+        }
+    }
+
     override fun measureContent(w: Int, h: Int) {
+        compact = (w + 2 * pad) < dpi(560)
+        if (compact) { measureCompact(w, h); return }
         btn = target
         var col = w - gap - minOf(h, (w * 0.38f).toInt())
         if (col < 3 * btn) btn = maxOf(minTarget, col / 3)
@@ -178,6 +255,7 @@ class MusicCardView(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val contentH = (b - t) - 2 * pad
+        if (compact) { layoutCompact(contentH); return }
         val artTop = pad + (contentH - artSize) / 2
         art.place(pad, artTop)
         val x = pad + colX

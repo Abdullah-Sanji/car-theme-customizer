@@ -133,4 +133,41 @@ class MusicCardViewTest {
         val small = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
         assertSame(small, NowPlaying.scaleArt(small))
     }
+
+    private fun cardOfSize(w: Int, h: Int, state: NowPlayingState): MusicCardView {
+        val c = MusicCardView(activity, FakeMediaSource())
+        activity.setContentView(FrameLayout(activity).apply { addView(c, w, h) })
+        TestSupport.idleMain()
+        c.render(state)
+        c.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, w, h)
+        return c
+    }
+
+    @Test fun narrowMusicCardUsesCompactLayoutWithFullWidthControls() {
+        // 2x2 landscape Frame cell on the 1920x1080 car screen is about 450 x 330 px.
+        val c = cardOfSize(450, 330, NowPlayingState.Track("A fairly long song title indeed", "Some Artist", null, playing = true))
+        val min = (64 * activity.resources.displayMetrics.density).toInt()
+        for (b in listOf(c.previous, c.playPause, c.next)) {
+            assertEquals(View.VISIBLE, b.visibility)
+            assertTrue("${b.contentDescription} ${b.width}x${b.height}", b.width >= min && b.height >= min)
+            assertTrue(b.left >= 0 && b.right <= c.width && b.top >= 0 && b.bottom <= c.height)
+        }
+        assertTrue(c.previous.right <= c.playPause.left && c.playPause.right <= c.next.left)
+        assertTrue("controls span the card", c.next.right - c.previous.left > c.width * 0.8)
+        assertTrue(c.title.bottom <= c.previous.top)
+        assertTrue(c.title.right <= c.width)
+        assertTrue(c.art.visibility == View.GONE || c.art.width <= (96 * activity.resources.displayMetrics.density).toInt())
+        val hinted = cardOfSize(450, 330, NowPlayingState.NoAccess)
+        assertEquals(View.GONE, hinted.art.visibility)
+        assertTrue(hinted.hint.visibility == View.VISIBLE && hinted.hint.maxLines == 3 && hinted.hint.left <= 40)
+        assertTrue(hinted.hint.right <= 450)
+    }
+
+    @Test fun wideMusicCardKeepsNormalLayout() {
+        val c = cardOfSize(1000, 420, NowPlayingState.Track("Title", "Artist", null, playing = true))
+        assertEquals(View.VISIBLE, c.art.visibility)
+        assertTrue(c.art.right <= c.title.left)
+        assertTrue(c.previous.width == c.previous.height)
+    }
 }

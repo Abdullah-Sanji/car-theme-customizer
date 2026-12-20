@@ -157,9 +157,12 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         for (d in decors.values) {
             val rect = grid.cardRect(d.card, r - l, b - t, tmp)
             d.remove.layout(rect.right - touch, rect.top, rect.right, rect.top + touch)
-            // Short cards: the handle may reach into the 16 dp gutter below rather than overlap the remove button.
-            val hy = maxOf(rect.top + touch, rect.bottom - touch)
-            d.handle.layout(rect.right - touch, hy, rect.right, hy + touch)
+            // Short cards (1 row): the handle stays inside the card, 4 dp above its bottom edge, and moves
+            // left of the remove button when the two would otherwise overlap.
+            val short = rect.height() < 2 * touch + dpi(4)
+            val hy = if (short) rect.bottom - touch - dpi(4) else rect.bottom - touch
+            val hx = if (short) rect.right - 2 * touch else rect.right - touch
+            d.handle.layout(hx, hy, hx + touch, hy + touch)
             d.editApps?.let { btn ->
                 // Vertically centred; horizontally centred if that clears the corner buttons' column,
                 // else centred in the space left of it.

@@ -203,6 +203,7 @@ class EditController(
 
     private fun showAddMenu() {
         if (addMenu != null) return
+        dismissLayoutsMenu()
         val rowH = activity.dpi(72)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -250,6 +251,7 @@ class EditController(
 
     private fun showLayoutsMenu() {
         if (layoutsMenu != null) return
+        dismissMenu()
         val content = LinearLayout(activity).apply {
             this.orientation = LinearLayout.VERTICAL
             background = roundRect(Palette.placeholder, activity.dp(16f))

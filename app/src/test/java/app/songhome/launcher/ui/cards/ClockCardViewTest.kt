@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import app.songhome.launcher.TestSupport
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,5 +98,24 @@ class ClockCardViewTest {
         assertEquals(View.VISIBLE, v.timeView.visibility)
         assert(v.timeView.right <= v.width) { "time ${v.timeView.right} > card ${v.width}" }
         assert(v.dateView.bottom <= v.height)
+    }
+
+    @Test fun oneRowClockKeepsDateAtLeast16spAndInsideCard() {
+        val v = ClockCardView(activity) { now }
+        // Portrait Frame 4x1 on the 1080x1920 screen is about 1032 x 170 px at hdpi (1.5).
+        activity.setContentView(FrameLayout(activity).apply { addView(v, 1032, 170) })
+        TestSupport.idleMain()
+        val sp16 = 16 * activity.resources.displayMetrics.scaledDensity
+        assertTrue(v.dateView.textSize >= sp16 - 0.5f)
+        assertTrue(v.timeView.bottom <= v.height && v.dateView.bottom <= v.height)
+        assertTrue(v.dateView.right <= v.width)
+        // It fits beside the time here, so the date shares the time's line.
+        assertTrue(v.dateView.left >= v.timeView.right)
+        // A narrow 1-row card puts the date below, still >= 16 sp and inside.
+        val n = ClockCardView(activity) { now }
+        activity.setContentView(FrameLayout(activity).apply { addView(n, 330, 170) })
+        TestSupport.idleMain()
+        assertTrue(n.dateView.textSize >= sp16 - 0.5f)
+        assertTrue(n.dateView.right <= n.width)
     }
 }

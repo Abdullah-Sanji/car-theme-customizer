@@ -801,14 +801,16 @@ class EditControllerTest {
     @Test fun layoutsMenuOffersClassicAndFrame() {
         start()
         enterEdit()
-        assertTrue(overlay.layoutsButton.layoutParams.height >= 64)
-        assertTrue(overlay.layoutsButton.right <= overlay.addButton.left || overlay.layoutsButton.left < overlay.addButton.left)
+        idle()
+        assertTrue(overlay.layoutsButton.height >= home.dpi(64))
+        assertTrue(overlay.layoutsButton.width > 0 && overlay.addButton.width > 0)
+        assertTrue(overlay.layoutsButton.right <= overlay.addButton.left)
         overlay.layoutsButton.performClick()
         val classic = edit.layoutsMenuItem(LayoutPreset.CLASSIC)!!
         val frame = edit.layoutsMenuItem(LayoutPreset.FRAME)!!
         assertEquals("Classic", (classic as android.widget.TextView).text.toString())
         assertEquals("Frame", (frame as android.widget.TextView).text.toString())
-        assertTrue(classic.layoutParams.height >= 64 && frame.layoutParams.height >= 64)
+        assertTrue(classic.layoutParams.height >= home.dpi(64) && frame.layoutParams.height >= home.dpi(64))
     }
 
     @Test fun choosingFrameAsksToConfirm() {
@@ -852,6 +854,19 @@ class EditControllerTest {
         assertEquals(seeded, edit.layout)
         assertEquals(seeded, stored())
         assertNull(edit.confirmDialogOrNull())
+    }
+
+    @Test fun layoutsAndAddMenusDismissEachOther() {
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        assertNotNull(edit.addMenu)
+        overlay.layoutsButton.performClick()
+        assertNull(edit.addMenu)
+        assertNotNull(edit.layoutsMenu)
+        overlay.addButton.performClick()
+        assertNull(edit.layoutsMenu)
+        assertNotNull(edit.addMenu)
     }
 }
 
