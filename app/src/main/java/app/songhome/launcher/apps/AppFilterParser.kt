@@ -7,15 +7,18 @@ import java.io.IOException
 /** Reads the `<item component="ComponentInfo{pkg/cls}" drawable="name"/>` entries of an icon pack's appfilter. */
 object AppFilterParser {
     /** [byComponent]: "pkg/fully.qualified.Cls" → drawable name. [byPackage]: the first drawable seen for a package. */
-    data class Result(val byComponent: Map<String, String>, val byPackage: Map<String, String>)
+    data class Result(val byComponent: Map<String, String>, val byPackage: Map<String, String>, val tooManyTags: Boolean = false)
 
-    fun parse(p: XmlPullParser, maxItems: Int = IconPacks.MAX_ITEMS): Result {
+    fun parse(p: XmlPullParser, maxItems: Int = IconPacks.MAX_ITEMS, maxTags: Int = maxItems * 4): Result {
         val byComponent = HashMap<String, String>()
         val byPackage = HashMap<String, String>()
         var items = 0
+        var tags = 0
+        var tooMany = false
         try {
             var ev = p.eventType
             while (ev != XmlPullParser.END_DOCUMENT) {
+                if (ev == XmlPullParser.START_TAG && ++tags > maxTags) { tooMany = true; break }
                 if (ev == XmlPullParser.START_TAG && p.name == "item") {
                     if (++items > maxItems) break
                     val comp = p.getAttributeValue(null, "component")?.let { component(it) }
@@ -32,7 +35,7 @@ object AppFilterParser {
         } catch (e: IOException) {
             // keep what was parsed
         }
-        return Result(byComponent, byPackage)
+        return Result(byComponent, byPackage, tooMany)
     }
 
     /** "ComponentInfo{com.a/.Main}" → "com.a/com.a.Main"; null if malformed. */

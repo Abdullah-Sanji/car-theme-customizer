@@ -79,7 +79,9 @@ class SystemIconPackSource(private val pm: PackageManager, private val ownPackag
         val res = pm.getResourcesForApplication(pkg)
         val id = res.getIdentifier("appfilter", "xml", pkg)
         if (id != 0) {
-            res.getXml(id).use { AppFilterParser.parse(it) }
+            // Measure first: a compiled XML is inflated whole into native memory by getXml.
+            if (!IconPacks.underByteCap(res.openRawResource(id), IconPacks.MAX_APPFILTER_BYTES)) null
+            else res.getXml(id).use { AppFilterParser.parse(it) }
         } else {
             LimitedInputStream(res.assets.open("appfilter.xml"), IconPacks.MAX_APPFILTER_BYTES.toLong()).use { input ->
                 val p = Xml.newPullParser()
@@ -87,7 +89,7 @@ class SystemIconPackSource(private val pm: PackageManager, private val ownPackag
                 p.setInput(input, null)
                 AppFilterParser.parse(p)
             }
-        }
+        }?.takeUnless { it.tooManyTags }
     } catch (t: Throwable) {
         null
     }
@@ -101,7 +103,15 @@ class SystemIconPackSource(private val pm: PackageManager, private val ownPackag
         } else {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeResource(res, id, o)
-            if (IconPacks.tooBig(o.outWidth, o.outHeight)) null else res.getDrawableForDensity(id, densityDpi, null)
+            val ok = IconPacks.acceptableBounds(o.outWidth, o.outHeight) {
+                // Unknown bounds (an XML drawable): only a vector, which holds no bitmap, may pass.
+                res.getXml(id).use { x ->
+                    var ev = x.eventType
+                    while (ev != XmlPullParser.START_TAG && ev != XmlPullParser.END_DOCUMENT) ev = x.next()
+                    if (ev == XmlPullParser.START_TAG) x.name else null
+                }
+            }
+            if (ok) res.getDrawableForDensity(id, densityDpi, null) else null
         }
     } catch (t: Throwable) {
         null
@@ -150,12 +160,29 @@ object IconPacks {
 
     internal fun tooBig(w: Int, h: Int) = w > MAX_ICON_SOURCE_PX || h > MAX_ICON_SOURCE_PX
 
+    /** Known bounds within the cap, or unknown bounds (<= 0) with a root tag of "vector". Checked before any decode. */
+    internal fun acceptableBounds(w: Int, h: Int, rootTag: () -> String?): Boolean =
+        if (w > 0 && h > 0) !tooBig(w, h) else try { rootTag() == "vector" } catch (t: Throwable) { false }
+
+    /** Reads [input] (closing it) and says whether it holds at most [cap] bytes. */
+    internal fun underByteCap(input: InputStream, cap: Int): Boolean = input.use {
+        val buf = ByteArray(8192)
+        var total = 0L
+        val limited = LimitedInputStream(it, cap + 1L)
+        while (true) {
+            val n = limited.read(buf)
+            if (n < 0) break
+            total += n
+        }
+        total <= cap
+    }
+
     /** Off the main thread. */
     fun installed(ctx: Context): List<IconPackInfo> = try { source(ctx).installed() } catch (t: Throwable) { emptyList() }
 
     fun state(pkg: String): State = packs[pkg]?.state ?: State.NONE
 
-    /** Main thread. Starts loading [pkg]'s appfilter; [onReady] runs once on the main thread when it is READY. */
+    /** Main thread. Starts loading [pkg]'s appfilter; [onReady] runs once on the main thread when loading ends (READY or FAILED). */
     fun ensureLoaded(ctx: Context, pkg: String, onReady: () -> Unit) {
         if (pkg.isEmpty()) return
         val app = ctx.applicationContext ?: ctx
@@ -169,11 +196,12 @@ object IconPacks {
                 } else {
                     entry.filter = result
                     entry.state = State.READY
-                    Background.post(onReady)
                 }
+                Background.post(onReady)
             }
         } catch (t: Throwable) {
             entry.state = State.FAILED
+            Background.post(onReady)
         }
     }
 

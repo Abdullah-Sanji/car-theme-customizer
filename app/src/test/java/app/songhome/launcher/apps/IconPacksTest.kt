@@ -95,7 +95,7 @@ class IconPacksTest {
         TestSupport.installApp(app, "com.waze")
         fake.throwOnAppfilter = true
         Style.iconPack = "com.pack"
-        assertEquals(0, load())
+        assertEquals(1, load()) // the callback also fires on FAILED so Home can show app icons again
         assertEquals(IconPacks.State.FAILED, IconPacks.state("com.pack"))
         val c = AppCatalog(app.packageManager, app.packageName, 64, app)
         assertNotNull(c.iconBlocking(comp, 64))
@@ -177,5 +177,33 @@ class IconPacksTest {
         val list = SystemIconPackSource(app.packageManager, app.packageName).installed()
         assertEquals(listOf("com.alpha", "com.zeta"), list.map { it.pkg })
         assertEquals(listOf("alpha", "Zeta"), list.map { it.label })
+    }
+
+    @Test fun manyNonItemTagsAreCappedAndFlagged() {
+        val xml = "<resources>" + "<scale factor=\"1\"/>".repeat(50) + "</resources>"
+        val p = Xml.newPullParser()
+        p.setInput(java.io.StringReader(xml))
+        val r = AppFilterParser.parse(p, maxItems = 5)
+        assertTrue(r.tooManyTags)
+        val p2 = Xml.newPullParser()
+        p2.setInput(java.io.StringReader("<resources><item component=\"ComponentInfo{a/.B}\" drawable=\"x\"/></resources>"))
+        assertFalse(AppFilterParser.parse(p2).tooManyTags)
+    }
+
+    @Test fun byteCapMeasuresBeforeInflating() {
+        val cap = IconPacks.MAX_APPFILTER_BYTES
+        assertTrue(IconPacks.underByteCap(ByteArrayInputStream(ByteArray(cap)), cap))
+        assertFalse(IconPacks.underByteCap(ByteArrayInputStream(ByteArray(cap + 1)), cap))
+        assertFalse(IconPacks.underByteCap(ByteArrayInputStream(ByteArray(3 * 1024 * 1024)), cap))
+    }
+
+    @Test fun unknownBoundsOnlyPassForVectors() {
+        assertTrue(IconPacks.acceptableBounds(512, 512) { fail("not asked"); null })
+        assertFalse(IconPacks.acceptableBounds(4096, 4096) { fail("not asked"); null })
+        assertTrue(IconPacks.acceptableBounds(-1, -1) { "vector" })
+        assertFalse(IconPacks.acceptableBounds(-1, -1) { "bitmap" })
+        assertFalse(IconPacks.acceptableBounds(-1, -1) { "layer-list" })
+        assertFalse(IconPacks.acceptableBounds(0, 0) { null })
+        assertFalse(IconPacks.acceptableBounds(-1, -1) { throw IllegalStateException() })
     }
 }

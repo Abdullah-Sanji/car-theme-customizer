@@ -459,6 +459,34 @@ abstract class HomeActivityTestBase {
 
     @Test fun layoutLoadFailureFallsBackToDefault() {
         HomeActivity.layoutLoader = { _, _ -> throw IllegalStateException("disk gone") }
+    @Test fun uninstallingTheSelectedPackBringsBackAppIcons() {
+        TestSupport.installApp(app, "com.waze", "com.waze.FreeMapAppActivity", "Waze")
+        val fake = FakeIconPackSource()
+        val comp = "com.waze/com.waze.FreeMapAppActivity"
+        fake.filter = AppFilterParser.Result(mapOf(comp to "w"), emptyMap())
+        val pack = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { it.eraseColor(android.graphics.Color.GREEN) }
+        fake.drawables["com.pack/w"] = android.graphics.drawable.BitmapDrawable(app.resources, pack)
+        IconPacks.source = { fake }
+        TestSupport.syncIconPackExecutor()
+        io { Prefs.load(app).iconPack = "com.pack" }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        runBackground()
+        val dock = a.findViewById<DockView>(R.id.dock)
+        fun center(): Int {
+            val b = ((dock.getChildAt(0) as ImageView).drawable as android.graphics.drawable.BitmapDrawable).bitmap
+            return b.getPixel(b.width / 2, b.height / 2)
+        }
+        assertEquals(android.graphics.Color.GREEN, center())
+        fake.throwOnAppfilter = true // the pack is gone: loading it now fails
+        TestSupport.deliverPackageChanged(app, "com.pack")
+        runBackground()
+        runBackground()
+        assertEquals(IconPacks.State.FAILED, IconPacks.state("com.pack"))
+        assertNotEquals(android.graphics.Color.GREEN, center())
+    }
+
         val a = create().start().resume().visible().get()
         runBackground()
         assertEquals(3, a.findViewById<CardGridView>(R.id.card_area).childCount)

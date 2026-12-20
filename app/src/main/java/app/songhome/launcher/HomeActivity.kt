@@ -525,14 +525,13 @@ class HomeActivity : Activity() {
                 val pkg = i.data?.schemeSpecificPart
                 // Our own component changed: the guard (another process) may have disabled HomeAlias.
                 if (pkg == c.packageName) checkStillHome(c.applicationContext ?: c)
-                AppCatalog.get(c).invalidate(pkg)
+                val packChanged = pkg != null && pkg == Style.iconPack
+                if (packChanged) IconPacks.drop(pkg!!) // before the refresh, so no pack icon is reused
+                AppCatalog.get(c).invalidate(if (packChanged) null else pkg)
                 dock.refresh()
                 for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
                 homeWidgets?.onPackageChanged(pkg)
-                if (pkg != null && pkg == Style.iconPack) {
-                    IconPacks.drop(pkg)
-                    IconPacks.ensureLoaded(c, pkg) { if (!isFinishing && !isDestroyed) refreshIcons() }
-                }
+                if (packChanged) IconPacks.ensureLoaded(c, pkg!!) { if (!isFinishing && !isDestroyed) refreshIcons() }
             }
         }
         registerReceiver(r, IntentFilter().apply {
