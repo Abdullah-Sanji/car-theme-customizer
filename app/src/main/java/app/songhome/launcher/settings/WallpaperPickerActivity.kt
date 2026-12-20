@@ -28,9 +28,6 @@ class WallpaperPickerActivity : Activity() {
     val adapter = Adapter()
     private var busy = false
 
-    /** A pick is being checked or copied (set until it is committed, rejected or cancelled). */
-    private var pending = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
@@ -78,14 +75,16 @@ class WallpaperPickerActivity : Activity() {
     private fun choose(file: File) {
         if (busy) return
         busy = true
-        pending = true
-        val choice = WallpaperFiles.newChoice()
+        val choice = WallpaperFiles.beginPick()
         if (VideoFiles.isVideo(file)) chooseVideo(file, choice) else choosePicture(file, choice)
     }
 
-    /** Leaving the screen (Back) with a pick still in progress cancels it: the install sees its choice is stale. */
+    /**
+     * Leaving the screen (Back) with a pick still in progress cancels it: the install sees its choice is stale.
+     * The pick in progress is process-wide state, so this also works after the picker was recreated (rotation).
+     */
     override fun onDestroy() {
-        if (isFinishing && pending) WallpaperFiles.newChoice()
+        if (isFinishing) WallpaperFiles.cancelPendingPick()
         super.onDestroy()
     }
 
@@ -94,13 +93,13 @@ class WallpaperPickerActivity : Activity() {
         val ctx = applicationContext
         WallpaperFiles.run(onError = { t ->
             busy = false
-            pending = false
+            WallpaperFiles.endPick(choice)
             if (t !is WallpaperCancelledException && !isDestroyed) {
                 status.text = "Could not use ${file.name} (not a picture, or too big). Choose another picture."
             }
         }) {
             WallpaperFiles.install(ctx, file, choice)
-            Background.post { installed() }
+            Background.post { installed(choice) }
         }
     }
 
@@ -115,16 +114,16 @@ class WallpaperPickerActivity : Activity() {
         val decoders = VideoFiles.defaultDecoders
         WallpaperFiles.run(onError = {
             busy = false
-            pending = false
+            WallpaperFiles.endPick(choice)
             if (!isDestroyed) status.text = "Could not use ${file.name}. Choose another video."
         }) {
             val result = VideoFiles.install(ctx, file, probe, decoders, choice)
             Background.post {
                 if (result.isSuccess) {
-                    installed()
+                    installed(choice)
                 } else {
                     busy = false
-                    pending = false
+                    WallpaperFiles.endPick(choice)
                     val e = result.exceptionOrNull()
                     if (!isDestroyed && e !is WallpaperCancelledException) {
                         status.text = if (e is VideoRejectedException) e.message else "Could not use ${file.name}. Choose another video."
@@ -134,8 +133,8 @@ class WallpaperPickerActivity : Activity() {
         }
     }
 
-    private fun installed() {
-        pending = false
+    private fun installed(choice: Int) {
+        WallpaperFiles.endPick(choice)
         setResult(RESULT_OK)
         if (!isDestroyed) finish()
     }

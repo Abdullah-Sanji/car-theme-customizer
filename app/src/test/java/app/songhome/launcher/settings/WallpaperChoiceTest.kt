@@ -253,4 +253,51 @@ class WallpaperChoiceTest {
             finishInstall()
         }
     }
+
+    @Test fun mainThreadNeverWaitsForACommitInProgress() {
+        val inHook = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        WallpaperFiles.commitHook = { inHook.countDown(); go.await(15, TimeUnit.SECONDS) } // "blocked mid-rename"
+        val src = mp4("clip.mp4")
+        val choice = WallpaperFiles.newChoice()
+        val probe = blockingProbe(0) // never blocks
+        WallpaperFiles.run { result.set(VideoFiles.install(app, src, probe, allDecoders, choice)) }
+        assertTrue(inHook.await(10, TimeUnit.SECONDS))
+        val prefs = Prefs.get(app)!!
+        val t0 = System.nanoTime()
+        WallpaperFiles.newChoice()
+        WallpaperFiles.chooseDefault(app, prefs) // this test thread is the main thread
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("main must not wait for the commit ($ms ms)", ms < 2000)
+        go.countDown()
+        drainWallpaperThread()
+        assertTrue(result.get().isSuccess) // it had passed its check before the bump
+        assertNull(prefs.wallpaperPath) // the queued Default step undoes it
+        assertFalse(prefs.wallpaperIsVideo)
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
+    }
+
+    @Test fun backStillCancelsAfterThePickerIsRecreated() {
+        val src = mp4("clip.mp4")
+        val storage = File(tmp.root, "storage").apply { mkdirs() }
+        File(storage, "ABCD-1234").mkdirs()
+        src.copyTo(File(storage, "ABCD-1234/clip.mp4"))
+        WallpaperFiles.factory = { WallpaperFiles(storage, File(tmp.root, "Pictures")) }
+        VideoFiles.defaultProbe = blockingProbe(1)
+        VideoFiles.defaultDecoders = allDecoders
+        val c = TestSupport.track(Robolectric.buildActivity(WallpaperPickerActivity::class.java).setup())
+        waitUntil("list shown") { c.get().adapter.count == 1 }
+        val first = c.get()
+        first.list.performItemClick(first.adapter.getView(0, null, first.list), 0, 0)
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        c.recreate() // rotation: a new instance, the install keeps running
+        val second = c.get()
+        assertNotSame(first, second)
+        second.finish() // Back in the new instance
+        c.pause().stop().destroy()
+        finishInstall()
+        assertFalse(File(filesDir, VideoFiles.STORED_NAME).exists())
+        assertNull(Prefs.get(app)!!.wallpaperPath)
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.endsWith(".tmp") })
+    }
 }

@@ -101,34 +101,64 @@ open class WallpaperFiles(
 
         // ---- last choice wins -------------------------------------------------------------------------
 
-        /** Guards [choiceGeneration] together with the prefs write that commits a choice. */
-        private val choiceLock = Any()
-
-        @Volatile
-        private var choiceGeneration = 0
+        private val choiceGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
         /**
          * Every user choice (a pick start, Default, leaving the picker mid-install) takes a new generation.
          * An install commits only if its generation is still current; otherwise it deletes its temp and reports
-         * cancelled. Any thread; the lock is held for an increment only.
+         * cancelled. Lock-free: safe on the main thread, which must never wait for file work.
          */
-        fun newChoice(): Int = synchronized(choiceLock) { ++choiceGeneration }
+        fun newChoice(): Int = choiceGeneration.incrementAndGet()
 
-        fun isCurrent(choice: Int): Boolean = choice == choiceGeneration
+        fun isCurrent(choice: Int): Boolean = choice == choiceGeneration.get()
 
-        /** "Default wallpaper": a new choice and the prefs reset, atomic with respect to an install's commit. Returns the choice. */
-        fun chooseDefault(prefs: Prefs): Int = synchronized(choiceLock) {
-            val c = ++choiceGeneration
+        /**
+         * "Default wallpaper". Main thread safe (no lock, no file work): takes a new choice and resets the prefs
+         * (apply semantics). Then, on the wallpaper executor (after any install in flight): if still the last
+         * choice, resets the prefs again (an install that committed in the window between its check and the
+         * bump may have written them) and deletes the stored files. Returns the choice.
+         */
+        fun chooseDefault(ctx: Context, prefs: Prefs): Int {
+            val c = newChoice()
             prefs.setWallpaper(null, isVideo = false)
-            c
+            val appCtx = ctx.applicationContext
+            run {
+                if (isCurrent(c)) {
+                    prefs.setWallpaper(null, isVideo = false)
+                    deleteStored(appCtx)
+                }
+            }
+            return c
         }
+
+        // ---- the pick in progress (process-wide, so a rotated picker can still cancel it) -----------------
+
+        @Volatile
+        private var pendingChoice = 0
+
+        /** A new pick: takes a choice and remembers it as the one in progress. */
+        fun beginPick(): Int = newChoice().also { pendingChoice = it }
+
+        /** The pick [choice] is over (committed, rejected, failed or cancelled). A newer pending pick is left alone. */
+        fun endPick(choice: Int) { if (pendingChoice == choice) pendingChoice = 0 }
+
+        /** Back: cancels the pick in progress, if any, by taking a newer choice. */
+        fun cancelPendingPick() {
+            if (pendingChoice != 0) {
+                pendingChoice = 0
+                newChoice()
+            }
+        }
+
+        /** Test hook: runs inside [commit], under [installLock], before the rename. */
+        @Volatile
+        internal var commitHook: (() -> Unit)? = null
 
         /** Runs [action] under [installLock] if [choice] (when given) is still current; else throws [WallpaperCancelledException]. */
         internal fun <T> commit(choice: Int?, action: () -> T): T = synchronized(installLock) {
-            synchronized(choiceLock) {
-                if (choice != null && choice != choiceGeneration) throw WallpaperCancelledException()
-                action()
-            }
+            if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+            commitHook?.invoke()
+            action()
         }
 
         // ---- temp files -------------------------------------------------------------------------------
@@ -194,6 +224,8 @@ open class WallpaperFiles(
             changedThisProcess = false
             startupReconcileEnabled = false
             executor = thread
+            pendingChoice = 0
+            commitHook = null
             synchronized(activeTemps) { activeTemps.clear() }
         }
 
@@ -243,6 +275,7 @@ open class WallpaperFiles(
             val target = File(dir, storedName)
             synchronized(installLock) { deleteStaleTemps(dir) }
             if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+            val prefs = if (choice != null) Prefs.get(ctx) ?: Prefs.load(ctx) else null // disk read: before the lock
             val tmp = createTemp(dir, "$storedName.")
             try {
                 copyUnlessCancelled(source, tmp, choice)
@@ -255,10 +288,7 @@ open class WallpaperFiles(
                     }
                     File(dir, otherName).delete()
                     changedThisProcess = true
-                    if (choice != null) {
-                        val prefs = Prefs.get(ctx) ?: Prefs.load(ctx)
-                        prefs.setWallpaper(target.absolutePath, isVideo)
-                    }
+                    prefs?.setWallpaper(target.absolutePath, isVideo)
                 }
             } finally {
                 releaseTemp(tmp)

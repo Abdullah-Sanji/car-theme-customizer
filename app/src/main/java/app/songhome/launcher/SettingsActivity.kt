@@ -287,9 +287,7 @@ class SettingsActivity : Activity() {
 
     private fun defaultWallpaper() {
         val prefs = Prefs.get(this) ?: return
-        WallpaperFiles.chooseDefault(prefs) // also supersedes any install still in progress
-        val ctx = applicationContext
-        WallpaperFiles.run { WallpaperFiles.deleteStored(ctx) }
+        WallpaperFiles.chooseDefault(applicationContext, prefs) // also supersedes any install in progress
         refreshLook()
     }
 

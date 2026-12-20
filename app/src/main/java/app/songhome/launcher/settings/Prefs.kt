@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class Prefs private constructor(private val sp: SharedPreferences, private val flagSp: SharedPreferences) {
 
+    private val flagLock = Any()
+
     @Volatile
     private var inFlight: Boolean = flagSp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
 
@@ -45,9 +47,13 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
     var videoAttemptInFlight: Boolean
         get() = inFlight
         set(v) {
-            if (v == inFlight) return
-            inFlight = v
-            flagExecutor.execute { flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, v).commit() }
+            // Compare, set and enqueue are one step, so queued writes always end with the latest value.
+            // The lock is never held across IO: the commit runs on the flag thread.
+            synchronized(flagLock) {
+                if (v == inFlight) return
+                inFlight = v
+                flagExecutor.execute { flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, v).commit() }
+            }
         }
 
     /**
