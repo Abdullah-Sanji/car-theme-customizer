@@ -28,9 +28,9 @@ Going back to v0.4 is safe. v0.4 ignores the new settings and the new card field
 - No main-thread disk, binder or picture decoding (debug StrictMode was on during the emulator run).
 
 ## Tests
-- 1113 unit and Robolectric tests (landscape and portrait), 0 failures, 0 skipped; Android lint (release) clean. New end-to-end tests: `styleFlow` (corner, font, icon shape, one navy card and a scene survive a restart; Reset style restores defaults and keeps the card colour) and `UpgradeFromV04Test` (v0.4 layout with Places and Prayer cards and v0.4 prefs: same card colours, default style signature, no scene, files byte-identical after start).
+- 1123 unit and Robolectric tests (landscape and portrait), 0 failures, 0 skipped; Android lint (release) clean. New end-to-end tests: `styleFlow` (corner, font, icon shape, one navy card and a scene survive a restart; Reset style restores defaults and keeps the card colour) and `UpgradeFromV04Test` (v0.4 layout with Places and Prayer cards and v0.4 prefs: same card colours, default style signature, no scene, files byte-identical after start).
 - Emulator (Android 10): see `docs/v0.5-build-decisions.md`.
 
 ## Checksum
 SHA-256 of `SongHome-v0.5.apk`:
-`1fbb47218e94b8fe17d51e31831a6bbfd6bf43747040e05e64548c760f666c40`
+`e7e014d0104df62325fcbbc9ea145aad61fd4c604cb0da51d99c80d1125d89a6`
