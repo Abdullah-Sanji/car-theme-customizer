@@ -140,6 +140,14 @@ object IconPacks {
     private class Loaded(val source: IconPackSource) {
         @Volatile var state = State.LOADING
         @Volatile var filter: AppFilterParser.Result? = null
+        /** Callers that asked while LOADING (a recreated Home); guarded by `synchronized(this)`. */
+        val waiters = ArrayList<() -> Unit>()
+
+        /** Sets the end state and returns everyone to tell. */
+        fun finish(st: State): List<() -> Unit> = synchronized(this) {
+            state = st
+            ArrayList(waiters).also { waiters.clear() }
+        }
     }
 
     private val defaultExecutor: Executor = Executors.newSingleThreadExecutor { r ->
@@ -187,21 +195,21 @@ object IconPacks {
         if (pkg.isEmpty()) return
         val app = ctx.applicationContext ?: ctx
         val entry = Loaded(try { source(app) } catch (t: Throwable) { return })
-        if (packs.putIfAbsent(pkg, entry) != null) return
+        val existing = packs.putIfAbsent(pkg, entry)
+        if (existing != null) {
+            // Still loading for an earlier (maybe destroyed) caller: the newest caller gets the refresh too.
+            synchronized(existing) { if (existing.state == State.LOADING) existing.waiters.add(onReady) }
+            return
+        }
+        entry.waiters.add(onReady)
         try {
             executor.execute {
                 val result = try { entry.source.appfilter(pkg) } catch (t: Throwable) { null }
-                if (result == null) {
-                    entry.state = State.FAILED
-                } else {
-                    entry.filter = result
-                    entry.state = State.READY
-                }
-                Background.post(onReady)
+                if (result != null) entry.filter = result
+                entry.finish(if (result == null) State.FAILED else State.READY).forEach { Background.post(it) }
             }
         } catch (t: Throwable) {
-            entry.state = State.FAILED
-            Background.post(onReady)
+            entry.finish(State.FAILED).forEach { Background.post(it) }
         }
     }
 

@@ -85,6 +85,10 @@ object Style {
     fun cornerPx(ctx: Context): Float = ctx.dp(corner.dp.toFloat())
 
     internal fun load(p: Prefs) {
+        try { loadUnsafe(p) } catch (e: RuntimeException) { resetForTest() } // never throw: fall back to the v0.4 look
+    }
+
+    private fun loadUnsafe(p: Prefs) {
         corner = p.cardCorner
         glow = p.cardGlow
         shadow = p.cardShadow

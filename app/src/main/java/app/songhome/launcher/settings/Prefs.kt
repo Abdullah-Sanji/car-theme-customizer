@@ -25,30 +25,30 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
     private val flagLock = Any()
 
     @Volatile
-    private var inFlight: Boolean = flagSp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
+    private var inFlight: Boolean = flagSp.safeBoolean(KEY_VIDEO_IN_FLIGHT, false)
 
     @Volatile
-    private var onScreen: Boolean = flagSp.getBoolean(KEY_VIDEO_ON_SCREEN, false)
+    private var onScreen: Boolean = flagSp.safeBoolean(KEY_VIDEO_ON_SCREEN, false)
 
     @Volatile
-    private var onScreenSince: Long = flagSp.getLong(KEY_VIDEO_ON_SCREEN_SINCE, 0L)
+    private var onScreenSince: Long = flagSp.safeLong(KEY_VIDEO_ON_SCREEN_SINCE, 0L)
 
     /** The stored wallpaper file; change it only with [setWallpaper]. */
     val wallpaperPath: String?
-        get() = sp.getString(KEY_WALLPAPER, null)
+        get() = sp.safeString(KEY_WALLPAPER, null)
 
     /** True when [wallpaperPath] is the stored video ([VideoFiles.STORED_NAME]) rather than a photo. */
     val wallpaperIsVideo: Boolean
-        get() = sp.getBoolean(KEY_WALLPAPER_IS_VIDEO, false)
+        get() = sp.safeBoolean(KEY_WALLPAPER_IS_VIDEO, false)
 
     /** Consecutive failed video playback attempts for the stored video (Task 5 counts them). */
     var videoFailures: Int
-        get() = sp.getInt(KEY_VIDEO_FAILURES, 0)
+        get() = sp.safeInt(KEY_VIDEO_FAILURES, 0)
         set(v) { if (v != videoFailures) sp.edit().putInt(KEY_VIDEO_FAILURES, v).apply() }
 
     /** Video playback given up on until a new wallpaper is picked. */
     var videoDisabled: Boolean
-        get() = sp.getBoolean(KEY_VIDEO_DISABLED, false)
+        get() = sp.safeBoolean(KEY_VIDEO_DISABLED, false)
         set(v) { if (v != videoDisabled) sp.edit().putBoolean(KEY_VIDEO_DISABLED, v).apply() }
 
     /**
@@ -101,7 +101,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
 
     /** Process deaths while the video was on screen; at the limit the video is disabled. Only [setWallpaper] resets it. */
     var videoDeaths: Int
-        get() = sp.getInt(KEY_VIDEO_DEATHS, 0)
+        get() = sp.safeInt(KEY_VIDEO_DEATHS, 0)
         set(v) { if (v != videoDeaths) sp.edit().putInt(KEY_VIDEO_DEATHS, v).apply() }
 
     /**
@@ -145,11 +145,11 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
      * when it starts; not a look change ([version] is not bumped), so a playing video is not interrupted.
      */
     var smootherVideo: Boolean
-        get() = sp.getBoolean(KEY_SMOOTHER_VIDEO, false)
+        get() = sp.safeBoolean(KEY_SMOOTHER_VIDEO, false)
         set(v) { if (v != smootherVideo) sp.edit().putBoolean(KEY_SMOOTHER_VIDEO, v).apply() }
 
     var accent: Int
-        get() = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
+        get() = sp.safeInt(KEY_ACCENT, DEFAULT_ACCENT)
         set(v) {
             sp.edit().putInt(KEY_ACCENT, v).apply()
             Palette.accent = effectiveAccent(System.currentTimeMillis())
@@ -165,59 +165,59 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
     // ---- style (v0.5): every key missing or unknown reads as the v0.4 look ----
 
     var cardCorner: Corner
-        get() = Corner.of(sp.getString(KEY_CARD_CORNER, null))
+        get() = Corner.of(sp.safeString(KEY_CARD_CORNER, null))
         set(v) = putStyle { putString(KEY_CARD_CORNER, v.key) }
 
     var cardGlow: Boolean
-        get() = sp.getBoolean(KEY_CARD_GLOW, false)
+        get() = sp.safeBoolean(KEY_CARD_GLOW, false)
         set(v) = putStyle { putBoolean(KEY_CARD_GLOW, v) }
 
     var cardShadow: Boolean
-        get() = sp.getBoolean(KEY_CARD_SHADOW, false)
+        get() = sp.safeBoolean(KEY_CARD_SHADOW, false)
         set(v) = putStyle { putBoolean(KEY_CARD_SHADOW, v) }
 
     var cardFont: Font
-        get() = Font.of(sp.getString(KEY_CARD_FONT, null))
+        get() = Font.of(sp.safeString(KEY_CARD_FONT, null))
         set(v) = putStyle { putString(KEY_CARD_FONT, v.key) }
 
     var cardTextSize: TextSize
-        get() = TextSize.of(sp.getString(KEY_CARD_TEXT_SIZE, null))
+        get() = TextSize.of(sp.safeString(KEY_CARD_TEXT_SIZE, null))
         set(v) = putStyle { putString(KEY_CARD_TEXT_SIZE, v.key) }
 
     var iconSize: IconSize
-        get() = IconSize.of(sp.getString(KEY_ICON_SIZE, null))
+        get() = IconSize.of(sp.safeString(KEY_ICON_SIZE, null))
         set(v) = putStyle { putString(KEY_ICON_SIZE, v.key) }
 
     var iconShape: IconShape
-        get() = IconShape.of(sp.getString(KEY_ICON_SHAPE, null))
+        get() = IconShape.of(sp.safeString(KEY_ICON_SHAPE, null))
         set(v) = putStyle { putString(KEY_ICON_SHAPE, v.key) }
 
     /** Show app names under icons on shortcuts cards (default on). */
     var iconLabels: Boolean
-        get() = sp.getBoolean(KEY_ICON_LABELS, true)
+        get() = sp.safeBoolean(KEY_ICON_LABELS, true)
         set(v) = putStyle { putBoolean(KEY_ICON_LABELS, v) }
 
     /** Package of the chosen icon pack, "" for none. */
     var iconPack: String
-        get() = sp.getString(KEY_ICON_PACK, "") ?: ""
+        get() = sp.safeString(KEY_ICON_PACK, "") ?: ""
         set(v) = putStyle { putString(KEY_ICON_PACK, v) }
 
     /** ""|"scene:gradient"|"scene:stars"|"scene:aurora"|"slideshow"; written by the wallpaper helpers of later tasks. */
     val wallpaperMode: String
-        get() = sp.getString(KEY_WALLPAPER_MODE, "") ?: ""
+        get() = sp.safeString(KEY_WALLPAPER_MODE, "") ?: ""
 
     /** Minutes between slideshow pictures: 1, 5, 15 or 60 (anything else reads as 5). */
     var slideshowMinutes: Int
-        get() = sp.getInt(KEY_SLIDESHOW_MINUTES, 5).takeIf { it in SLIDESHOW_MINUTES } ?: 5
+        get() = sp.safeInt(KEY_SLIDESHOW_MINUTES, 5).takeIf { it in SLIDESHOW_MINUTES } ?: 5
         set(v) = putStyle { putInt(KEY_SLIDESHOW_MINUTES, if (v in SLIDESHOW_MINUTES) v else 5) }
 
     var dayNight: Boolean
-        get() = sp.getBoolean(KEY_DAY_NIGHT, false)
+        get() = sp.safeBoolean(KEY_DAY_NIGHT, false)
         set(v) = putStyle { putBoolean(KEY_DAY_NIGHT, v) }
 
     /** The picture shown at night; change it only with [setNightWallpaper]. */
     val nightWallpaperPath: String?
-        get() = sp.getString(KEY_NIGHT_WALLPAPER, null)
+        get() = sp.safeString(KEY_NIGHT_WALLPAPER, null)
 
     /** Records (or, with null, forgets) the night picture file; Home rebuilds when it resumes. */
     fun setNightWallpaper(path: String?) {
@@ -227,7 +227,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
 
     /** Accent colour at night; 0 = same as day. */
     var nightAccent: Int
-        get() = sp.getInt(KEY_NIGHT_ACCENT, 0)
+        get() = sp.safeInt(KEY_NIGHT_ACCENT, 0)
         set(v) = putStyle { putInt(KEY_NIGHT_ACCENT, v) }
 
     /**
@@ -249,7 +249,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
 
     /** Percent of card/dock see-through, 0..90 (default 25); coerced on read and write. */
     var cardTransparency: Int
-        get() = sp.getInt(KEY_TRANSPARENCY, DEFAULT_TRANSPARENCY).coerceIn(0, MAX_TRANSPARENCY)
+        get() = sp.safeInt(KEY_TRANSPARENCY, DEFAULT_TRANSPARENCY).coerceIn(0, MAX_TRANSPARENCY)
         set(v) {
             val c = v.coerceIn(0, MAX_TRANSPARENCY)
             sp.edit().putInt(KEY_TRANSPARENCY, c).apply()
@@ -259,7 +259,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
 
     /** Show the Hijri date under the clock's date (default on). */
     var showHijri: Boolean
-        get() = sp.getBoolean(KEY_SHOW_HIJRI, true)
+        get() = sp.safeBoolean(KEY_SHOW_HIJRI, true)
         set(v) {
             if (v == showHijri) return
             sp.edit().putBoolean(KEY_SHOW_HIJRI, v).apply()
@@ -268,7 +268,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
 
     /** Days added to the calculated Hijri date, -1..1 (default 0); clamped on read and write. */
     var hijriAdjust: Int
-        get() = sp.getInt(KEY_HIJRI_ADJUST, 0).coerceIn(-1, 1)
+        get() = sp.safeInt(KEY_HIJRI_ADJUST, 0).coerceIn(-1, 1)
         set(v) {
             val c = v.coerceIn(-1, 1)
             if (c == hijriAdjust) return
@@ -277,7 +277,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         }
 
     var firstRunDone: Boolean
-        get() = sp.getBoolean(KEY_FIRST_RUN_DONE, false)
+        get() = sp.safeBoolean(KEY_FIRST_RUN_DONE, false)
         set(v) { sp.edit().putBoolean(KEY_FIRST_RUN_DONE, v).apply() }
 
     companion object {
@@ -388,7 +388,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             flagSp.all
             // Migration (v0.2.0 kept the flag in the main file): read it once, move it, remove the old key.
             if (sp.contains(KEY_VIDEO_IN_FLIGHT)) {
-                if (sp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)) flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, true).commit()
+                if (sp.safeBoolean(KEY_VIDEO_IN_FLIGHT, false)) flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, true).commit()
                 sp.edit().remove(KEY_VIDEO_IN_FLIGHT).commit()
             }
             return Prefs(sp, flagSp)
@@ -424,3 +424,12 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         }
     }
 }
+
+// A key left by another version (or a corrupt file) may hold another type; SharedPreferences then throws
+// ClassCastException. These read such a value as the default instead.
+private inline fun <T> safeRead(d: T, read: () -> T): T = try { read() } catch (e: ClassCastException) { d }
+internal fun SharedPreferences.safeString(k: String, d: String?): String? = safeRead(d) { getString(k, d) }
+internal fun SharedPreferences.safeBoolean(k: String, d: Boolean): Boolean = safeRead(d) { getBoolean(k, d) }
+internal fun SharedPreferences.safeInt(k: String, d: Int): Int = safeRead(d) { getInt(k, d) }
+internal fun SharedPreferences.safeLong(k: String, d: Long): Long = safeRead(d) { getLong(k, d) }
+internal fun SharedPreferences.safeFloat(k: String, d: Float): Float = safeRead(d) { getFloat(k, d) }

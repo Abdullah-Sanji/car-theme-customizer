@@ -370,7 +370,7 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
-        IconPacks.ensureLoaded(ctx, prefs.iconPack) { if (!isFinishing && !isDestroyed) refreshIcons() }
+        if (!safeMode) IconPacks.ensureLoaded(ctx, prefs.iconPack) { if (!isFinishing && !isDestroyed) refreshIcons() }
         // What to show behind the cards is worked out off the main thread (it looks at files); the result arrives in
         // [applyChoice], which shows the picture, runs a scene or the slideshow, and asks for the video.
         updateScene()
@@ -413,6 +413,7 @@ class HomeActivity : Activity() {
         wantedWallpaper = (c as? BackgroundChoice.Picture)?.path
         updateWallpaper()
         homeBackground?.apply(c, onScreen)
+        if (c !is BackgroundChoice.Video) stopVideo()
         considerVideo()
     }
 
@@ -661,7 +662,7 @@ class HomeActivity : Activity() {
                 dock.refresh()
                 for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
                 homeWidgets?.onPackageChanged(pkg)
-                if (packChanged) IconPacks.ensureLoaded(c, pkg!!) { if (!isFinishing && !isDestroyed) refreshIcons() }
+                if (packChanged && !safeMode) IconPacks.ensureLoaded(c, pkg!!) { if (!isFinishing && !isDestroyed) refreshIcons() }
             }
         }
         registerReceiver(r, IntentFilter().apply {

@@ -356,7 +356,7 @@ These could only be tried on an emulator (software only, no real icon packs, no 
 - [ ] **Shadow and glow.** Turn on Shadow and Border glow. Do they look good on the car's screen, in daylight and at night?
 - [ ] **Moving backgrounds.** Try Moving gradient, Starfield and Aurora. Are they smooth, and does the car stay responsive (tap an app, open the app list, rotate)? If one is jerky, tell me which and use a picture instead. Does the screen look right when you switch to reverse and back?
 - [ ] **Slideshow from a real USB stick.** Choose a folder on the stick. Does the "Copying…" count finish? Remove the stick: do the pictures keep changing and fading at the interval you chose?
-- [ ] **Night look.** Turn on **Change look at sunset** with a night picture or a night accent colour. After sunset, does the look switch by itself? Does it switch back after sunrise? (The car's time zone must be Amman.)
+- [ ] **Night look.** Turn on **Change look at sunset** with a night picture or a night accent colour. After sunset, does the look switch by itself? Does it switch back after sunrise? (The car's clock must be right; the day/night switch uses Amman time whatever time zone the car is set to.)
 - [ ] **Fonts.** Try Condensed and Serif. If they look just like Default, BYD may have removed them on the car; that is fine, but please say so.
 - [ ] **Clock faces and second time zone.** Try Analog and Flip, and a second city.
 - [ ] **Unchanged after the update.** After updating from v0.4, is your home screen exactly the same as before?

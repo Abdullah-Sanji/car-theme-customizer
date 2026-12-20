@@ -61,6 +61,20 @@ class IconPacksTest {
         assertFalse(fake.appfilterThreads.contains("main"))
     }
 
+    @Test fun callerAskingWhileLoadingAlsoGetsTheRefresh() {
+        IconPacks.source = { fake }
+        val queued = ArrayList<Runnable>()
+        IconPacks.executor = java.util.concurrent.Executor { queued.add(it) }
+        var first = 0
+        var second = 0
+        IconPacks.ensureLoaded(app, "com.pack") { first++ }
+        IconPacks.ensureLoaded(app, "com.pack") { second++ } // a recreated Home, while still loading
+        queued.forEach { it.run() }
+        TestSupport.idleMain()
+        assertEquals(1, first)
+        assertEquals(1, second)
+    }
+
     @Test fun readyCallbackOnceOnMain() {
         assertEquals(1, load())
         IconPacks.ensureLoaded(app, "com.pack") { fail("already loaded") }

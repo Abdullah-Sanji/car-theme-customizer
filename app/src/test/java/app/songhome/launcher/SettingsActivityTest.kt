@@ -242,6 +242,12 @@ abstract class SettingsActivityTestBase {
         assertNull("already granted: no prompt", shadowOf(b).lastRequestedPermission)
     }
 
+    @Test fun opensWithWrongTypedWallpaperMode() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("wallpaperMode", 7).putLong("nightWallpaperPath", 1L).commit() }
+        Prefs.resetForTest()
+        assertNotNull(open())
+    }
+
     @Test fun firstRunExtraInNewIntentAsksForPermission() {
         val c = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java).setup())
         TestSupport.idleMain()

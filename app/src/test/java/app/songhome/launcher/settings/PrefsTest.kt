@@ -453,4 +453,55 @@ class PrefsTest {
         assertEquals(0, p.nightAccent)
         assertEquals("/x/wallpaper.night", p.nightWallpaperPath)
     }
+
+    private fun raw(block: android.content.SharedPreferences.Editor.() -> Unit) = io {
+        app.getSharedPreferences(Prefs.NAME, 0).edit().apply(block).commit()
+    }
+
+    @Test fun wrongTypedStringKeyReadsAsDefault() {
+        raw { putInt("cardCorner", 3); putInt("wallpaperMode", 1); putLong("nightWallpaperPath", 4L); putBoolean("iconPack", true) }
+        val p = io { Prefs.load(app) }
+        assertEquals(Corner.MEDIUM, p.cardCorner)
+        assertEquals("", p.wallpaperMode)
+        assertNull(p.nightWallpaperPath)
+        assertEquals("", p.iconPack)
+    }
+
+    @Test fun wrongTypedIntKeyReadsAsDefault() {
+        raw { putString("slideshowMinutes", "x"); putString("nightAccent", "y"); putString("accent", "z") }
+        val p = io { Prefs.load(app) }
+        assertEquals(5, p.slideshowMinutes)
+        assertEquals(0, p.nightAccent)
+        assertEquals(0xFF3D8BFF.toInt(), p.accent)
+    }
+
+    @Test fun wrongTypedBooleanKeyReadsAsDefault() {
+        raw { putString("dayNight", "x"); putInt("iconLabels", 0); putString("cardGlow", "t"); putString("firstRunDone", "t") }
+        val p = io { Prefs.load(app) }
+        assertFalse(p.dayNight)
+        assertTrue(p.iconLabels)
+        assertFalse(p.cardGlow)
+        assertFalse(p.firstRunDone)
+    }
+
+    @Test fun wrongTypedLongKeyReadsAsDefault() {
+        val sp = app.getSharedPreferences("wrong-long", 0)
+        io { sp.edit().clear().putString("k", "x").commit() }
+        assertEquals(7L, sp.safeLong("k", 7L))
+    }
+
+    @Test fun wrongTypedFloatKeyReadsAsDefault() {
+        val sp = app.getSharedPreferences("wrong-float", 0)
+        io { sp.edit().clear().putString("k", "x").commit() }
+        assertEquals(1.5f, sp.safeFloat("k", 1.5f), 0f)
+    }
+
+    @Test fun styleLoadNeverThrowsWithWrongTypedKeys() {
+        raw { putInt("iconSize", 2); putString("cardShadow", "x") }
+        val p = io { Prefs.load(app) }
+        TestSupport.syncBackground()
+        assertEquals(IconSize.MEDIUM, Style.iconSize)
+        assertFalse(Style.shadow)
+        assertNotNull(p)
+    }
 }

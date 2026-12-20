@@ -10,17 +10,25 @@ interface FrameSource {
 
 class ChoreographerFrameSource : FrameSource {
     private val choreographer = Choreographer.getInstance()
-    private var pending: Choreographer.FrameCallback? = null
+    private var cb: ((Long) -> Unit)? = null
+    private var scheduled = false
+    private val frameCallback = Choreographer.FrameCallback { nanos ->
+        scheduled = false
+        val c = cb
+        cb = null
+        c?.invoke(nanos)
+    }
 
     override fun post(cb: (Long) -> Unit) {
         cancel()
-        val fc = Choreographer.FrameCallback { nanos -> pending = null; cb(nanos) }
-        pending = fc
-        choreographer.postFrameCallback(fc)
+        this.cb = cb
+        scheduled = true
+        choreographer.postFrameCallback(frameCallback)
     }
 
     override fun cancel() {
-        pending?.let { choreographer.removeFrameCallback(it) }
-        pending = null
+        if (scheduled) choreographer.removeFrameCallback(frameCallback)
+        scheduled = false
+        cb = null
     }
 }

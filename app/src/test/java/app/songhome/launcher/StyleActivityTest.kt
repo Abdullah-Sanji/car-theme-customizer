@@ -57,6 +57,12 @@ class StyleActivityTest {
         return c.get()
     }
 
+    @Test fun opensWithWrongTypedWallpaperMode() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("wallpaperMode", 7).putLong("nightWallpaperPath", 1L).commit() }
+        Prefs.resetForTest()
+        assertNotNull(open())
+    }
+
     private fun texts(v: View): List<TextView> =
         if (v is TextView) listOf(v)
         else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
