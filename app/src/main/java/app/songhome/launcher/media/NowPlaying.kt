@@ -7,6 +7,8 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.ui.dp
 
 /** What the music card shows. */
 sealed class NowPlayingState {
@@ -16,8 +18,21 @@ sealed class NowPlayingState {
     /** Access granted, no media session. */
     object Idle : NowPlayingState()
 
-    data class Track(val title: String, val artist: String, val art: Bitmap?, val playing: Boolean) : NowPlayingState()
+    data class Track(
+        val title: String,
+        val artist: String,
+        val art: Bitmap?,
+        val playing: Boolean,
+        val source: SourceApp? = null,
+        val positionMs: Long = -1,
+        val durationMs: Long = 0,
+        val positionAt: Long = 0,
+        val speed: Float = 1f,
+    ) : NowPlayingState()
 }
+
+/** The app that owns a media session; [component] is its launcher activity (null if it has none). */
+data class SourceApp(val pkg: String, val label: String, val component: String?, val icon: Bitmap?)
 
 /** The music card's view of media playback; tests feed states through a fake. */
 interface MediaSource {
@@ -39,6 +54,7 @@ class NowPlaying(
     context: Context,
     private val sessions: MediaSessions = SystemMediaSessions(context),
     looper: Looper = mediaLooper(),
+    private val apps: (String) -> SourceApp? = { pkg -> catalogSource(context, pkg) },
 ) : MediaSource {
     private val handler = Handler(looper)
     private val main = Handler(Looper.getMainLooper())
@@ -53,6 +69,7 @@ class NowPlaying(
     private var last: NowPlayingState? = null
     private var artSource: MediaMetadata? = null
     private var artScaled: Bitmap? = null
+    private val sourceCache = HashMap<String, SourceApp?>()
 
     /** One session with its last known metadata and state. */
     private inner class Tracked(val handle: MediaSessionHandle) : MediaSessionHandle.Listener {
@@ -115,6 +132,7 @@ class NowPlaying(
         last = null
         artSource = null
         artScaled = null
+        sourceCache.clear()
     }
 
     private fun onSessions(list: List<MediaSessionHandle>) {
@@ -155,7 +173,24 @@ class NowPlaying(
         val artist = meta?.text(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
-        publish(NowPlayingState.Track(title, artist, art(meta), pick.playing))
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 } ?: 0L
+        val st = pick.state
+        publish(
+            NowPlayingState.Track(
+                title, artist, art(meta), pick.playing, sourceOf(pick),
+                positionMs = st?.position ?: -1, durationMs = duration,
+                positionAt = st?.lastPositionUpdateTime ?: 0, speed = st?.playbackSpeed ?: 1f,
+            ),
+        )
+    }
+
+    /** Resolved once per package on the media thread (package manager work). */
+    private fun sourceOf(t: Tracked): SourceApp? {
+        val pkg = try { t.handle.packageName() } catch (e: RuntimeException) { null } ?: return null
+        if (sourceCache.containsKey(pkg)) return sourceCache[pkg]
+        val app = try { apps(pkg) } catch (e: RuntimeException) { null }
+        sourceCache[pkg] = app
+        return app
     }
 
     /** Scaled to at most [MAX_ART_PX]; recomputed only when the metadata object changes. */
@@ -191,6 +226,18 @@ class NowPlaying(
 
         private fun mediaLooper(): Looper = synchronized(this) {
             (thread ?: HandlerThread("songhome-media").apply { start() }.also { thread = it }).looper
+        }
+
+        private fun catalogSource(context: Context, pkg: String): SourceApp = try {
+            val catalog = AppCatalog.get(context)
+            val component = catalog.launchComponent(pkg)
+            if (component == null) {
+                SourceApp(pkg, pkg, null, null)
+            } else {
+                SourceApp(pkg, catalog.label(component), component, catalog.iconBlocking(component, context.dp(48f).toInt()))
+            }
+        } catch (e: RuntimeException) {
+            SourceApp(pkg, pkg, null, null)
         }
 
         /** Never upscales; keeps aspect ratio. Off the UI thread. */

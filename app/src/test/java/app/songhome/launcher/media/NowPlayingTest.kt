@@ -29,6 +29,9 @@ class NowPlayingTest {
         var listener: MediaSessionHandle.Listener? = null
         var unregistered = 0
         val calls = ArrayList<String>()
+        var pkg: String? = null
+        var pkgThrows = false
+        override fun packageName(): String? { if (pkgThrows) throw SecurityException("gone"); return pkg }
         override fun metadata(): MediaMetadata? { metadataReads++; return meta }
         override fun playbackState(): PlaybackState? { stateReads++; return state }
         override fun register(listener: MediaSessionHandle.Listener, handler: Handler) { this.listener = listener }
@@ -50,7 +53,8 @@ class NowPlayingTest {
         override fun stop() { stops++; onChanged = null }
     }
 
-    private fun meta(title: String?, artist: String? = null, art: Bitmap? = null) = MediaMetadata.Builder().apply {
+    private fun meta(title: String?, artist: String? = null, art: Bitmap? = null, duration: Long? = null) = MediaMetadata.Builder().apply {
+        duration?.let { putLong(MediaMetadata.METADATA_KEY_DURATION, it) }
         title?.let { putString(MediaMetadata.METADATA_KEY_TITLE, it) }
         artist?.let { putString(MediaMetadata.METADATA_KEY_ARTIST, it) }
         art?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
@@ -71,7 +75,9 @@ class NowPlayingTest {
         val paused = FakeHandle("a", meta("Paused song"), state(PlaybackState.STATE_PAUSED))
         val playing = FakeHandle("b", meta("Playing song", "Artist"), state(PlaybackState.STATE_PLAYING))
         started(FakeSessions(listOf(paused, playing)))
-        assertEquals(NowPlayingState.Track("Playing song", "Artist", null, true), seen.last())
+        // Position fields now come from the session state; compare the displayed ones.
+        val t = seen.last() as NowPlayingState.Track
+        assertEquals(listOf("Playing song", "Artist", null, true), listOf(t.title, t.artist, t.art, t.playing))
     }
 
     @Test fun mostRecentWhenNothingPlays() {
@@ -94,7 +100,8 @@ class NowPlayingTest {
 
     @Test fun nullMetadataIsNothingPlaying() {
         started(FakeSessions(listOf(FakeHandle("a", null, state(PlaybackState.STATE_PLAYING)))))
-        assertEquals(NowPlayingState.Track("Nothing playing", "", null, true), seen.last())
+        val t = seen.last() as NowPlayingState.Track
+        assertEquals(listOf("Nothing playing", "", null, true), listOf(t.title, t.artist, t.art, t.playing))
     }
 
     @Test fun blankTitleShowsNothingPlaying() {
@@ -200,5 +207,56 @@ class NowPlayingTest {
         np.start { seen.add(it) }
         TestSupport.idleMain()
         assertEquals("Song", (seen.last() as NowPlayingState.Track).title)
+    }
+
+    @Test fun durationAndPositionFromSession() {
+        val st = PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 83000, 1f, 1000).build()
+        started(FakeSessions(listOf(FakeHandle("a", meta("Song", duration = 225000), st))))
+        val t = seen.last() as NowPlayingState.Track
+        assertEquals(225000L, t.durationMs)
+        assertEquals(83000L, t.positionMs)
+        assertEquals(1000L, t.positionAt)
+        assertEquals(1f, t.speed, 0f)
+    }
+
+    @Test fun noDurationIsZero() {
+        started(FakeSessions(listOf(FakeHandle("a", meta("Song"), state(PlaybackState.STATE_PLAYING)))))
+        assertEquals(0L, (seen.last() as NowPlayingState.Track).durationMs)
+        started(FakeSessions(listOf(FakeHandle("a", meta("Song", duration = -1), state(PlaybackState.STATE_PLAYING)))))
+        assertEquals(0L, (seen.last() as NowPlayingState.Track).durationMs)
+    }
+
+    @Test fun sourceAppResolvedOnMediaThreadAndCached() {
+        val thread = android.os.HandlerThread("test-media").apply { start() }
+        try {
+            val threads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+            val h = FakeHandle("a", meta("Song"), state(PlaybackState.STATE_PLAYING)).also { it.pkg = "com.music" }
+            val np = NowPlaying(app, FakeSessions(listOf(h)), thread.looper) { pkg ->
+                threads.add(Thread.currentThread())
+                SourceApp(pkg, "Music", "com.music/com.music.Main", null)
+            }
+            np.start { seen.add(it) }
+            val end = System.currentTimeMillis() + 5000
+            while (h.listener == null && System.currentTimeMillis() < end) Thread.sleep(10)
+            h.listener!!.onMetadata(meta("Song 2"))
+            h.listener!!.onMetadata(meta("Song 3"))
+            while (threads.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+            Thread.sleep(300)
+            TestSupport.idleMain()
+            assertEquals(1, threads.size)
+            assertTrue(threads[0] !== Looper.getMainLooper().thread)
+            assertEquals("Song 3", (seen.last() as NowPlayingState.Track).title)
+            assertEquals(SourceApp("com.music", "Music", "com.music/com.music.Main", null), (seen.last() as NowPlayingState.Track).source)
+        } finally {
+            thread.quitSafely()
+        }
+    }
+
+    @Test fun packageNameThrowingGivesNullSource() {
+        val h = FakeHandle("a", meta("Song"), state(PlaybackState.STATE_PLAYING)).also { it.pkgThrows = true }
+        val np = NowPlaying(app, FakeSessions(listOf(h)), Looper.getMainLooper()) { error("must not be called") }
+        np.start { seen.add(it) }
+        TestSupport.idleMain()
+        assertNull((seen.last() as NowPlayingState.Track).source)
     }
 }

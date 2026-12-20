@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Outline
+import android.os.SystemClock
 import android.graphics.Typeface
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.OvalShape
@@ -31,6 +32,7 @@ import app.songhome.launcher.ui.ripple
 class MusicCardView(
     ctx: Context,
     private val source: MediaSource = NowPlaying.factory(ctx),
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : CardView(ctx) {
 
     val art = ImageView(ctx).apply {
@@ -51,6 +53,15 @@ class MusicCardView(
     val playPause = button(R.drawable.ic_play, "Play") { source.playPause() }
     val next = button(R.drawable.ic_next, "Next") { source.next() }
 
+    val sourceIcon = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+    val sourceLabel = text(16f, Palette.textSecondary).apply { visibility = View.GONE }
+    val progress = ProgressBarView(ctx).apply { visibility = View.GONE }
+    val times = text(16f, Palette.textSecondary).apply { visibility = View.GONE }
+
+    /** True when the card is big enough (outer 560 x 220 dp) for the rich layout. */
+    var rich = false
+        private set
+
     var state: NowPlayingState = NowPlayingState.Idle
         private set
 
@@ -68,8 +79,11 @@ class MusicCardView(
     private var colX = 0
 
     init {
-        listOf(art, title, artist, hint, previous, playPause, next).forEach { addView(it) }
+        listOf(art, title, artist, hint, previous, playPause, next, sourceIcon, sourceLabel, progress, times).forEach { addView(it) }
         playPause.background = ripple(-1f, playDisc)
+        art.setOnClickListener { openSource() }
+        sourceIcon.setOnClickListener { openSource() }
+        sourceLabel.setOnClickListener { openSource() }
         setOnClickListener {
             if (state == NowPlayingState.NoAccess) {
                 AppLauncher.start(context, Intent(context, SettingsActivity::class.java))
@@ -103,6 +117,50 @@ class MusicCardView(
         if (want == running) return
         running = want
         if (want) source.start(::render) else source.stop()
+        updateTicker()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!tickerWanted()) return
+            updateProgress()
+            postDelayed(this, TICK_MS)
+        }
+    }
+
+    private fun tickerWanted(): Boolean {
+        val t = state as? NowPlayingState.Track ?: return false
+        return running && rich && t.playing && t.durationMs > 0
+    }
+
+    private fun updateTicker() {
+        removeCallbacks(tick)
+        if (tickerWanted()) {
+            updateProgress()
+            postDelayed(tick, TICK_MS)
+        }
+    }
+
+    /** Position now, extrapolated from the session's last update; -1 when unknown. */
+    fun positionNow(t: NowPlayingState.Track): Long {
+        if (t.positionMs < 0) return -1
+        val moved = if (t.playing) ((clock() - t.positionAt) * t.speed).toLong() else 0L
+        return (t.positionMs + moved).coerceIn(0L, maxOf(0L, t.durationMs))
+    }
+
+    /** Only the bar and the time text change here: no layout pass. */
+    private fun updateProgress() {
+        val t = state as? NowPlayingState.Track ?: return
+        if (t.durationMs <= 0) return
+        val pos = maxOf(0L, positionNow(t))
+        progress.fraction = pos.toFloat() / t.durationMs
+        val text = formatTime(pos) + " / " + formatTime(t.durationMs)
+        if (times.text.toString() != text) times.text = text
+    }
+
+    private fun openSource() {
+        val c = (state as? NowPlayingState.Track)?.source?.component ?: return
+        AppLauncher.launch(context, c)
     }
 
     fun render(s: NowPlayingState) {
@@ -141,6 +199,15 @@ class MusicCardView(
             it.alpha = if (track != null) 1f else 0.4f
         }
         isClickable = noAccess
+        val src = track?.source
+        sourceLabel.text = src?.label ?: ""
+        if (src?.icon != null) sourceIcon.setImageBitmap(src.icon) else sourceIcon.setImageDrawable(null)
+        val clickable = src?.component != null
+        art.isClickable = clickable
+        sourceIcon.isClickable = clickable
+        sourceLabel.isClickable = clickable
+        updateProgress()
+        updateTicker()
         requestLayout()
     }
 
@@ -219,7 +286,128 @@ class MusicCardView(
         }
     }
 
+    // ---- rich layout: big art, source row, title, artist, progress + times, 80 dp buttons ----
+    private var showSource = false
+    private var showArtist = false
+    private var showProgress = false
+    private var showTimes = false
+    private var richArt = 0
+
+    private fun measureRich(w: Int, h: Int) {
+        val space = dpi(8)
+        val noAccess = hint.visibility == View.VISIBLE
+        compact = false
+        richArt = minOf(h, (w * 0.40f).toInt())
+        colX = richArt + dpi(20)
+        val col = maxOf(0, w - colX)
+        val artPad = if (artPlaceholder) richArt / 3 else 0
+        art.visibility = View.VISIBLE
+        art.setPadding(artPad, artPad, artPad, artPad)
+        art.measureExactly(richArt, richArt)
+        listOf(sourceIcon, sourceLabel, progress, times).forEach { it.visibility = View.GONE }
+        if (noAccess) {
+            hint.measureWrap(col)
+            return
+        }
+        val track = state as? NowPlayingState.Track
+        btn = dpi(80)
+        title.measureWrap(col)
+        artist.measureWrap(col)
+        showSource = track?.source != null
+        showArtist = artistWanted
+        showProgress = track != null && track.durationMs > 0
+        showTimes = showProgress
+        val barH = ProgressBarView.heightPx(context)
+        val rowH = dpi(24)
+        times.measureWrap(col)
+        sourceLabel.measureWrap(maxOf(0, col - rowH - space))
+        fun total(): Int {
+            var t = title.measuredHeight + btn + space
+            if (showSource) t += rowH + space
+            if (showArtist) t += artist.measuredHeight
+            if (showProgress) t += space + barH
+            if (showTimes) t += times.measuredHeight
+            if (showProgress) t += space
+            return t
+        }
+        // Drop order when short: source row, times, artist. The buttons stay.
+        if (total() > h) showSource = false
+        if (total() > h) showTimes = false
+        if (total() > h) showArtist = false
+        if (total() > h) btn = maxOf(minTarget, btn - (total() - h))
+        sourceIcon.visibility = if (showSource) View.VISIBLE else View.GONE
+        sourceLabel.visibility = if (showSource) View.VISIBLE else View.GONE
+        progress.visibility = if (showProgress) View.VISIBLE else View.GONE
+        times.visibility = if (showTimes) View.VISIBLE else View.GONE
+        artist.visibility = if (showArtist) View.VISIBLE else View.GONE
+        sourceIcon.measureExactly(rowH, rowH)
+        progress.measureExactly(col, barH)
+        val side = maxOf(0, (btn - dpi(40)) / 2)
+        previous.setPadding(side, side, side, side)
+        next.setPadding(side, side, side, side)
+        val mid = maxOf(0, (btn - dpi(30)) / 2)
+        playPause.setPadding(mid, mid, mid, mid)
+        listOf(previous, playPause, next).forEach { it.measureExactly(btn, btn) }
+        val disc = minOf(btn, dpi(64))
+        val inset = (btn - disc) / 2
+        playDisc.setBounds(inset, inset, inset + disc, inset + disc)
+    }
+
+    private fun layoutRich(contentH: Int) {
+        art.place(pad, pad + (contentH - richArt) / 2)
+        val x = pad + colX
+        if (hint.visibility == View.VISIBLE) {
+            hint.place(x, pad + (contentH - hint.measuredHeight) / 2)
+            return
+        }
+        val space = dpi(8)
+        val rowH = dpi(24)
+        var block = title.measuredHeight + btn + space
+        if (showSource) block += rowH + space
+        if (showArtist) block += artist.measuredHeight
+        if (showProgress) block += space + progress.measuredHeight + (if (showTimes) times.measuredHeight else 0) + space
+        var y = pad + maxOf(0, (contentH - block) / 2)
+        if (showSource) {
+            sourceIcon.place(x, y)
+            sourceLabel.place(x + rowH + space, y + (rowH - sourceLabel.measuredHeight) / 2)
+            y += rowH + space
+        }
+        title.place(x, y)
+        y += title.measuredHeight
+        if (showArtist) {
+            artist.place(x, y)
+            y += artist.measuredHeight
+        }
+        if (showProgress) {
+            y += space
+            progress.place(x, y)
+            y += progress.measuredHeight
+            if (showTimes) {
+                times.place(x, y)
+                y += times.measuredHeight
+            }
+            y += space
+        }
+        y += space
+        val iconInset = (btn - dpi(40)) / 2
+        var bx = maxOf(x - minOf(iconInset, gap), pad)
+        for (bt in listOf(previous, playPause, next)) {
+            bt.place(bx, y)
+            bx += btn
+        }
+    }
+
     override fun measureContent(w: Int, h: Int) {
+        val wasRich = rich
+        rich = (w + 2 * pad) >= dpi(560) && (h + 2 * pad) >= dpi(220)
+        if (rich) {
+            measureRich(w, h)
+            updateProgress()
+            if (!wasRich) updateTicker()
+            return
+        }
+        listOf(sourceIcon, sourceLabel, progress, times).forEach { it.visibility = View.GONE }
+        if (wasRich) updateTicker()
         compact = (w + 2 * pad) < dpi(560)
         if (compact) { measureCompact(w, h); return }
         btn = target
@@ -255,6 +443,7 @@ class MusicCardView(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val contentH = (b - t) - 2 * pad
+        if (rich) { layoutRich(contentH); return }
         if (compact) { layoutCompact(contentH); return }
         val artTop = pad + (contentH - artSize) / 2
         art.place(pad, artTop)
@@ -301,6 +490,18 @@ class MusicCardView(
     }
 
     companion object {
+        private const val TICK_MS = 1000L
+
+        /** m:ss, or h:mm:ss from one hour. */
+        fun formatTime(ms: Long): String {
+            val total = maxOf(0L, ms) / 1000
+            val h = total / 3600
+            val m = (total % 3600) / 60
+            val sec = total % 60
+            return if (h > 0) String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, sec)
+            else String.format(java.util.Locale.US, "%d:%02d", m, sec)
+        }
+
         const val NO_ACCESS = "Enable music access in Song Home Settings"
         const val IDLE = "Nothing playing"
     }

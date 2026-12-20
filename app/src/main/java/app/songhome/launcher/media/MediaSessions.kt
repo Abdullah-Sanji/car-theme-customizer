@@ -24,6 +24,8 @@ interface MediaSessionHandle {
     /** Same value for the same session across session-list updates. */
     val key: Any
 
+    /** The playing app's package (media thread). */
+    fun packageName(): String?
     fun metadata(): MediaMetadata?
     fun playbackState(): PlaybackState?
     fun register(listener: Listener, handler: Handler)
@@ -69,6 +71,7 @@ class SystemMediaSessions(context: Context) : MediaSessions {
     private class ControllerHandle(private val c: MediaController) : MediaSessionHandle {
         private var callback: MediaController.Callback? = null
         override val key: Any = c.sessionToken
+        override fun packageName(): String? = c.packageName
         override fun metadata(): MediaMetadata? = c.metadata
         override fun playbackState(): PlaybackState? = c.playbackState
         override fun register(listener: MediaSessionHandle.Listener, handler: Handler) {

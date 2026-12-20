@@ -9,6 +9,9 @@ import app.songhome.launcher.SettingsActivity
 import app.songhome.launcher.TestSupport
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.media.NowPlayingState
+import app.songhome.launcher.media.SourceApp
+import android.os.Looper
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -181,5 +184,150 @@ class MusicCardViewTest {
         assertEquals(View.VISIBLE, c.art.visibility)
         assertTrue(c.art.right <= c.title.left)
         assertTrue(c.previous.width == c.previous.height)
+    }
+
+    // ---- rich layout (v0.4) ----
+    private val density get() = activity.resources.displayMetrics.density
+    private fun dpx(v: Int) = (v * density).toInt()
+    private val src = SourceApp("com.music", "Music Player", "com.music/com.music.Main", null)
+
+    private fun track(
+        playing: Boolean = true, duration: Long = 225000, position: Long = 83000, source: SourceApp? = src,
+        positionAt: Long = 0, artist: String = "Artist",
+    ) = NowPlayingState.Track("Title", artist, null, playing, source, position, duration, positionAt, 1f)
+
+    private var now = 0L
+
+    private fun richCard(w: Int, h: Int, state: NowPlayingState, visible: Boolean = false): MusicCardView {
+        val c = MusicCardView(activity, FakeMediaSource()) { now }
+        activity.setContentView(FrameLayout(activity).apply { addView(c, w, h) })
+        TestSupport.idleMain()
+        if (visible) activity.window.decorView.dispatchWindowVisibilityChanged(View.VISIBLE)
+        c.render(state)
+        c.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, w, h)
+        return c
+    }
+
+    @Test fun richLayoutOnBigCard() {
+        val w = 1100; val h = 540
+        val c = richCard(w, h, track())
+        assertTrue(c.rich)
+        for (v in listOf(c.sourceLabel, c.sourceIcon, c.progress, c.times)) assertEquals(View.VISIBLE, v.visibility)
+        assertEquals("Music Player", c.sourceLabel.text.toString())
+        assertEquals("1:23 / 3:45", c.times.text.toString())
+        for (b in listOf(c.previous, c.playPause, c.next)) assertEquals(dpx(80), b.width)
+        assertTrue(c.art.width <= 0.4f * w)
+        assertEquals(c.art.width, c.art.height)
+        for (v in listOf(c.art, c.sourceIcon, c.sourceLabel, c.title, c.artist, c.progress, c.times, c.previous, c.playPause, c.next)) {
+            assertTrue("$v ${v.left},${v.top},${v.right},${v.bottom}", v.left >= 0 && v.top >= 0 && v.right <= w && v.bottom <= h)
+        }
+        assertTrue(c.sourceLabel.bottom <= c.title.top && c.title.bottom <= c.artist.top && c.artist.bottom <= c.progress.top)
+        assertTrue(c.progress.bottom <= c.times.top && c.times.bottom <= c.previous.top)
+        assertEquals(dpx(6), c.progress.height)
+    }
+
+    @Test fun smallCardsKeepV031Look() {
+        for ((w, h) in listOf(450 to 330, 1500 to 270)) { // 2x2 and 5x1 landscape (1500x270 px is 1000x180 dp)
+            val c = richCard(w, h, track())
+            assertFalse("$w x $h", c.rich)
+            for (v in listOf(c.sourceLabel, c.sourceIcon, c.progress, c.times)) assertEquals(View.GONE, v.visibility)
+            val min = dpx(64)
+            for (b in listOf(c.previous, c.playPause, c.next)) assertTrue(b.width >= min && b.height >= min)
+        }
+    }
+
+    @Test fun noDurationHidesProgress() {
+        val c = richCard(1100, 540, track(duration = 0))
+        assertTrue(c.rich)
+        assertEquals(View.GONE, c.progress.visibility)
+        assertEquals(View.GONE, c.times.visibility)
+        assertEquals(View.VISIBLE, c.sourceLabel.visibility)
+    }
+
+    @Test fun noSourceHidesSourceRow() {
+        val c = richCard(1100, 540, track(source = null))
+        assertEquals(View.GONE, c.sourceLabel.visibility)
+        assertEquals(View.GONE, c.sourceIcon.visibility)
+    }
+
+    @Test fun shortColumnDropsSourceThenTimesThenArtist() {
+        val full = richCard(1100, 540, track())
+        assertTrue(full.sourceLabel.visibility == View.VISIBLE && full.times.visibility == View.VISIBLE && full.artist.visibility == View.VISIBLE)
+        var sawSourceGone = false
+        var h = 540
+        while (h >= dpx(220)) {
+            val c = richCard(1100, h, track())
+            assertTrue("h=$h rich", c.rich)
+            assertEquals("h=$h buttons", View.VISIBLE, c.playPause.visibility)
+            assertTrue("h=$h buttons ${c.playPause.height}", c.playPause.height >= dpx(64) && c.playPause.bottom <= h)
+            if (c.sourceLabel.visibility == View.VISIBLE) assertEquals("h=$h source implies times", View.VISIBLE, c.times.visibility)
+            if (c.times.visibility == View.VISIBLE) assertEquals("h=$h times implies artist", View.VISIBLE, c.artist.visibility)
+            if (c.sourceLabel.visibility == View.GONE) sawSourceGone = true
+            h -= 6
+        }
+        assertTrue(sawSourceGone)
+        val shortest = richCard(1100, dpx(220), track())
+        assertEquals(View.GONE, shortest.sourceLabel.visibility)
+        assertEquals(View.VISIBLE, shortest.title.visibility)
+    }
+
+    @Test fun progressMovesWhilePlaying() {
+        now = 100_000
+        val c = richCard(1100, 540, track(position = 10_000, positionAt = 100_000), visible = true)
+        assertEquals("0:10 / 3:45", c.times.text.toString())
+        now += 5000
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertEquals("0:15 / 3:45", c.times.text.toString())
+        assertEquals(15_000f / 225_000f, c.progress.fraction, 0.001f)
+    }
+
+    @Test fun pausedTrackDoesNotTick() {
+        now = 100_000
+        val c = richCard(1100, 540, track(playing = false, position = 10_000, positionAt = 100_000), visible = true)
+        now += 5000
+        shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+        assertEquals("0:10 / 3:45", c.times.text.toString())
+    }
+
+    @Test fun tickerStopsWhenNotRunning() {
+        now = 100_000
+        val c = richCard(1100, 540, track(position = 10_000, positionAt = 100_000), visible = true)
+        c.dispatchWindowVisibilityChanged(View.GONE)
+        now += 5000
+        shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+        assertEquals("0:10 / 3:45", c.times.text.toString())
+        c.dispatchWindowVisibilityChanged(View.VISIBLE)
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertEquals("0:15 / 3:45", c.times.text.toString())
+    }
+
+    @Test fun positionNowClampsAndExtrapolates() {
+        val c = richCard(1100, 540, track())
+        now = 1000
+        assertEquals(-1L, c.positionNow(track(position = -1)))
+        assertEquals(4000L, c.positionNow(track(position = 3000, positionAt = 500).copy(speed = 2f)))
+        assertEquals(225000L, c.positionNow(track(position = 224_000, positionAt = 0)))
+        assertEquals(224_000L, c.positionNow(track(playing = false, position = 224_000, positionAt = 0)))
+    }
+
+    @Test fun formatTime() {
+        assertEquals("0:00", MusicCardView.formatTime(0))
+        assertEquals("1:23", MusicCardView.formatTime(83000))
+        assertEquals("1:02:05", MusicCardView.formatTime(3_725_000))
+    }
+
+    @Test fun tapArtOpensSourceApp() {
+        val c = richCard(1100, 540, track())
+        c.art.performClick()
+        assertEquals("com.music", shadowOf(activity).nextStartedActivity.component?.packageName)
+        c.sourceLabel.performClick()
+        assertEquals("com.music/com.music.Main", shadowOf(activity).nextStartedActivity.component?.flattenToString())
+    }
+
+    @Test fun tapArtWithoutSourceDoesNothing() {
+        val c = richCard(1100, 540, track(source = null))
+        c.art.performClick()
+        assertEquals(null, shadowOf(activity).nextStartedActivity)
     }
 }
