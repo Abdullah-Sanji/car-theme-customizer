@@ -19,6 +19,7 @@ import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.settings.VideoFiles
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.FakePlayer
+import app.songhome.launcher.ui.TestSurfaces
 import app.songhome.launcher.ui.VideoBackgroundView
 import org.junit.After
 import org.junit.Assert.*
@@ -49,6 +50,7 @@ class HomeActivityVideoTest {
     private val players = ArrayList<FakePlayer>()
     private val factoryOnMain = ArrayList<Boolean>()
     private lateinit var video: File
+    private val surfaces = TestSurfaces()
 
     @Before fun setUp() {
         TestSupport.reset()
@@ -70,6 +72,7 @@ class HomeActivityVideoTest {
 
     @After fun tearDown() {
         TestSupport.reset()
+        surfaces.releaseAll()
         NowPlaying.factory = { NowPlaying(it) }
         HomeActivity.resetForTest()
         HomeActivity.verdictProvider = { ctx ->
@@ -633,6 +636,84 @@ class HomeActivityVideoTest {
         assertTrue(players.isEmpty())
         assertEquals(View.VISIBLE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
         assertEquals(View.GONE, videoView(a).visibility)
+    }
+
+    // ---- "Smoother video" (SurfaceView) ------------------------------------------------------------
+
+    @Test fun smootherVideoPrefSelectsSurfaceMode() {
+        prefsWith { it.smootherVideo = true }
+        val c = home()
+        val v = videoView(c.get())
+        assertEquals(VideoBackgroundView.DisplayMode.SURFACE, v.displayMode)
+        runVerdict()
+        assertEquals(1, players.size)
+        surfaces.create(v.surfaceView!!)
+        runBackground()
+        val p = firstFrame()
+        assertTrue(p.playing)
+        assertTrue(v.showingVideo)
+        assertTrue(prefs().videoOnScreen)
+        assertTrue(factoryOnMain.none { it })
+        assertTrue(p.mainThreadCalls.isEmpty())
+        c.pause().stop()
+        runBackground()
+        assertTrue(p.released)
+        assertFalse(prefs().videoOnScreen)
+    }
+
+    @Test fun toggleWhilePlayingAppliesNextStart() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        val p = firstFrame()
+        val v = videoView(c.get())
+        val version = Prefs.version
+        prefs().smootherVideo = true
+        assertEquals("not a look change: Home is not rebuilt for it", version, Prefs.version)
+        c.pause().resume() // anything that runs while started must not switch or interrupt the playing video
+        advance(10_000)
+        runBackground()
+        assertEquals(VideoBackgroundView.DisplayMode.TEXTURE, v.displayMode)
+        assertFalse(p.released)
+        assertTrue(v.showingVideo)
+        assertEquals(1, players.size)
+        assertFalse(c.get().isFinishing)
+        c.pause().stop()
+        runBackground()
+        c.start().resume()
+        runBackground()
+        assertEquals(VideoBackgroundView.DisplayMode.SURFACE, v.displayMode)
+        assertEquals(2, players.size)
+        surfaces.create(v.surfaceView!!)
+        runBackground()
+        assertTrue(firstFrame().playing)
+        assertTrue(v.showingVideo)
+        // and back off: the next start is a TextureView again
+        prefs().smootherVideo = false
+        c.pause().stop()
+        runBackground()
+        surface(c.get())
+        c.start().resume()
+        runBackground()
+        assertEquals(VideoBackgroundView.DisplayMode.TEXTURE, v.displayMode)
+        assertNull(v.surfaceView)
+        assertTrue(firstFrame().playing)
+    }
+
+    @Test fun upgradeFromV02DefaultsToTexture() {
+        prefsWith()
+        io { assertFalse(app.getSharedPreferences(Prefs.NAME, 0).contains("smootherVideo")) }
+        Prefs.resetForTest()
+        Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
+        val c = home()
+        runBackground()
+        assertFalse(prefs().smootherVideo)
+        runVerdict()
+        val v = videoView(c.get())
+        assertEquals(VideoBackgroundView.DisplayMode.TEXTURE, v.displayMode)
+        assertNull(v.surfaceView)
+        assertTrue(firstFrame().playing)
+        assertTrue(v.showingVideo)
     }
 
     private fun texts(v: View): List<String> =

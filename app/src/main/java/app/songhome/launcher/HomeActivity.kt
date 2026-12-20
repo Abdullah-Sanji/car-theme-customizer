@@ -386,6 +386,11 @@ class HomeActivity : Activity() {
             }
         }
         if (!prefs.wallpaperIsVideo || prefs.wallpaperPath == null || prefs.videoDisabled) return
+        // "Smoother video" is read here, at start, before the gate is asked: no video is set up yet (the
+        // view ignores a change while one is), so toggling it never interrupts a playing video.
+        videoView?.setDisplayMode(
+            if (prefs.smootherVideo) VideoBackgroundView.DisplayMode.SURFACE else VideoBackgroundView.DisplayMode.TEXTURE
+        )
         videoRequested = true
         videoGateReg = registerGate(onAllowed = ::startVideo, onDenied = {})
     }

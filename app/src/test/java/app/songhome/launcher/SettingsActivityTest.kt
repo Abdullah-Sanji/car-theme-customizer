@@ -504,6 +504,53 @@ abstract class SettingsActivityTestBase {
         assertNull(findContaining(a, "couldn't be played"))
     }
 
+    private val smoother = "Smoother video (uses less power)"
+
+    private fun smootherSwitch(a: SettingsActivity) = find(a, smoother) as android.widget.Switch
+
+    @Test fun smootherSwitchHiddenForPhotoWallpaper() {
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper", isVideo = false)
+        val a = open()
+        assertFalse(smootherSwitch(a).isShown)
+        click(a, "Default wallpaper")
+        assertFalse("default background: still hidden", smootherSwitch(a).isShown)
+    }
+
+    @Test fun smootherSwitchShownForVideoAndPersists() {
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper.mp4", isVideo = true)
+        val a = open()
+        val sw = smootherSwitch(a)
+        assertEquals("Smoother video (uses less power)", sw.text.toString())
+        assertTrue(sw.isShown)
+        assertTrue(sw.isEnabled)
+        assertFalse("off by default", sw.isChecked)
+        sw.performClick()
+        TestSupport.idleMain()
+        assertTrue(sw.isChecked)
+        assertTrue(Prefs.get(app)!!.smootherVideo)
+        io { assertTrue(app.getSharedPreferences(Prefs.NAME, 0).getBoolean("smootherVideo", false)) }
+        // reopening shows the stored value
+        val b = open()
+        assertTrue(smootherSwitch(b).isChecked)
+        smootherSwitch(b).performClick()
+        assertFalse(Prefs.get(app)!!.smootherVideo)
+        // a new photo pick hides it again
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper", isVideo = false)
+        val c = open()
+        assertFalse(smootherSwitch(c).isShown)
+    }
+
+    @Test fun smootherSwitchDisabledUntilPrefsLoad() {
+        Prefs.resetForTest()
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        val a = open()
+        assertFalse(smootherSwitch(a).isShown)
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertFalse("no wallpaper set: hidden", smootherSwitch(a).isShown)
+    }
+
     @Test fun chooseWallpaperOpensThePicker() {
         val a = open()
         click(a, "Choose wallpaper")

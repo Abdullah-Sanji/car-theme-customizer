@@ -3,6 +3,7 @@ package app.songhome.launcher.ui
 import android.app.Activity
 import android.graphics.SurfaceTexture
 import android.os.Looper
+import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import app.songhome.launcher.TestSupport
@@ -30,6 +31,7 @@ class VideoBackgroundViewTest {
     private val events = ArrayList<String>()
     private lateinit var view: VideoBackgroundView
     private lateinit var file: File
+    private val surfaces = TestSurfaces()
 
     private val listener = object : VideoBackgroundView.Listener {
         override fun onPlaying() { events.add("playing") }
@@ -51,6 +53,8 @@ class VideoBackgroundViewTest {
         // Hand the surface back as the platform would, so it is released (no CloseGuard warning).
         view.texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
         runVideo()
+        view.surfaceView?.let { sv -> surfaces.destroy(sv, surfaces.Holder()); runVideo() }
+        surfaces.releaseAll()
         TestSupport.reset()
     }
 
@@ -340,5 +344,159 @@ class VideoBackgroundViewTest {
         assertEquals("pause", p.calls.last())
         assertFalse(p.released)
         assertTrue(p.mainThreadCalls.isEmpty())
+    }
+
+    // ---- SURFACE mode ("Smoother video") ----------------------------------------------------------
+
+    private fun surfaceMode(): SurfaceView {
+        view.setDisplayMode(VideoBackgroundView.DisplayMode.SURFACE)
+        idle()
+        return view.surfaceView!!
+    }
+
+    @Test fun surfaceModePlaysAndStaysHiddenUntilFirstFrame() {
+        val sv = surfaceMode()
+        assertEquals(VideoBackgroundView.DisplayMode.SURFACE, view.displayMode)
+        assertNull("the TextureView leaves the hierarchy", view.texture.parent)
+        assertSame(view, sv.parent)
+        view.play(file, listener)
+        idle()
+        assertEquals(View.VISIBLE, view.visibility)
+        assertEquals("VISIBLE so its surface exists", View.VISIBLE, sv.visibility)
+        assertTrue("no bigger than 1x1 before the first frame", sv.width <= 1 && sv.height <= 1)
+        surfaces.create(sv)
+        runVideo()
+        val p = players.single()
+        p.callbacks!!.onVideoSize(1920, 1080)
+        p.callbacks!!.onPrepared()
+        runVideo()
+        assertTrue(p.playing)
+        assertNotNull(p.surface)
+        idle()
+        assertFalse(view.showingVideo)
+        assertTrue("started, no frame yet: still 1x1", sv.width <= 1 && sv.height <= 1)
+        assertTrue(events.isEmpty())
+        p.callbacks!!.onRenderingStart()
+        idle()
+        assertEquals(listOf("playing"), events)
+        assertTrue(view.showingVideo)
+        // laid out center-cropped: covers the whole view, 16:9 kept
+        assertTrue("${sv.width}x${sv.height} covers ${view.width}x${view.height}", sv.width >= view.width && sv.height >= view.height)
+        assertTrue(sv.width == view.width || sv.height == view.height)
+        assertEquals(1920f / 1080f, sv.width.toFloat() / sv.height, 0.01f)
+        assertTrue(p.mainThreadCalls.isEmpty())
+    }
+
+    @Test fun surfaceModeStartsWhenSurfaceArrivesAfterPrepare() {
+        val sv = surfaceMode()
+        view.play(file, listener)
+        idle()
+        runVideo()
+        players.single().callbacks!!.onPrepared()
+        runVideo()
+        assertFalse(players.single().calls.contains("start"))
+        surfaces.create(sv)
+        runVideo()
+        assertTrue(players.single().playing)
+    }
+
+    @Test fun surfaceModeSurfaceLossEndsSession() {
+        val sv = surfaceMode()
+        val ended = ArrayList<String>()
+        view.play(file, object : VideoBackgroundView.Listener {
+            override fun onPlaying() { ended.add("playing") }
+            override fun onFailed(reason: String) { ended.add("failed") }
+            override fun onEnded() { ended.add("ended") }
+        })
+        idle()
+        val holder = surfaces.create(sv)
+        runVideo()
+        val p = players.single()
+        p.callbacks!!.onPrepared()
+        runVideo()
+        p.callbacks!!.onRenderingStart()
+        idle()
+        surfaces.destroy(sv, holder)
+        assertFalse("released on the video thread", p.released)
+        runVideo()
+        assertTrue(p.released)
+        assertTrue(p.mainThreadCalls.isEmpty())
+        assertFalse(view.active)
+        assertFalse(view.showingVideo)
+        assertEquals(View.GONE, view.visibility)
+        assertEquals(listOf("playing", "ended"), ended)
+        // late callbacks from the dead player change nothing
+        p.callbacks!!.onError(1, 0)
+        p.callbacks!!.onRenderingStart()
+        idle()
+        assertEquals(listOf("playing", "ended"), ended)
+    }
+
+    @Test fun surfaceModeCenterCropSizesChildLargerThanParent() {
+        // A 1080x1920 (portrait) parent for this test.
+        val a = view.context as Activity
+        val host = FrameLayout(a)
+        (view.parent as FrameLayout).removeView(view)
+        host.addView(view, FrameLayout.LayoutParams(1080, 1920))
+        a.setContentView(FrameLayout(a).apply { addView(host, FrameLayout.LayoutParams(1080, 1920)) })
+        idle()
+        val sv = surfaceMode()
+        view.play(file, listener)
+        idle()
+        surfaces.create(sv)
+        runVideo()
+        val p = players.single()
+        p.callbacks!!.onVideoSize(1920, 1080)
+        p.callbacks!!.onPrepared()
+        runVideo()
+        p.callbacks!!.onRenderingStart()
+        idle()
+        assertEquals(1080, view.width)
+        assertEquals(1920, view.height)
+        assertTrue("width ${sv.width}", sv.width >= 1080 * 1920 / 1080)
+        assertEquals(1920, sv.height)
+        assertEquals(1920f / 1080f, sv.width.toFloat() / sv.height, 0.01f) // aspect kept
+        assertEquals("centred", 540f, sv.left + sv.width / 2f, 1f)
+        assertTrue(sv.left < 0 && sv.right > 1080)
+        assertTrue("the parent clips it", view.clipChildren)
+    }
+
+    @Test fun centerCropSizeCoversTheViewAndKeepsAspect() {
+        assertEquals(3414 to 1920, centerCropSize(1080, 1920, 1920, 1080)) // landscape video, portrait screen
+        assertEquals(1920 to 3414, centerCropSize(1920, 1080, 1080, 1920)) // portrait video, landscape screen
+        assertEquals(1920 to 1080, centerCropSize(1920, 1080, 1280, 720)) // same aspect: exactly the view
+        assertEquals(1920 to 1080, centerCropSize(1920, 984, 1920, 1080))
+        val mp = FrameLayout.LayoutParams.MATCH_PARENT
+        assertEquals(mp to mp, centerCropSize(0, 0, 1920, 1080))
+        assertEquals(mp to mp, centerCropSize(1920, 1080, 0, 0))
+    }
+
+    @Test fun setDisplayModeIgnoredWhileSessionActive() {
+        view.play(file, listener)
+        view.setDisplayMode(VideoBackgroundView.DisplayMode.SURFACE)
+        idle()
+        assertEquals(VideoBackgroundView.DisplayMode.TEXTURE, view.displayMode)
+        assertNull(view.surfaceView)
+        assertSame(view, view.texture.parent)
+        view.release()
+        runVideo()
+        view.setDisplayMode(VideoBackgroundView.DisplayMode.SURFACE)
+        assertEquals(VideoBackgroundView.DisplayMode.SURFACE, view.displayMode)
+    }
+
+    @Test fun switchBackToTextureRemovesSurfaceView() {
+        val sv = surfaceMode()
+        view.setDisplayMode(VideoBackgroundView.DisplayMode.TEXTURE)
+        idle()
+        assertEquals(VideoBackgroundView.DisplayMode.TEXTURE, view.displayMode)
+        assertNull(view.surfaceView)
+        assertNull(sv.parent)
+        assertSame(view, view.texture.parent)
+        assertEquals(1, view.childCount)
+        // and the TextureView path still plays
+        val p = playToFirstFrame()
+        assertTrue(p.playing)
+        assertTrue(view.showingVideo)
+        assertEquals(1f, view.texture.alpha)
     }
 }

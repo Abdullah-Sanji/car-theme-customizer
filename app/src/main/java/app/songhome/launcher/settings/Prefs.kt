@@ -96,6 +96,14 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         changed()
     }
 
+    /**
+     * "Smoother video": draw the video wallpaper with a SurfaceView instead of a TextureView. Read by Home
+     * when it starts; not a look change ([version] is not bumped), so a playing video is not interrupted.
+     */
+    var smootherVideo: Boolean
+        get() = sp.getBoolean(KEY_SMOOTHER_VIDEO, false)
+        set(v) { if (v != smootherVideo) sp.edit().putBoolean(KEY_SMOOTHER_VIDEO, v).apply() }
+
     var accent: Int
         get() = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
         set(v) {
@@ -128,6 +136,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_VIDEO_IN_FLIGHT = "videoAttemptInFlight"
         private const val KEY_VIDEO_ON_SCREEN = "videoOnScreen"
         private const val KEY_VIDEO_DEATHS = "videoDeaths"
+        private const val KEY_SMOOTHER_VIDEO = "smootherVideo"
         private const val KEY_ACCENT = "accent"
         private const val KEY_TRANSPARENCY = "cardTransparency"
         const val DEFAULT_TRANSPARENCY = 25

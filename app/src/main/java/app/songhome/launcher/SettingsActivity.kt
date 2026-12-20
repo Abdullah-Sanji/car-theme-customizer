@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
 import app.songhome.launcher.safety.HomeSwitch
@@ -48,6 +49,7 @@ class SettingsActivity : Activity() {
     private lateinit var wallpaperText: TextView
     private lateinit var transparencyLabel: TextView
     private lateinit var transparencyBar: SeekBar
+    private lateinit var smootherSwitch: Switch
     private val swatches = ArrayList<Pair<Int, View>>()
     private lateinit var byd: TextView
     private lateinit var song: TextView
@@ -189,6 +191,9 @@ class SettingsActivity : Activity() {
             prefs.wallpaperIsVideo -> "A video is set."
             else -> "A picture is set."
         }
+        // Only meaningful while a video is the wallpaper; applies the next time Home starts.
+        smootherSwitch.visibility = if (prefs?.wallpaperIsVideo == true) View.VISIBLE else View.GONE
+        smootherSwitch.isChecked = prefs?.smootherVideo == true
         val accent = prefs?.accent ?: Palette.accent
         for ((color, v) in swatches) v.background = swatch(color, color == accent)
         val t = prefs?.cardTransparency ?: Prefs.DEFAULT_TRANSPARENCY
@@ -361,6 +366,18 @@ class SettingsActivity : Activity() {
         needsPrefs.add(chooseBtn)
         needsPrefs.add(defaultBtn)
         look.addView(row(null, chooseBtn, defaultBtn))
+        smootherSwitch = Switch(this).apply {
+            text = SMOOTHER_VIDEO
+            textSize = 22f
+            setTextColor(Palette.textPrimary)
+            minHeight = dpi(72)
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
+            )
+            setOnClickListener { Prefs.get(this@SettingsActivity)?.smootherVideo = isChecked }
+        }
+        needsPrefs.add(smootherSwitch)
+        look.addView(smootherSwitch.apply { visibility = View.GONE }, rowLp())
         look.addView(text("Accent colour", 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
         val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         for (p in Prefs.ACCENTS) {
@@ -492,6 +509,8 @@ class SettingsActivity : Activity() {
         private const val REQ_WALLPAPER = 2
         /** Shown while Home has given up on the stored video (two failed plays in a row). */
         const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
+        /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
+        const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
         private val PROBLEM = 0xFFFF5A5F.toInt()
 
         /** Package of the activity HOME currently resolves to (null if none). Test seam. */
