@@ -23,6 +23,8 @@ object TestSupport {
     fun syncBackground() {
         Background.executor = Executor { r -> Thread(r).apply { start(); join() } }
         app.songhome.launcher.settings.VideoFiles.executor = Background.executor
+        app.songhome.launcher.settings.WallpaperFiles.executor = Background.executor
+        Background.switchExecutor = Background.executor
     }
 
     private val controllers = ArrayList<ActivityController<*>>()
@@ -54,6 +56,8 @@ object TestSupport {
         AppCatalog.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
         app.songhome.launcher.settings.Prefs.resetForTest()
+        // The in-flight flag is committed on a real thread, finished before the call returns (never on main).
+        app.songhome.launcher.settings.Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
         app.songhome.launcher.settings.WallpaperFiles.factory = { app.songhome.launcher.settings.WallpaperFiles() }
         app.songhome.launcher.settings.VideoFiles.resetForTest()
         app.songhome.launcher.settings.WallpaperFiles.resetForTest()

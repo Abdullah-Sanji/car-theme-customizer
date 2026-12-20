@@ -116,4 +116,75 @@ class PrefsTest {
         TestSupport.idleMain()
         assertEquals(2, called)
     }
+
+    // ---- the in-flight flag lives in its own file, committed off the main thread ----------------------
+
+    private fun flagFile() = app.getSharedPreferences(Prefs.FLAG_NAME, 0)
+
+    @Test fun inFlightFlagIsStoredInItsOwnFileNotTheMainPrefs() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        p.videoAttemptInFlight = true
+        assertTrue(p.videoAttemptInFlight)
+        assertTrue(io { flagFile().getBoolean("videoAttemptInFlight", false) })
+        assertFalse(io { app.getSharedPreferences(Prefs.NAME, 0).contains("videoAttemptInFlight") })
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        assertTrue("a stale flag is seen after a restart", io { Prefs.load(app) }.videoAttemptInFlight)
+    }
+
+    @Test fun inFlightFlagIsWrittenOnAnotherThreadAndOnlyOnChange() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        val ran = ArrayList<Pair<Runnable, String?>>()
+        Prefs.flagExecutor = java.util.concurrent.Executor { ran.add(it to null) }
+        p.videoAttemptInFlight = false // unchanged: nothing queued
+        assertEquals(0, ran.size)
+        p.videoAttemptInFlight = true
+        p.videoAttemptInFlight = true // unchanged again
+        assertEquals(1, ran.size)
+        assertTrue("visible at once, before the write ran", p.videoAttemptInFlight)
+        io { assertFalse(flagFile().getBoolean("videoAttemptInFlight", false)) }
+        io { ran[0].first.run() }
+        assertTrue(io { flagFile().getBoolean("videoAttemptInFlight", false) })
+        p.setWallpaper(null, false) // a new pick clears it
+        assertEquals(2, ran.size)
+        assertFalse(p.videoAttemptInFlight)
+    }
+
+    @Test fun setWallpaperDoesNotQueueAFlagWriteWhenAlreadyClear() {
+        io { flagFile().edit().clear().commit() }
+        val p = io { Prefs.load(app) }
+        var n = 0
+        Prefs.flagExecutor = java.util.concurrent.Executor { n++ }
+        p.setWallpaper("/x", true)
+        assertEquals(0, n)
+    }
+
+    @Test fun oldInFlightKeyInTheMainPrefsIsMigratedOnceAndRemoved() {
+        io {
+            flagFile().edit().clear().commit()
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear().putBoolean("videoAttemptInFlight", true).commit()
+        }
+        val p = io { Prefs.load(app) }
+        assertTrue(p.videoAttemptInFlight)
+        io {
+            assertFalse(app.getSharedPreferences(Prefs.NAME, 0).contains("videoAttemptInFlight"))
+            assertTrue(flagFile().getBoolean("videoAttemptInFlight", false))
+        }
+        // Cleared later, a second load does not bring the old value back.
+        p.videoAttemptInFlight = false
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        assertFalse(io { Prefs.load(app) }.videoAttemptInFlight)
+    }
+
+    @Test fun unchangedFailureAndDisabledValuesAreNotWritten() {
+        val p = io { Prefs.load(app) }
+        p.videoFailures = 0
+        p.videoDisabled = false
+        io { assertFalse(app.getSharedPreferences(Prefs.NAME, 0).contains("videoFailures")) }
+        p.videoFailures = 1
+        io { assertEquals(1, app.getSharedPreferences(Prefs.NAME, 0).getInt("videoFailures", 0)) }
+    }
 }

@@ -70,7 +70,7 @@ In Song Home Settings, under Look, there is a **Card transparency** slider. It g
 1. Press and hold on the home screen to start editing.
 2. Tap **Layouts** at the top. It offers **Classic** and **Frame**.
    - **Classic** is the original layout: clock, music and shortcuts.
-   - **Frame** puts a clock and a shortcuts card on the left, and a music card and a shortcuts card on the right, with the middle left open so a video wallpaper shows through.
+   - **Frame** puts a clock and a shortcuts card on the left, and a music card and a shortcuts card on the right, with the middle left open so a video wallpaper shows through. In the portrait (tall) orientation Frame is different: a one-row clock across the top, a one-row shortcuts strip under it, and the music card at the bottom, with only one shortcuts card.
 3. Song Home asks: "Replace this screen's layout?". Tap **Replace** to go ahead or **Cancel** to keep what you have.
 
 Good to know:
@@ -80,7 +80,7 @@ Good to know:
 - After that, everything is still fully editable: move, resize, remove and add cards, and choose the apps on the shortcuts cards, just as before.
 
 ### Installing over v0.1
-v0.2 installs over v0.1 without uninstalling. It keeps your layouts, wallpaper, accent colour and settings. It is signed with the same key as v0.1, so the car accepts it as an update (see section 4).
+v0.2 installs over v0.1 without uninstalling. It keeps your layouts, wallpaper, accent colour and settings. One thing looks different: after the update the cards and the dock are 25% see-through by default. If you want exactly the v0.1 look, open Settings and set **Card transparency** to 0%. It is signed with the same key as v0.1, so the car accepts it as an update (see section 4).
 
 ## 3. Before you start
 
@@ -188,7 +188,7 @@ These could only be tried on an emulator, not on the car, so please look at them
 
 - [ ] **Smooth video.** Choose a 1920×1080, 30 fps video. Does it play smoothly, without stutter, and without making the screen sluggish? If it stutters, try a smaller video (1280×720).
 - [ ] **Radio and music keep playing.** Start the radio or music. Then choose a video **with sound** as the wallpaper and go to the home screen. The radio or music must not stop, pause or get quieter. (A silent video is the safe choice either way.)
-- [ ] **Video after a cold start.** Switch the car off, wait until the head unit is asleep, then switch it on and watch the home screen. The video should start. A video has 5 seconds to show its first picture; on a slow start it may give up and show the plain background. If so, it is tried again the next time you come to the home screen. Two failures in a row make Song Home stop trying (Settings shows the message).
+- [ ] **Video after a cold start.** Switch the car off, wait until the head unit is asleep, then switch it on and watch the home screen. The video should start. A video has up to about 10 seconds to start (about 5 seconds to load, then about 5 seconds to show its first picture); on a slow start it may give up and show the plain background. If so, it is tried again the next time you come to the home screen. Two failures in a row make Song Home stop trying (Settings shows the message).
 - [ ] **Rescue file still works.** Plug in the stick with `RESTORE_BYD_HOME.txt` while a video is playing. The BYD home screen must return.
 - [ ] **Reverse camera.** Shift into Reverse with a video playing. The reverse camera must still take over the screen.
 

@@ -352,7 +352,7 @@ class WallpaperPickerTest {
         // Queue background work so the in-progress state can be seen.
         val queue = java.util.ArrayDeque<Runnable>()
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        VideoFiles.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        WallpaperFiles.executor = java.util.concurrent.Executor { queue.addLast(it) }
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
         assertTrue(texts(a.window.decorView).contains("Checking video…"))
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0) // ignored while working
@@ -415,9 +415,9 @@ class WallpaperPickerTest {
         val release = java.util.concurrent.CountDownLatch(1)
         val probeThread = java.util.concurrent.atomic.AtomicReference<String>()
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        // Real executors from here on: the shared 2-thread pool and the video thread.
+        // Real executors from here on: the shared 2-thread pool and the wallpaper thread.
         Background.resetForTest()
-        VideoFiles.resetForTest()
+        WallpaperFiles.resetForTest()
         VideoFiles.defaultProbe = VideoProbe {
             probeThread.set(Thread.currentThread().name)
             release.await(10, java.util.concurrent.TimeUnit.SECONDS)
@@ -428,7 +428,7 @@ class WallpaperPickerTest {
             a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
             val deadline = System.currentTimeMillis() + 5000
             while (probeThread.get() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
-            assertEquals("songhome-video", probeThread.get())
+            assertEquals("songhome-wallpaper", probeThread.get())
             // Both pool threads are free while the probe blocks: two tasks can meet at a barrier.
             val barrier = java.util.concurrent.CyclicBarrier(3)
             repeat(2) { Background.run { barrier.await(5, java.util.concurrent.TimeUnit.SECONDS) } }

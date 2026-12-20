@@ -205,7 +205,7 @@ class SettingsActivity : Activity() {
 
     private fun useByd() {
         val ctx = applicationContext
-        Background.run {
+        Background.runSwitch {
             HomeSwitch.handBackToByd(ctx, "chosen in settings")
             Background.post { if (!isDestroyed) { setHomeMessage(""); refreshHome() } }
         }
@@ -215,7 +215,7 @@ class SettingsActivity : Activity() {
         if (busy) return
         busy = true
         val ctx = applicationContext
-        Background.run(onError = { busy = false; if (!isDestroyed) setHomeMessage("Could not switch on Song Home.") }) {
+        Background.runSwitch(onError = { busy = false; if (!isDestroyed) setHomeMessage("Could not switch on Song Home.") }) {
             // Never re-enable while the rescue file is on a USB drive: it would hand straight back.
             val blocked = RescueScanner.factory().findRescueFile() != null
             if (!blocked) {
@@ -287,9 +287,9 @@ class SettingsActivity : Activity() {
 
     private fun defaultWallpaper() {
         val prefs = Prefs.get(this) ?: return
-        prefs.setWallpaper(null, isVideo = false)
+        WallpaperFiles.chooseDefault(prefs) // also supersedes any install still in progress
         val ctx = applicationContext
-        Background.run { WallpaperFiles.deleteStored(ctx) }
+        WallpaperFiles.run { WallpaperFiles.deleteStored(ctx) }
         refreshLook()
     }
 

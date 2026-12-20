@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Re-signs the AGP release APK with apksigner using signing/keystore.properties (gitignored), with APK
 # signature schemes v1 AND v2. AGP skips v1 for minSdk >= 24 whatever enableV1Signing says, so this script
-# is the release signing step. Writes dist/SongHome-v<version>.apk and dist/SHA256SUMS.txt.
+# is the release signing step. Writes dist/SongHome-v<version>.apk and updates only its own line in dist/SHA256SUMS.txt.
 # Never prints a password: they reach apksigner through environment variables only.
 #
 # Usage: ./gradlew assembleRelease && scripts/sign-release.sh [version]   (default: versionName without ".0")
@@ -47,6 +47,16 @@ SONGHOME_KS_PASS="$(prop storePassword)" SONGHOME_KEY_PASS="$(prop keyPassword)"
   | { grep -v -E '^WARNING: META-INF/.* not protected by signature' || true; }
 mv "$TMP/signed.apk" "$OUT"
 rm -f "$OUT.idsig"
-(cd dist && sha256sum "$(basename "$OUT")" > SHA256SUMS.txt)
+# Replace (or add) only this APK's line; keep the lines of other versions.
+(cd dist && {
+  NAME="$(basename "$OUT")"
+  NEW="$(sha256sum "$NAME")"
+  if [ -f SHA256SUMS.txt ]; then
+    { grep -v -F -- "  $NAME" SHA256SUMS.txt || true; echo "$NEW"; } | sort -k2 > SHA256SUMS.tmp
+  else
+    echo "$NEW" > SHA256SUMS.tmp
+  fi
+  mv SHA256SUMS.tmp SHA256SUMS.txt
+})
 echo "Signed $OUT"
 cat dist/SHA256SUMS.txt

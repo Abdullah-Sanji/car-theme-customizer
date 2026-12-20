@@ -9,6 +9,8 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /**
  * Everything the wallpaper feature does with files. All of it is disk work: never on the main thread.
@@ -63,13 +65,86 @@ open class WallpaperFiles(
         @Volatile
         var factory: () -> WallpaperFiles = { WallpaperFiles() }
 
-        /** Serializes every change to the stored wallpaper files (photo, video, default). */
+        /**
+         * Serializes the short critical sections that change the stored wallpaper files: the final rename plus the
+         * prefs update of an install, deletes, and reconcile. Never held while copying or probing a video.
+         */
         internal val installLock = Any()
 
+        private val thread: Executor = Executors.newSingleThreadExecutor { r ->
+            Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                r.run()
+            }, "songhome-wallpaper").apply { isDaemon = true }
+        }
+
         /**
-         * Removes leftovers of installs that died mid-copy, of both kinds ("wallpaper.*.tmp" and
-         * "wallpaper.mp4.*.tmp"). Call with [installLock] held (installs are serialized, so none is in flight).
+         * Where every wallpaper file mutation runs (video install, photo install, Default wallpaper's delete,
+         * startup reconcile): one serial thread of its own, so a slow copy never holds the shared
+         * [app.songhome.launcher.Background] pool and never delays the video player's thread. Test seam;
+         * restored by [resetForTest].
          */
+        @Volatile
+        var executor: Executor = thread
+
+        /** Like [app.songhome.launcher.Background.run], on [executor]: if [task] throws, [onError] runs on the main thread. */
+        fun run(onError: ((Throwable) -> Unit)? = null, task: () -> Unit) {
+            executor.execute {
+                try {
+                    task()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "wallpaper task failed", t)
+                    if (onError != null) app.songhome.launcher.Background.post { onError(t) }
+                }
+            }
+        }
+
+        // ---- last choice wins -------------------------------------------------------------------------
+
+        /** Guards [choiceGeneration] together with the prefs write that commits a choice. */
+        private val choiceLock = Any()
+
+        @Volatile
+        private var choiceGeneration = 0
+
+        /**
+         * Every user choice (a pick start, Default, leaving the picker mid-install) takes a new generation.
+         * An install commits only if its generation is still current; otherwise it deletes its temp and reports
+         * cancelled. Any thread; the lock is held for an increment only.
+         */
+        fun newChoice(): Int = synchronized(choiceLock) { ++choiceGeneration }
+
+        fun isCurrent(choice: Int): Boolean = choice == choiceGeneration
+
+        /** "Default wallpaper": a new choice and the prefs reset, atomic with respect to an install's commit. Returns the choice. */
+        fun chooseDefault(prefs: Prefs): Int = synchronized(choiceLock) {
+            val c = ++choiceGeneration
+            prefs.setWallpaper(null, isVideo = false)
+            c
+        }
+
+        /** Runs [action] under [installLock] if [choice] (when given) is still current; else throws [WallpaperCancelledException]. */
+        internal fun <T> commit(choice: Int?, action: () -> T): T = synchronized(installLock) {
+            synchronized(choiceLock) {
+                if (choice != null && choice != choiceGeneration) throw WallpaperCancelledException()
+                action()
+            }
+        }
+
+        // ---- temp files -------------------------------------------------------------------------------
+
+        /** Names of temps that an install in this process is still writing; the stale sweep leaves them alone. */
+        private val activeTemps = HashSet<String>()
+
+        internal fun createTemp(dir: File, prefix: String): File = synchronized(activeTemps) {
+            File.createTempFile(prefix, ".tmp", dir).also { activeTemps.add(it.name) }
+        }
+
+        internal fun releaseTemp(tmp: File) {
+            tmp.delete() // no-op after a successful move
+            synchronized(activeTemps) { activeTemps.remove(tmp.name) }
+        }
+
         /** Set (under [installLock]) once this process installed or removed a wallpaper; startup reconciliation then stands down. */
         @Volatile
         internal var changedThisProcess = false
@@ -86,7 +161,7 @@ open class WallpaperFiles(
             Prefs.whenLoaded(appCtx) {
                 if (!startupReconcileEnabled) return@whenLoaded
                 val prefs = Prefs.get(appCtx) ?: return@whenLoaded
-                app.songhome.launcher.Background.run { if (startupReconcileEnabled) reconcile(appCtx, prefs) }
+                run { if (startupReconcileEnabled) reconcile(appCtx, prefs) }
             }
         }
 
@@ -118,41 +193,91 @@ open class WallpaperFiles(
         internal fun resetForTest() {
             changedThisProcess = false
             startupReconcileEnabled = false
-        }
-
-        internal fun deleteStaleTemps(dir: File) {
-            dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
+            executor = thread
+            synchronized(activeTemps) { activeTemps.clear() }
         }
 
         /**
-         * Copies [source] into app storage as the wallpaper (unique temp file + atomic rename under a
-         * process-wide lock, so a failure or a concurrent install never damages the current wallpaper)
-         * and returns the stored file. Throws if [source] is not an image that [decode] would accept
-         * on this screen. Replaces a stored video wallpaper ([VideoFiles.STORED_NAME] is deleted).
+         * Removes leftovers of installs that died mid-copy, of both kinds ("wallpaper.*.tmp" and
+         * "wallpaper.mp4.*.tmp"), except temps an install in this process is still writing.
          */
-        fun install(ctx: Context, source: File): File = synchronized(installLock) {
+        internal fun deleteStaleTemps(dir: File) {
+            synchronized(activeTemps) {
+                dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") && f.name !in activeTemps }
+                    ?.forEach { it.delete() }
+            }
+        }
+
+        /**
+         * Copies [source] into app storage as the wallpaper and returns the stored file. Throws if [source] is not an
+         * image that [decode] would accept on this screen. Replaces a stored video wallpaper. With a [choice]
+         * (see [newChoice]) the install also records itself in prefs, and only if the choice is still current;
+         * otherwise it throws [WallpaperCancelledException]. See [installFile].
+         */
+        fun install(ctx: Context, source: File, choice: Int? = null): File {
             val dm = ctx.resources.displayMetrics
-            val dir = ctx.filesDir
-            dir.mkdirs()
-            val target = File(dir, STORED_NAME)
-            deleteStaleTemps(dir)
-            val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
-            try {
-                source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            return installFile(ctx, source, STORED_NAME, VideoFiles.STORED_NAME, isVideo = false, choice = choice) { tmp ->
                 if (plan(tmp.path, dm.widthPixels, dm.heightPixels) == null) {
                     throw IOException("not a usable image: ${source.name}")
                 }
-                try {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (e: AtomicMoveNotSupportedException) {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+
+        /**
+         * The shared install: the copy into a uniquely named temp and its [check] run OUTSIDE [installLock] (a 200 MB
+         * copy from a slow USB stick takes a minute); the lock is held only for the atomic rename, the delete of the
+         * other kind and, when [choice] is given, the prefs update. A stale [choice] aborts the copy, deletes the temp
+         * and throws [WallpaperCancelledException]. Disk work: off the main thread.
+         */
+        internal fun installFile(
+            ctx: Context,
+            source: File,
+            storedName: String,
+            otherName: String,
+            isVideo: Boolean,
+            choice: Int?,
+            check: (File) -> Unit,
+        ): File {
+            val dir = ctx.filesDir
+            dir.mkdirs()
+            val target = File(dir, storedName)
+            synchronized(installLock) { deleteStaleTemps(dir) }
+            if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+            val tmp = createTemp(dir, "$storedName.")
+            try {
+                copyUnlessCancelled(source, tmp, choice)
+                check(tmp) // what is stored is what was checked
+                commit(choice) {
+                    try {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    } catch (e: AtomicMoveNotSupportedException) {
+                        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    File(dir, otherName).delete()
+                    changedThisProcess = true
+                    if (choice != null) {
+                        val prefs = Prefs.get(ctx) ?: Prefs.load(ctx)
+                        prefs.setWallpaper(target.absolutePath, isVideo)
+                    }
                 }
             } finally {
-                tmp.delete() // no-op after a successful move
+                releaseTemp(tmp)
             }
-            File(dir, VideoFiles.STORED_NAME).delete()
-            changedThisProcess = true
-            target
+            return target
+        }
+
+        private fun copyUnlessCancelled(source: File, tmp: File, choice: Int?) {
+            source.inputStream().use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
         }
 
         const val MAX_BITMAP_BYTES = 24L * 1024 * 1024
@@ -224,3 +349,6 @@ open class WallpaperFiles(
         }
     }
 }
+
+/** An install whose choice was superseded (a newer pick, Default, or leaving the picker): nothing was changed. */
+class WallpaperCancelledException : Exception("wallpaper choice cancelled")

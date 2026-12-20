@@ -10,9 +10,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /** What [VideoProbe] found out about a video file. Width/height are as displayed (rotation applied). */
 data class VideoInfo(
@@ -169,8 +166,9 @@ object VideoFiles {
     }
 
     /**
-     * Where video checks and installs run: one dedicated thread, so a slow probe or a 200 MB copy never
-     * holds the shared [app.songhome.launcher.Background] pool. Test seam; restored by [resetForTest].
+     * Where the video player's calls run: one dedicated thread, so MediaPlayer's blocking calls never touch the main
+     * thread. Wallpaper installs do NOT run here (see [WallpaperFiles.executor]): a long copy would delay the player.
+     * Test seam; restored by [resetForTest].
      */
     @Volatile
     var executor: Executor = thread
@@ -190,40 +188,26 @@ object VideoFiles {
     fun isVideo(f: File): Boolean = f.extension.equals(EXTENSION, ignoreCase = true)
 
     /**
-     * Checks [source], copies it into app storage as [STORED_NAME] (unique temp + atomic rename under the
-     * same process-wide lock as [WallpaperFiles.install]), re-checks the copy, and deletes the stored photo
-     * wallpaper. On failure the current wallpaper is untouched; a [VideoRejectedException] carries the reason.
+     * Checks [source], copies it into app storage as [STORED_NAME] (unique temp, outside the install lock), re-checks
+     * the copy, then renames it into place and deletes the stored photo wallpaper (under the lock, see
+     * [WallpaperFiles.installFile]). With a [choice] it also records the wallpaper in prefs, and only if the choice is
+     * still current, else the result is a failure with [WallpaperCancelledException]. On failure the current wallpaper
+     * is untouched; a [VideoRejectedException] carries the reason. Run it on [WallpaperFiles.executor].
      */
     fun install(
         ctx: Context,
         source: File,
         probe: VideoProbe = defaultProbe,
         decoders: DecoderSupport = defaultDecoders,
+        choice: Int? = null,
     ): Result<File> = try {
         // Checked before copying, so a 4K or 1 GB file is rejected without copying it.
         validate(source, probe, decoders)
-        val target = synchronized(WallpaperFiles.installLock) {
-            val dir = ctx.filesDir
-            dir.mkdirs()
-            WallpaperFiles.deleteStaleTemps(dir)
-            val target = File(dir, STORED_NAME)
-            val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
-            try {
-                source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                validate(tmp, probe, decoders) // what is stored is what was checked
-                try {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                } catch (e: AtomicMoveNotSupportedException) {
-                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                }
-            } finally {
-                tmp.delete() // no-op after a successful move
+        Result.success(
+            WallpaperFiles.installFile(ctx, source, STORED_NAME, WallpaperFiles.STORED_NAME, isVideo = true, choice = choice) { tmp ->
+                validate(tmp, probe, decoders)
             }
-            File(dir, WallpaperFiles.STORED_NAME).delete()
-            WallpaperFiles.changedThisProcess = true
-            target
-        }
-        Result.success(target)
+        )
     } catch (e: Exception) {
         Log.w(WallpaperFiles.TAG, "video install failed: ${source.name}", e)
         Result.failure(e)

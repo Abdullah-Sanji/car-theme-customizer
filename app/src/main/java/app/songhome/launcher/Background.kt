@@ -26,6 +26,20 @@ object Background {
     @Volatile
     var executor: Executor = pool
 
+    private val switchPool: Executor = Executors.newSingleThreadExecutor { r ->
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            r.run()
+        }, "songhome-switch").apply { isDaemon = true }
+    }
+
+    /**
+     * Home switching ("Use BYD home screen" / "Use Song Home"): its own serial thread, so the way back to BYD's
+     * launcher never queues behind layout loads, icon work or wallpaper file work. Test seam; see [resetForTest].
+     */
+    @Volatile
+    var switchExecutor: Executor = switchPool
+
     val main: Handler = Handler(Looper.getMainLooper())
 
     /** Runs [task] off the main thread; if it throws, [onError] (if any) runs on the main thread. */
@@ -40,7 +54,19 @@ object Background {
         }
     }
 
+    /** Like [run], on [switchExecutor]. */
+    fun runSwitch(onError: ((Throwable) -> Unit)? = null, task: () -> Unit) {
+        switchExecutor.execute {
+            try {
+                task()
+            } catch (t: Throwable) {
+                android.util.Log.w("SongHome", "switch task failed", t)
+                if (onError != null) post { onError(t) }
+            }
+        }
+    }
+
     fun post(r: () -> Unit) { main.post(r) }
 
-    fun resetForTest() { executor = pool }
+    fun resetForTest() { executor = pool; switchExecutor = switchPool }
 }

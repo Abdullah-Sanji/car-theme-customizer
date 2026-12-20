@@ -4,14 +4,19 @@ import android.content.Context
 import android.content.SharedPreferences
 import app.songhome.launcher.Background
 import app.songhome.launcher.ui.Palette
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thin wrapper over `songhome_prefs`. SharedPreferences' first load is a disk read, so the file is
  * loaded once off the main thread at app start ([ensureLoading]) and the wrapper is cached; main-thread
- * code uses [get], which returns null until then (use [whenLoaded] to wait). Writes use apply().
+ * code uses [get], which returns null until then (use [whenLoaded] to wait). Writes use apply(), except the in-flight flag (see [videoAttemptInFlight]).
  */
-class Prefs private constructor(private val sp: SharedPreferences) {
+class Prefs private constructor(private val sp: SharedPreferences, private val flagSp: SharedPreferences) {
+
+    @Volatile
+    private var inFlight: Boolean = flagSp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
 
     /** The stored wallpaper file; change it only with [setWallpaper]. */
     val wallpaperPath: String?
@@ -24,17 +29,26 @@ class Prefs private constructor(private val sp: SharedPreferences) {
     /** Consecutive failed video playback attempts for the stored video (Task 5 counts them). */
     var videoFailures: Int
         get() = sp.getInt(KEY_VIDEO_FAILURES, 0)
-        set(v) { sp.edit().putInt(KEY_VIDEO_FAILURES, v).apply() }
+        set(v) { if (v != videoFailures) sp.edit().putInt(KEY_VIDEO_FAILURES, v).apply() }
 
     /** Video playback given up on until a new wallpaper is picked. */
     var videoDisabled: Boolean
         get() = sp.getBoolean(KEY_VIDEO_DISABLED, false)
-        set(v) { sp.edit().putBoolean(KEY_VIDEO_DISABLED, v).apply() }
+        set(v) { if (v != videoDisabled) sp.edit().putBoolean(KEY_VIDEO_DISABLED, v).apply() }
 
-    /** Set before a playback attempt, cleared on success or a handled failure. */
+    /**
+     * Set before a playback attempt, cleared on success or a handled failure. Lives in its own tiny file
+     * ([FLAG_NAME]) written with commit() on a background thread, so no pending apply() exists for Android's
+     * activity-stop flush to run on the main thread. The new value is visible at once; writes of an unchanged
+     * value are skipped. Callable from any thread.
+     */
     var videoAttemptInFlight: Boolean
-        get() = sp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
-        set(v) { sp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, v).apply() }
+        get() = inFlight
+        set(v) {
+            if (v == inFlight) return
+            inFlight = v
+            flagExecutor.execute { flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, v).commit() }
+        }
 
     /**
      * A new wallpaper pick (photo, video, or default when [path] is null): stores path and kind in one
@@ -46,8 +60,8 @@ class Prefs private constructor(private val sp: SharedPreferences) {
             putBoolean(KEY_WALLPAPER_IS_VIDEO, path != null && isVideo)
             putInt(KEY_VIDEO_FAILURES, 0)
             putBoolean(KEY_VIDEO_DISABLED, false)
-            putBoolean(KEY_VIDEO_IN_FLIGHT, false)
         }.apply()
+        videoAttemptInFlight = false
         changed()
     }
 
@@ -75,6 +89,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
 
     companion object {
         const val NAME = "songhome_prefs"
+        const val FLAG_NAME = "songhome_video_flag"
         private const val KEY_WALLPAPER = "wallpaperPath"
         private const val KEY_WALLPAPER_IS_VIDEO = "wallpaperIsVideo"
         private const val KEY_VIDEO_FAILURES = "videoFailures"
@@ -108,7 +123,15 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         var version: Int = 0
             private set
 
-        private fun changed() { version++ }
+        private fun changed() { synchronized(lock) { version++ } }
+
+        private val flagThread: Executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "songhome-flag").apply { isDaemon = true }
+        }
+
+        /** Where the in-flight flag is committed (serial, so writes stay in order). Test seam; see [resetForTest]. */
+        @Volatile
+        internal var flagExecutor: Executor = flagThread
 
         /** The loaded prefs, or null while the first load is still running. Safe on the main thread. */
         fun get(ctx: Context): Prefs? = synchronized(lock) { cached }
@@ -141,7 +164,14 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         private fun read(ctx: Context): Prefs {
             val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             sp.all // blocks until the file is loaded
-            return Prefs(sp)
+            val flagSp = ctx.getSharedPreferences(FLAG_NAME, Context.MODE_PRIVATE)
+            flagSp.all
+            // Migration (v0.2.0 kept the flag in the main file): read it once, move it, remove the old key.
+            if (sp.contains(KEY_VIDEO_IN_FLIGHT)) {
+                if (sp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)) flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, true).commit()
+                sp.edit().remove(KEY_VIDEO_IN_FLIGHT).commit()
+            }
+            return Prefs(sp, flagSp)
         }
 
         private fun publish(gen: Int, p: Prefs): Prefs {
@@ -165,6 +195,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
                 waiting.clear()
             }
             started.set(false)
+            flagExecutor = flagThread
             version = 0
             Palette.accent = DEFAULT_ACCENT
             Palette.cardAlpha = Palette.alphaForTransparency(DEFAULT_TRANSPARENCY)
