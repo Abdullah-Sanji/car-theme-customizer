@@ -6,7 +6,7 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-class LayoutStore(private val dir: File) {
+class LayoutStore(private val dir: File, private val lookup: app.songhome.launcher.apps.AppLookup? = null) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Never throws: missing, unreadable or corrupt files give the default layout. */
@@ -14,9 +14,9 @@ class LayoutStore(private val dir: File) {
         val f = file(o)
         val decoded = if (f.isFile) json.decodeFromString(HomeLayout.serializer(), f.readText()) else null
         if (decoded != null && LayoutEngine.isValid(decoded, GridSpec.forOrientation(o))) decoded
-        else DefaultLayouts.forOrientation(o)
+        else DefaultLayouts.forOrientation(o, DefaultLayouts.dockFor(lookup))
     } catch (e: Exception) {
-        DefaultLayouts.forOrientation(o)
+        DefaultLayouts.forOrientation(o, DefaultLayouts.dockFor(lookup))
     }
 
     /** Atomic: writes `<name>.tmp` in the same dir, then renames over the target. */

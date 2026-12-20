@@ -44,4 +44,31 @@ class DefaultLayoutsTest {
         }
         assertNotEquals(frame(Orientation.LANDSCAPE).cards.map { it.id }, frame(Orientation.LANDSCAPE).cards.map { it.id })
     }
+
+    private fun lookup(vararg launchable: String, throwing: Boolean = false) = object : app.songhome.launcher.apps.AppLookup {
+        override fun hasActivity(component: String) = false
+        override fun launchComponent(pkg: String): String? {
+            if (throwing) throw RuntimeException("boom")
+            return if (pkg in launchable) "$pkg/.Main" else null
+        }
+    }
+
+    @Test fun dockForPrefersCarSettings() {
+        val d = DefaultLayouts.dockFor(lookup("com.byd.carsettings", "com.byd.systemsettings"))
+        assertTrue("com.byd.carsettings" in d)
+        assertFalse("com.byd.systemsettings" in d)
+    }
+
+    @Test fun dockForFallsBackToSystemSettings() {
+        val d = DefaultLayouts.dockFor(lookup("com.byd.systemsettings"))
+        assertEquals(DefaultLayouts.DOCK.indexOf("com.byd.carsettings"), d.indexOf("com.byd.systemsettings"))
+        assertFalse("com.byd.carsettings" in d)
+    }
+
+    @Test fun dockForNeitherIsV030Default() = assertEquals(DefaultLayouts.DOCK, DefaultLayouts.dockFor(lookup()))
+
+    @Test fun dockForNullLookupIsV030Default() = assertEquals(DefaultLayouts.DOCK, DefaultLayouts.dockFor(null))
+
+    @Test fun dockForLookupThrowingCountsAsMissing() =
+        assertEquals(DefaultLayouts.DOCK, DefaultLayouts.dockFor(lookup("com.byd.carsettings", throwing = true)))
 }

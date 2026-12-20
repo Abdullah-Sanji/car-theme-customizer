@@ -391,7 +391,7 @@ abstract class HomeActivityTestBase {
         val a = create().start().resume().visible().get()
         val grid = a.findViewById<CardGridView>(R.id.card_area)
         val dock = a.findViewById<DockView>(R.id.dock)
-        assertSame("dock's All apps shows before the layout loads", dock.allApps, dock.getChildAt(dock.childCount - 1))
+        assertSame("dock's All apps shows before the layout loads", dock.allApps, dock.getChildAt(dock.childCount - 2))
         assertEquals(GridSpec.forOrientation(o), grid.grid)
         assertEquals(StartupState.PENDING, a.startupState) // cards do not wait for the verdict
         runBackground()
@@ -417,7 +417,7 @@ abstract class HomeActivityTestBase {
         runBackground()
         val dock = a.findViewById<DockView>(R.id.dock)
         assertEquals(listOf("Waze"), dock.apps.map { it.label })
-        assertEquals(2, dock.childCount)
+        assertEquals(3, dock.childCount)
     }
 
     @Test fun layoutLoadFailureFallsBackToDefault() {

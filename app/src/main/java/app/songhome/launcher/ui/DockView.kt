@@ -10,14 +10,15 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import app.songhome.launcher.Background
 import app.songhome.launcher.R
+import app.songhome.launcher.SettingsActivity
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.apps.ShortcutResolver
 
 /**
- * Bar along the bottom: up to [MAX_APPS] app icons (72 dp) and an "All apps" button in the last slot.
- * Slots are equally wide (a seventh of the bar) and the row is centred. Missing apps are dropped.
+ * Bar along the bottom: up to [MAX_APPS] app icons (72 dp) an "All apps" button and a Song Home settings button in the last two slots.
+ * Slots are equally wide (an eighth of the bar) and the row is centred. Missing apps are dropped.
  * In [editMode] apps get a remove button ([onRemove]) and empty slots up to [MAX_APPS] a "+" ([onAdd]);
  * icons and All apps do nothing then.
  */
@@ -34,6 +35,16 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         contentDescription = "All apps"
         scaleType = ImageView.ScaleType.FIT_CENTER
         setOnClickListener { if (!editMode) onAllApps() }
+    }
+
+    /** Opens Song Home's own settings; replaceable for tests. */
+    var onSettings: () -> Unit = { AppLauncher.start(context, Intent(context, SettingsActivity::class.java)) }
+
+    val settingsButton = ImageView(ctx).apply {
+        setImageResource(R.drawable.ic_song_settings)
+        contentDescription = "Song Home settings"
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setOnClickListener { if (!editMode) onSettings() }
     }
 
     var editMode: Boolean = false
@@ -86,6 +97,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     init {
         setBackgroundColor(Palette.dockColor())
         addView(allApps)
+        addView(settingsButton)
         tintAllApps()
     }
 
@@ -183,23 +195,27 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private fun tintAllApps() {
         allApps.imageTintList = ColorStateList.valueOf(Palette.accent)
         allApps.background = ripple(-1f, roundRect(Palette.placeholder, context.dp(20f)))
+        settingsButton.imageTintList = ColorStateList.valueOf(Palette.accent)
+        settingsButton.background = ripple(-1f, roundRect(Palette.placeholder, context.dp(20f)))
     }
 
     private var slotW = 0
-    private val slots: List<View> get() = items + addSlots + allApps
+    private val slots: List<View> get() = items + addSlots + allApps + settingsButton
     private val badgePx = dpi(64)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else barHeight
         setMeasuredDimension(w, h)
-        slotW = (w - paddingLeft - paddingRight) / (MAX_APPS + 1)
+        slotW = (w - paddingLeft - paddingRight) / (MAX_APPS + 2)
         val size = minOf(iconPx, slotW, h)
         for (v in items + addSlots) v.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
         // The All apps glyph sits inside a 72 dp rounded tile.
         val pad = size / 5
         allApps.setPadding(pad, pad, pad, pad)
         allApps.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
+        settingsButton.setPadding(pad, pad, pad, pad)
+        settingsButton.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))
         val badge = MeasureSpec.makeMeasureSpec(minOf(badgePx, h), MeasureSpec.EXACTLY)
         for (b in removeBadges) b.measure(badge, badge)
     }

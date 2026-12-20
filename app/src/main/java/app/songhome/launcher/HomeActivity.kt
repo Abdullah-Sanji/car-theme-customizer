@@ -600,7 +600,7 @@ class HomeActivity : Activity() {
         /** Reads the saved layout; runs on a background thread. Test seam. */
         @Volatile
         var layoutLoader: (Context, Orientation) -> HomeLayout = { ctx, o ->
-            LayoutStore(File(ctx.filesDir, "layouts")).load(o)
+            LayoutStore(File(ctx.filesDir, "layouts"), app.songhome.launcher.apps.AppCatalog.get(ctx)).load(o)
         }
 
         /** Test seams; tests must restore them. */

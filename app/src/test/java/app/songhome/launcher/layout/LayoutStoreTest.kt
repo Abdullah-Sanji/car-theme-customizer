@@ -64,4 +64,31 @@ class LayoutStoreTest {
             assertEquals(DefaultLayouts.forOrientation(Orientation.LANDSCAPE), s.load(Orientation.LANDSCAPE))
         }
     }
+
+    private val sysOnly = object : app.songhome.launcher.apps.AppLookup {
+        override fun hasActivity(component: String) = false
+        override fun launchComponent(pkg: String) = if (pkg == "com.byd.systemsettings") "$pkg/.Main" else null
+    }
+
+    @Test fun savedDockIsNeverChanged() {
+        val dir = tmp.newFolder("d")
+        val saved = custom.copy(dock = listOf("com.waze"))
+        LayoutStore(dir).save(Orientation.LANDSCAPE, saved)
+        assertEquals(listOf("com.waze"), LayoutStore(dir, sysOnly).load(Orientation.LANDSCAPE).dock)
+    }
+
+    @Test fun missingFileUsesLookupDefault() {
+        val d = LayoutStore(File(tmp.root, "nope"), sysOnly).load(Orientation.LANDSCAPE).dock
+        assertTrue("com.byd.systemsettings" in d)
+    }
+
+    @Test fun corruptFileUsesLookupDefault() {
+        val dir = tmp.newFolder("c")
+        File(dir, "layout-landscape.json").writeText("{not json")
+        assertTrue("com.byd.systemsettings" in LayoutStore(dir, sysOnly).load(Orientation.LANDSCAPE).dock)
+    }
+
+    @Test fun noLookupKeepsV030Default() {
+        assertEquals(DefaultLayouts.DOCK, LayoutStore(File(tmp.root, "x")).load(Orientation.LANDSCAPE).dock)
+    }
 }
