@@ -68,6 +68,9 @@ class EditController(
     var editing = false
         private set
 
+    /** Called after edit mode was left (Done, Back, HOME, stop): Home applies a day/night change it held back. */
+    var onExit: (() -> Unit)? = null
+
     /** The "+ Add card" popup while it is open. */
     var addMenu: PopupWindow? = null
         private set
@@ -151,6 +154,7 @@ class EditController(
             v.foreground = null
             (v as? CardView)?.onEditModeChanged(false)
         }
+        onExit?.invoke()
     }
 
     /** Back: leaves edit mode; returns false if not editing (Back then does nothing on home). */

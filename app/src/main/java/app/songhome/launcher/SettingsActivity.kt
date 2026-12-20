@@ -205,6 +205,7 @@ class SettingsActivity : Activity() {
         val prefs = Prefs.get(this)
         wallpaperText.text = when {
             prefs?.wallpaperMode?.startsWith("scene:") == true -> "An animated background is set."
+            prefs?.wallpaperMode == "slideshow" -> "A slideshow is set."
             prefs?.wallpaperPath == null -> "Using the default background."
             prefs.wallpaperIsVideo && prefs.videoDisabled -> VIDEO_DISABLED
             prefs.wallpaperIsVideo -> "A video is set."

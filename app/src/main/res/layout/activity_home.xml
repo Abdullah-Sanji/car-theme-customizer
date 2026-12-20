@@ -12,6 +12,15 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
+    <!-- Slideshow: the picture fading in above the wallpaper view (see SlideshowPlayer); hidden between fades. -->
+    <ImageView
+        android:id="@+id/wallpaper_next"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <!-- Animated background (Settings): a scene drawn by Song Home; hidden unless chosen and allowed. -->
     <app.songhome.launcher.ui.scenes.SceneView
         android:id="@+id/scene_wallpaper"

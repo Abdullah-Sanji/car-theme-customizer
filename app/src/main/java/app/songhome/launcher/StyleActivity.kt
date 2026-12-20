@@ -2,6 +2,7 @@ package app.songhome.launcher
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,7 +18,11 @@ import android.widget.Switch
 import android.widget.TextView
 import app.songhome.launcher.apps.IconPackInfo
 import app.songhome.launcher.apps.IconPacks
+import app.songhome.launcher.islamic.PrayerTimes
+import app.songhome.launcher.look.DayNight
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.WallpaperFiles
+import app.songhome.launcher.settings.WallpaperPickerActivity
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
 import app.songhome.launcher.ui.IconShape
@@ -44,12 +49,17 @@ class StyleActivity : Activity() {
     private var packDialog: AlertDialog? = null
     private var packStatus: TextView? = null
     private var packRequest = 0
+    private var slideshowSection: View? = null
+    private var sunLine: TextView? = null
+    private var nightStatus: TextView? = null
+    private val nightSwatches = ArrayList<Pair<Int, View>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
         setPrefsControls(false)
+        showSunTimes()
         Prefs.whenLoaded(this) {
             if (isDestroyed) return@whenLoaded
             setPrefsControls(true)
@@ -81,6 +91,39 @@ class StyleActivity : Activity() {
             if (sw.isChecked != want) sw.isChecked = want
         }
         refreshPackStatus(p.iconPack)
+        slideshowSection?.visibility = if (p.wallpaperMode == "slideshow") View.VISIBLE else View.GONE
+        nightStatus?.text = if (p.nightWallpaperPath != null) NIGHT_SET else NIGHT_NONE
+        for ((color, v) in nightSwatches) styleNightSwatch(v, color, color == p.nightAccent)
+    }
+
+    @Deprecated("Activity result API (androidx.activity) is not on the classpath")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (Prefs.get(this) != null) refresh()
+    }
+
+    /** "Today in Amman: sunrise …, sunset …": the times are formatted off the main thread (the 12/24-hour setting is a binder read). */
+    private fun showSunTimes() {
+        Background.run {
+            val now = System.currentTimeMillis()
+            val sun = DayNight.sun(PrayerTimes.cityDate(now))
+            val line = if (sun == null) SUN_NONE else {
+                val fmt = android.text.format.DateFormat.getTimeFormat(this).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("GMT+03:00") // Amman, as the prayer times are
+                }
+                String.format(SUN_LINE, fmt.format(java.util.Date(sun.first)), fmt.format(java.util.Date(sun.second)))
+            }
+            Background.post { if (!isDestroyed) sunLine?.text = line }
+        }
+    }
+
+    private fun styleNightSwatch(v: View, color: Int, selected: Boolean) {
+        if (v is TextView) { styleChip(v, selected); return }
+        v.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            if (selected) setStroke(dpi(5), Color.WHITE) else setStroke(dpi(2), 0x44FFFFFF)
+        }
     }
 
     /** "None", the pack's label, or the missing text; the label needs PackageManager, so it is read off the main thread. */
@@ -124,6 +167,10 @@ class StyleActivity : Activity() {
     fun iconPackStatusForTest(): String = packStatus?.text?.toString() ?: ""
 
     fun resetDialogOrNull(): AlertDialog? = resetDialog?.takeIf { it.isShowing }
+
+    fun nightAccentSwatchesForTest(): List<View> = nightSwatches.map { it.second }
+
+    fun nightPictureStatusForTest(): String = nightStatus?.text?.toString() ?: ""
 
     // ---- UI -----------------------------------------------------------------------------------
 
@@ -183,6 +230,60 @@ class StyleActivity : Activity() {
         })
         col.addView(icons, lp())
 
+        // Only while the wallpaper is a slideshow.
+        val show = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        show.addView(sectionTitle(SECTION_SLIDESHOW), lp(top = 24, bottom = 8))
+        val showGroup = group()
+        val intervals = chipRow(ROW_INTERVAL, listOf("1 min", "5 min", "15 min", "1 hour")) { p -> SLIDESHOW_MINUTES.indexOf(p.slideshowMinutes) }
+        intervals.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.slideshowMinutes = SLIDESHOW_MINUTES[i] } } }
+        showGroup.addView(intervals.first)
+        show.addView(showGroup, lp())
+        show.visibility = View.GONE
+        slideshowSection = show
+        col.addView(show, lp())
+
+        col.addView(sectionTitle(SECTION_DAY_NIGHT), lp(top = 24, bottom = 8))
+        val dn = group()
+        dn.addView(switchRow(ROW_SUNSET, { it.dayNight }) { p, on -> p.dayNight = on })
+        sunLine = text("", 16f, Palette.textSecondary).also { dn.addView(it, rowLp()) }
+        val nightChoose = button(CHOOSE) { chooseNightPicture() }
+        val nightRemove = button(REMOVE) { Prefs.get(this)?.let { WallpaperFiles.removeNight(applicationContext, it); refresh() } }
+        needsPrefs.add(nightChoose)
+        needsPrefs.add(nightRemove)
+        val nightStatusView = text(NIGHT_NONE, 18f, Palette.textSecondary).also { nightStatus = it }
+        dn.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dpi(72)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(ROW_NIGHT_PICTURE, 22f, Palette.textPrimary))
+                addView(nightStatusView)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(nightChoose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(12) })
+            addView(nightRemove)
+            layoutParams = rowLp().apply { topMargin = dpi(12) }
+        })
+        dn.addView(text(ROW_NIGHT_ACCENT, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val same = chip(SAME_AS_DAY).apply { contentDescription = SAME_AS_DAY; setOnClickListener { pick { p -> p.nightAccent = 0 } } }
+        nightSwatches.add(0 to same)
+        needsPrefs.add(same)
+        sw.addView(same, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(16) })
+        for (a in Prefs.ACCENTS) {
+            val v = View(this).apply {
+                contentDescription = a.name
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { pick { p -> p.nightAccent = a.color } }
+            }
+            nightSwatches.add(a.color to v)
+            needsPrefs.add(v)
+            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
+        }
+        dn.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
+        col.addView(dn, lp())
+
         val reset = button(RESET) { askReset() }
         needsPrefs.add(reset)
         col.addView(reset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -196,6 +297,13 @@ class StyleActivity : Activity() {
             isFillViewport = true
             addView(holder)
         }
+    }
+
+    private fun chooseNightPicture() {
+        startActivityForResult(
+            Intent(this, WallpaperPickerActivity::class.java).putExtra(WallpaperPickerActivity.EXTRA_TARGET, WallpaperPickerActivity.TARGET_NIGHT),
+            REQ_NIGHT,
+        )
     }
 
     private fun pick(write: (Prefs) -> Unit) {
@@ -338,6 +446,20 @@ class StyleActivity : Activity() {
         const val PACK_NONE_ROW = "None (app icons)"
         const val NO_PACKS = "No icon packs installed. Icon packs that support Nova or ADW launcher work here."
         const val PACK_MISSING = "Icon pack not installed — using app icons"
+        const val SECTION_SLIDESHOW = "Slideshow"
+        const val ROW_INTERVAL = "Slideshow interval"
+        private val SLIDESHOW_MINUTES = listOf(1, 5, 15, 60)
+        const val SECTION_DAY_NIGHT = "Day and night"
+        const val ROW_SUNSET = "Change look at sunset"
+        const val SUN_LINE = "Today in Amman: sunrise %s, sunset %s"
+        const val SUN_NONE = "Today in Amman: no sunrise or sunset"
+        const val ROW_NIGHT_PICTURE = "Night picture"
+        const val NIGHT_NONE = "None"
+        const val NIGHT_SET = "Set"
+        const val REMOVE = "Remove"
+        const val ROW_NIGHT_ACCENT = "Night accent colour"
+        const val SAME_AS_DAY = "Same as day"
+        private const val REQ_NIGHT = 1
         const val RESET = "Reset style"
         const val RESET_CONFIRM = "Reset all style settings to the original look? Wallpaper, layouts and single-card colours are kept."
     }

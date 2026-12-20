@@ -3,6 +3,7 @@ package app.songhome.launcher.settings
 import android.content.Context
 import android.content.SharedPreferences
 import app.songhome.launcher.Background
+import app.songhome.launcher.look.DayNight
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
 import app.songhome.launcher.ui.IconShape
@@ -155,8 +156,11 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             changed()
         }
 
-    /** The accent in use at [nowMs]: [accent], or at night the night accent (the day/night rule arrives in a later task). */
-    fun effectiveAccent(nowMs: Long): Int = accent
+    /** The accent in use at [nowMs]: [accent], or the night accent when "change look at sunset" is on and it is night. */
+    fun effectiveAccent(nowMs: Long): Int {
+        val night = nightAccent
+        return if (dayNight && night != 0 && DayNight.phase(nowMs) == DayNight.Phase.NIGHT) night else accent
+    }
 
     // ---- style (v0.5): every key missing or unknown reads as the v0.4 look ----
 
@@ -211,9 +215,15 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         get() = sp.getBoolean(KEY_DAY_NIGHT, false)
         set(v) = putStyle { putBoolean(KEY_DAY_NIGHT, v) }
 
-    /** The picture shown at night; written by a later task. */
+    /** The picture shown at night; change it only with [setNightWallpaper]. */
     val nightWallpaperPath: String?
         get() = sp.getString(KEY_NIGHT_WALLPAPER, null)
+
+    /** Records (or, with null, forgets) the night picture file; Home rebuilds when it resumes. */
+    fun setNightWallpaper(path: String?) {
+        sp.edit().apply { if (path == null) remove(KEY_NIGHT_WALLPAPER) else putString(KEY_NIGHT_WALLPAPER, path) }.apply()
+        changed()
+    }
 
     /** Accent colour at night; 0 = same as day. */
     var nightAccent: Int

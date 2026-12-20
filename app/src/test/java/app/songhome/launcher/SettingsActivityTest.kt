@@ -623,6 +623,12 @@ abstract class SettingsActivityTestBase {
         assertNotNull(find(a, "An animated background is set."))
     }
 
+    @Test fun slideshowShowsSlideshowText() {
+        Prefs.get(app)!!.setWallpaperMode("slideshow")
+        val a = open()
+        assertNotNull(find(a, "A slideshow is set."))
+    }
+
     @Test fun defaultWallpaperClearsVideoToo() {
         Prefs.get(app)!!.setWallpaper("/data/x/wallpaper.mp4", isVideo = true)
         Prefs.get(app)!!.videoDisabled = true

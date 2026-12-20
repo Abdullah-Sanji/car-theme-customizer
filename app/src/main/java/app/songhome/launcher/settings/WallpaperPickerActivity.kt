@@ -18,7 +18,9 @@ import java.io.File
 
 /**
  * Lists images and MP4 videos on USB drives and in Pictures; tapping one makes it the wallpaper (videos are
- * checked against [VideoRules] first). Last choice wins: Back (leaving this screen) while a pick is still being
+ * checked against [VideoRules] first). Above the files: the animated backgrounds and "Slideshow from a folder…"
+ * (which lists the folders with at least two pictures). With [EXTRA_TARGET] = "night" it picks the night picture
+ * instead: pictures only, nothing else. Last choice wins: Back (leaving this screen) while a pick is still being
  * checked or copied cancels it, and nothing is applied; Default wallpaper in Settings, or a newer pick, also
  * supersedes it. The wallpaper is recorded only by the install itself, once its choice is still current.
  */
@@ -26,8 +28,10 @@ class WallpaperPickerActivity : Activity() {
     lateinit var list: ListView
         private set
     private lateinit var status: TextView
+    private lateinit var title: TextView
     val adapter = Adapter()
     private var busy = false
+    private val night by lazy { intent?.getStringExtra(EXTRA_TARGET) == TARGET_NIGHT }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,11 +41,13 @@ class WallpaperPickerActivity : Activity() {
             setBackgroundColor(Palette.background)
             setPadding(dpi(40), dpi(24), dpi(40), dpi(16))
         }
-        root.addView(TextView(this).apply {
-            text = "Choose wallpaper"
+        title = TextView(this).apply {
+            text = if (night) TITLE_NIGHT else TITLE
             setTextColor(Palette.textPrimary)
             textSize = 28f
-        })
+        }
+        root.addView(title)
+        adapter.night = night
         status = TextView(this).apply {
             text = "Looking for pictures…"
             setTextColor(Palette.textSecondary)
@@ -54,24 +60,114 @@ class WallpaperPickerActivity : Activity() {
             dividerHeight = dpi(8)
             selector = android.graphics.drawable.ColorDrawable(0)
             adapter = this@WallpaperPickerActivity.adapter
-            setOnItemClickListener { _, _, pos, _ ->
-                if (pos < Adapter.HEADER_ROWS) chooseScene(Scenes.IDS[pos])
-                else choose(this@WallpaperPickerActivity.adapter.files[pos - Adapter.HEADER_ROWS])
-            }
+            setOnItemClickListener { _, _, pos, _ -> onRowClick(pos) }
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
         val finder = WallpaperFiles.factory()
         Background.run(onError = { if (!isDestroyed) status.text = "Could not read the pictures" }) {
-            val files = finder.list()
+            val files = finder.list().let { all -> if (night) all.filter { !VideoFiles.isVideo(it) } else all }
             Background.post {
                 if (isDestroyed) return@post
                 adapter.set(files)
-                status.text = if (files.isEmpty()) {
-                    "No pictures found. Put .jpg, .png, .webp or .mp4 files on a USB drive (top level or one folder down) " +
-                        "or in the Pictures folder. If you have, check the storage permission in Settings."
-                } else "Tap a picture or video to use it."
+                showRootStatus()
+            }
+        }
+    }
+
+    private fun showRootStatus() {
+        val files = adapter.files
+        status.text = when {
+            files.isEmpty() -> "No pictures found. Put .jpg, .png, .webp" + (if (night) "" else " or .mp4") +
+                " files on a USB drive (top level or one folder down) " +
+                "or in the Pictures folder. If you have, check the storage permission in Settings."
+            night -> "Tap a picture to use it at night."
+            else -> "Tap a picture or video to use it."
+        }
+    }
+
+    private fun onRowClick(pos: Int) {
+        when {
+            adapter.showingFolders -> adapter.folders.getOrNull(pos)?.let { chooseFolder(it.first, it.second) }
+            night -> adapter.files.getOrNull(pos)?.let { chooseNight(it) }
+            pos < Scenes.IDS.size -> chooseScene(Scenes.IDS[pos])
+            pos == Scenes.IDS.size -> openFolders()
+            else -> adapter.files.getOrNull(pos - Adapter.HEADER_ROWS)?.let { choose(it) }
+        }
+    }
+
+    /** "Slideshow from a folder…": lists the folders with at least two pictures (found off the main thread). */
+    private fun openFolders() {
+        if (busy) return
+        val finder = WallpaperFiles.factory()
+        title.text = TITLE_FOLDER
+        status.text = "Looking for folders…"
+        adapter.setFolders(emptyList())
+        Background.run(onError = { if (!isDestroyed) status.text = "Could not read the folders" }) {
+            val found = finder.folders()
+            Background.post {
+                if (isDestroyed || !adapter.showingFolders) return@post
+                adapter.setFolders(found)
+                status.text = if (found.isEmpty()) "No folder with at least two pictures found." else "Tap a folder to use its pictures as a slideshow."
+            }
+        }
+    }
+
+    private fun chooseFolder(folder: File, count: Int) {
+        if (busy) return
+        busy = true
+        val choice = WallpaperFiles.beginPick()
+        status.text = progressText(0, count)
+        val ctx = applicationContext
+        WallpaperFiles.run(onError = { t ->
+            busy = false
+            WallpaperFiles.endPick(choice)
+            if (t !is WallpaperCancelledException && !isDestroyed) {
+                status.text = if (t is java.io.IOException && t.message == Slideshow.NO_USABLE) Slideshow.NO_USABLE
+                else "Could not use this folder. Choose another folder."
+            }
+        }) {
+            Slideshow.install(ctx, folder, choice) { done, total ->
+                Background.post { if (!isDestroyed && busy) status.text = progressText(done, total) }
+            }
+            Background.post { installed(choice) }
+        }
+    }
+
+    private fun progressText(done: Int, total: Int) = "Copying $done of $total…"
+
+    /** Back in the folder list returns to the main list; Back there leaves (and cancels a copy in progress). */
+    @Deprecated("Activity result API (androidx.activity) is not on the classpath")
+    override fun onBackPressed() {
+        if (adapter.showingFolders && !busy) {
+            title.text = TITLE
+            adapter.showRoot()
+            showRootStatus()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    private fun chooseNight(file: File) {
+        if (busy) return
+        busy = true
+        val choice = WallpaperFiles.beginNightPick()
+        status.text = "Copying ${file.name}…"
+        val ctx = applicationContext
+        WallpaperFiles.run(onError = { t ->
+            busy = false
+            WallpaperFiles.endNightPick(choice)
+            if (t !is WallpaperCancelledException && !isDestroyed) {
+                status.text = "Could not use ${file.name} (not a picture, or too big). Choose another picture."
+            }
+        }) {
+            WallpaperFiles.installNight(ctx, file, choice)
+            Background.post {
+                WallpaperFiles.endNightPick(choice)
+                setResult(RESULT_OK)
+                if (!isDestroyed) finish()
             }
         }
     }
@@ -155,30 +251,62 @@ class WallpaperPickerActivity : Activity() {
 
     class Adapter : BaseAdapter() {
         companion object {
-            /** The animated scenes, listed before the files. */
-            val HEADER_ROWS = Scenes.IDS.size
+            /** The animated scenes and the slideshow row, listed before the files. */
+            val HEADER_ROWS = Scenes.IDS.size + 1
         }
+
+        /** The night-picture picker: pictures only, no header rows. */
+        var night = false
 
         var files: List<File> = emptyList()
             private set
 
+        var folders: List<Pair<File, Int>> = emptyList()
+            private set
+
+        var showingFolders = false
+            private set
+
         fun set(list: List<File>) { files = list; notifyDataSetChanged() }
 
-        override fun getCount() = HEADER_ROWS + files.size
-        override fun getItem(position: Int): Any = if (position < HEADER_ROWS) Scenes.IDS[position] else files[position - HEADER_ROWS]
+        fun setFolders(list: List<Pair<File, Int>>) { folders = list; showingFolders = true; notifyDataSetChanged() }
+
+        fun showRoot() { showingFolders = false; notifyDataSetChanged() }
+
+        private fun header() = if (night) 0 else HEADER_ROWS
+
+        override fun getCount() = if (showingFolders) folders.size else header() + files.size
+        override fun getItem(position: Int): Any = when {
+            showingFolders -> folders[position]
+            position < Scenes.IDS.size && !night -> Scenes.IDS[position]
+            position < header() -> SLIDESHOW_ROW
+            else -> files[position - header()]
+        }
         override fun getItemId(position: Int) = position.toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val ctx = parent.context
             val row = (convertView as? Row) ?: Row(ctx).apply { layoutParams = AbsListViewLP(ctx) }
-            if (position < HEADER_ROWS) {
+            if (showingFolders) {
+                val (dir, n) = folders[position]
+                row.title.text = "${dir.name}\n${dir.parentFile?.path ?: ""} · $n pictures"
+                row.videoTag.visibility = View.GONE
+                return row
+            }
+            if (!night && position < Scenes.IDS.size) {
                 val id = Scenes.IDS[position]
                 row.title.text = Scenes.LABELS[id]
                 row.videoTag.text = "Animated"
                 row.videoTag.visibility = View.VISIBLE
                 return row
             }
-            val f = files[position - HEADER_ROWS]
+            if (!night && position < HEADER_ROWS) {
+                row.title.text = SLIDESHOW_ROW
+                row.videoTag.text = "Slideshow"
+                row.videoTag.visibility = View.VISIBLE
+                return row
+            }
+            val f = files[position - header()]
             row.title.text = "${f.name}\n${f.parentFile?.path ?: ""}"
             row.videoTag.text = "Video"
             row.videoTag.visibility = if (VideoFiles.isVideo(f)) View.VISIBLE else View.GONE
@@ -213,5 +341,15 @@ class WallpaperPickerActivity : Activity() {
         @Suppress("FunctionName")
         private fun AbsListViewLP(ctx: android.content.Context) =
             android.widget.AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    companion object {
+        /** Intent extra: "night" picks the night picture instead of the wallpaper. */
+        const val EXTRA_TARGET = "target"
+        const val TARGET_NIGHT = "night"
+        const val TITLE = "Choose wallpaper"
+        const val TITLE_NIGHT = "Choose night picture"
+        const val TITLE_FOLDER = "Choose a folder"
+        const val SLIDESHOW_ROW = "Slideshow from a folder…"
     }
 }

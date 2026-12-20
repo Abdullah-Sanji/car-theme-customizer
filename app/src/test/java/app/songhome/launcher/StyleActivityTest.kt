@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.WallpaperPickerActivity
 import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
 import app.songhome.launcher.ui.TextSize
@@ -204,5 +205,103 @@ class StyleActivityTest {
         prefs().iconPack = "com.gone"
         val a = open()
         assertEquals("Icon pack not installed — using app icons", a.iconPackStatusForTest())
+    }
+
+    // ---- v0.5 task 6: slideshow and day/night ----
+
+    private fun allTexts(a: StyleActivity) = texts(a.window.decorView).filter { it.visibility == View.VISIBLE && isShown(it) }.map { it.text.toString() }
+
+    private fun isShown(v: View): Boolean {
+        var p: View? = v
+        while (p != null) { if (p.visibility != View.VISIBLE) return false; p = p.parent as? View }
+        return true
+    }
+
+    @Test fun slideshowSectionOnlyForSlideshow() {
+        val a = open()
+        assertFalse(allTexts(a).contains("Slideshow"))
+        assertFalse(allTexts(a).contains("Slideshow interval"))
+        a.finish()
+        prefs().setWallpaperMode("slideshow")
+        val b = open()
+        assertTrue(allTexts(b).contains("Slideshow"))
+        assertEquals(listOf("1 min", "5 min", "15 min", "1 hour"), b.chipsForTest("Slideshow interval").map { it.text.toString() })
+        assertTrue(chip(b, "Slideshow interval", "5 min").isSelected)
+    }
+
+    @Test fun intervalChipsStore() {
+        prefs().setWallpaperMode("slideshow")
+        val a = open()
+        click(chip(a, "Slideshow interval", "15 min"))
+        assertEquals(15, prefs().slideshowMinutes)
+        click(chip(a, "Slideshow interval", "1 hour"))
+        assertEquals(60, prefs().slideshowMinutes)
+        click(chip(a, "Slideshow interval", "1 min"))
+        assertEquals(1, prefs().slideshowMinutes)
+        assertTrue(chip(a, "Slideshow interval", "1 min").isSelected)
+    }
+
+    @Test fun dayNightSwitchStores() {
+        val a = open()
+        assertTrue(allTexts(a).contains("Day and night"))
+        assertFalse(a.switchForTest("Change look at sunset").isChecked)
+        click(a.switchForTest("Change look at sunset"))
+        assertTrue(prefs().dayNight)
+        click(a.switchForTest("Change look at sunset"))
+        assertFalse(prefs().dayNight)
+    }
+
+    @Test fun sunLineShowsAmmanTimes() {
+        val a = open()
+        val line = allTexts(a).first { it.startsWith("Today in Amman: sunrise ") }
+        assertTrue(line, Regex("Today in Amman: sunrise .+, sunset .+").matches(line))
+    }
+
+    @Test fun nightAccentSwatchesStore() {
+        val a = open()
+        val swatches = a.nightAccentSwatchesForTest()
+        assertEquals(listOf("Same as day") + Prefs.ACCENTS.map { it.name }, swatches.map { it.contentDescription.toString() })
+        click(swatches[3]) // Amber... index 3 = Amber (0 = same as day, 1 Blue, 2 Teal, 3 Amber)
+        assertEquals(Prefs.ACCENTS[2].color, prefs().nightAccent)
+        click(swatches[0])
+        assertEquals(0, prefs().nightAccent)
+    }
+
+    @Test fun nightPictureStatusAndRemove() {
+        val a = open()
+        assertEquals("None", a.nightPictureStatusForTest())
+        io {
+            val f = java.io.File(app.filesDir, "wallpaper.night").apply { writeText("n") }
+            prefs().setNightWallpaper(f.path)
+        }
+        a.finish()
+        val b = open()
+        assertEquals("Set", b.nightPictureStatusForTest())
+        click(texts(b.window.decorView).first { it.text.toString() == "Remove" })
+        TestSupport.idleMain()
+        assertNull(prefs().nightWallpaperPath)
+        assertEquals("None", b.nightPictureStatusForTest())
+    }
+
+    @Test fun nightPictureChooseOpensPickerInNightMode() {
+        val a = open()
+        val rows = texts(a.window.decorView).filter { it.text.toString() == "Choose" }
+        // the second "Choose" belongs to "Night picture" (the first to "Icon pack")
+        click(rows.last())
+        val started = org.robolectric.Shadows.shadowOf(a).nextStartedActivity
+        assertEquals(WallpaperPickerActivity::class.java.name, started.component!!.className)
+        assertEquals("night", started.getStringExtra(WallpaperPickerActivity.EXTRA_TARGET))
+    }
+
+    @Test fun resetStyleResetsDayNightButKeepsNightPicture() {
+        prefs().setNightWallpaper("/x/wallpaper.night")
+        val a = open()
+        click(a.switchForTest("Change look at sunset"))
+        click(texts(a.window.decorView).first { it.text.toString() == "Reset style" })
+        a.resetDialogOrNull()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertFalse(prefs().dayNight)
+        assertFalse(a.switchForTest("Change look at sunset").isChecked)
+        assertEquals("/x/wallpaper.night", prefs().nightWallpaperPath)
     }
 }

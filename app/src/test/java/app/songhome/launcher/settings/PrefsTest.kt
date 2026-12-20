@@ -396,4 +396,61 @@ class PrefsTest {
         p.setWallpaperMode("scene:gradient")
         assertTrue(Prefs.version > v)
     }
+
+    // ---- v0.5 task 6: day/night accent, slideshow interval, night picture ----
+
+    private val dec21 = java.time.LocalDate.of(2026, 12, 21)
+    private fun at(h: Int, m: Int) = dec21.atTime(h, m).toInstant(java.time.ZoneOffset.ofHours(3)).toEpochMilli()
+    private val teal = 0xFF1FC7B6.toInt()
+
+    @Test fun effectiveAccentAtNight() {
+        val p = io { Prefs.load(app) }
+        p.nightAccent = teal
+        assertEquals("dayNight off: day accent", p.accent, p.effectiveAccent(at(21, 0)))
+        p.dayNight = true
+        assertEquals(teal, p.effectiveAccent(at(21, 0)))
+        assertEquals("day: day accent", p.accent, p.effectiveAccent(at(12, 0)))
+        p.nightAccent = 0
+        assertEquals("nightAccent 0: same as day", p.accent, p.effectiveAccent(at(21, 0)))
+    }
+
+    @Test fun publishSetsEffectiveAccent() {
+        io { Prefs.load(app) }.apply { dayNight = true; nightAccent = teal }
+        Prefs.resetForTest()
+        val p = io { Prefs.load(app) }
+        assertEquals(p.effectiveAccent(System.currentTimeMillis()), Palette.accent)
+    }
+
+    @Test fun slideshowMinutesOnlyAllowedValues() {
+        val p = io { Prefs.load(app) }
+        p.slideshowMinutes = 7
+        assertEquals(5, p.slideshowMinutes)
+        for (ok in listOf(1, 5, 15, 60)) { p.slideshowMinutes = ok; assertEquals(ok, p.slideshowMinutes) }
+        p.slideshowMinutes = 0
+        assertEquals(5, p.slideshowMinutes)
+    }
+
+    @Test fun nightWallpaperBumpsVersion() {
+        val p = io { Prefs.load(app) }
+        assertNull(p.nightWallpaperPath)
+        val v = Prefs.version
+        p.setNightWallpaper("/x/wallpaper.night")
+        assertEquals("/x/wallpaper.night", p.nightWallpaperPath)
+        assertTrue(Prefs.version > v)
+        val v2 = Prefs.version
+        p.setNightWallpaper(null)
+        assertNull(p.nightWallpaperPath)
+        assertTrue(Prefs.version > v2)
+    }
+
+    @Test fun resetStyleKeepsNightPicture() {
+        val p = io { Prefs.load(app) }
+        p.setNightWallpaper("/x/wallpaper.night")
+        p.dayNight = true
+        p.nightAccent = teal
+        p.resetStyle()
+        assertFalse(p.dayNight)
+        assertEquals(0, p.nightAccent)
+        assertEquals("/x/wallpaper.night", p.nightWallpaperPath)
+    }
 }

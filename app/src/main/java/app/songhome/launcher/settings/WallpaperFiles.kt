@@ -24,13 +24,8 @@ open class WallpaperFiles(
      * `emulated` and `self`) and in the Pictures folder. Unreadable places are skipped.
      */
     open fun list(): List<File> {
-        val roots = ArrayList<File>()
-        for (v in safeList(storageRoot)) {
-            if (v.name != "emulated" && v.name != "self") roots.add(v)
-        }
-        roots.add(pictures)
         val found = LinkedHashSet<File>()
-        for (root in roots) {
+        for (root in roots()) {
             for (entry in safeList(root)) {
                 if (entry.isDirectory) {
                     for (child in safeList(entry)) if (isCandidate(child)) found.add(child)
@@ -42,6 +37,36 @@ open class WallpaperFiles(
         }
         return sorted(found)
     }
+
+    /**
+     * Folders (the same roots and depth as [list]: a root itself and its direct sub-folders) holding at least two
+     * picture files, with how many (counted up to [MAX_FOLDER_COUNT]); videos do not count. Sorted by path.
+     */
+    open fun folders(): List<Pair<File, Int>> {
+        val out = LinkedHashMap<File, Int>()
+        fun consider(dir: File) {
+            val n = safeList(dir).count { isPicture(it) }
+            if (n >= 2) out[dir] = minOf(n, MAX_FOLDER_COUNT)
+        }
+        for (root in roots()) {
+            consider(root)
+            for (entry in safeList(root)) if (entry.isDirectory && !entry.name.startsWith(".")) consider(entry)
+        }
+        return out.entries.map { it.key to it.value }.sortedBy { it.first.path.lowercase() }
+    }
+
+    /** Every USB volume (all of /storage except `emulated` and `self`) and the Pictures folder. */
+    private fun roots(): List<File> {
+        val roots = ArrayList<File>()
+        for (v in safeList(storageRoot)) {
+            if (v.name != "emulated" && v.name != "self") roots.add(v)
+        }
+        roots.add(pictures)
+        return roots
+    }
+
+    private fun isPicture(f: File): Boolean =
+        !f.name.startsWith(".") && f.isFile && f.extension.lowercase() in EXTENSIONS
 
     private fun sorted(files: Collection<File>) = files.sortedBy { it.path.lowercase() }
 
@@ -58,8 +83,10 @@ open class WallpaperFiles(
     companion object {
         const val TAG = "SongHome"
         const val MAX_RESULTS = 300
+        const val MAX_FOLDER_COUNT = 999
         val EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
         const val STORED_NAME = "wallpaper"
+        const val NIGHT_NAME = "wallpaper.night"
 
         /** Seam so tests can point the picker at temp dirs. */
         @Volatile
@@ -112,6 +139,13 @@ open class WallpaperFiles(
 
         fun isCurrent(choice: Int): Boolean = choice == choiceGeneration.get()
 
+        /** The night picture has its own counter, so choosing a day wallpaper never cancels a night install (and back). */
+        private val nightGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+
+        fun newNightChoice(): Int = nightGeneration.incrementAndGet()
+
+        fun isNightCurrent(choice: Int): Boolean = choice == nightGeneration.get()
+
         /**
          * "Default wallpaper". Main thread safe (no lock, no file work): takes a new choice and resets the prefs
          * (apply semantics). Then, on the wallpaper executor (after any install in flight): if still the last
@@ -160,11 +194,23 @@ open class WallpaperFiles(
         /** The pick [choice] is over (committed, rejected, failed or cancelled). A newer pending pick is left alone. */
         fun endPick(choice: Int) { if (pendingChoice == choice) pendingChoice = 0 }
 
+        @Volatile
+        private var pendingNight = 0
+
+        /** A new night-picture pick: takes a night choice and remembers it as the one in progress. */
+        fun beginNightPick(): Int = newNightChoice().also { pendingNight = it }
+
+        fun endNightPick(choice: Int) { if (pendingNight == choice) pendingNight = 0 }
+
         /** Back: cancels the pick in progress, if any, by taking a newer choice. */
         fun cancelPendingPick() {
             if (pendingChoice != 0) {
                 pendingChoice = 0
                 newChoice()
+            }
+            if (pendingNight != 0) {
+                pendingNight = 0
+                newNightChoice()
             }
         }
 
@@ -173,8 +219,8 @@ open class WallpaperFiles(
         internal var commitHook: (() -> Unit)? = null
 
         /** Runs [action] under [installLock] if [choice] (when given) is still current; else throws [WallpaperCancelledException]. */
-        internal fun <T> commit(choice: Int?, action: () -> T): T = synchronized(installLock) {
-            if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+        internal fun <T> commit(choice: Int?, current: (Int) -> Boolean = ::isCurrent, action: () -> T): T = synchronized(installLock) {
+            if (choice != null && !current(choice)) throw WallpaperCancelledException()
             commitHook?.invoke()
             action()
         }
@@ -223,6 +269,7 @@ open class WallpaperFiles(
             if (changedThisProcess) return@synchronized
             val dir = ctx.filesDir
             deleteStaleTemps(dir)
+            Slideshow.deleteStaleTempDirs(dir)
             val photo = File(dir, STORED_NAME)
             val video = File(dir, VideoFiles.STORED_NAME)
             val path = prefs.wallpaperPath
@@ -234,6 +281,16 @@ open class WallpaperFiles(
             for (f in listOf(photo, video)) {
                 if (f.exists() && canonical(f) != keep) f.delete()
             }
+            // The night picture: forget a missing file, delete one nothing refers to.
+            val night = File(dir, NIGHT_NAME)
+            val nightPath = prefs.nightWallpaperPath
+            if (nightPath != null && !File(nightPath).isFile) prefs.setNightWallpaper(null)
+            val keepNight = prefs.nightWallpaperPath?.let { canonical(File(it)) }
+            if (night.exists() && canonical(night) != keepNight) night.delete()
+            // The slideshow: an empty one is no slideshow; files nothing refers to are deleted.
+            val show = File(dir, Slideshow.DIR)
+            if (prefs.wallpaperMode == "slideshow" && Slideshow.slides(show).size < 2) prefs.setWallpaperMode("")
+            if (prefs.wallpaperMode != "slideshow") show.deleteRecursively()
         }
 
         private fun canonical(f: File): String = try { f.canonicalPath } catch (e: IOException) { f.absolutePath }
@@ -243,6 +300,7 @@ open class WallpaperFiles(
             startupReconcileEnabled = false
             executor = thread
             pendingChoice = 0
+            pendingNight = 0
             commitHook = null
             synchronized(activeTemps) { activeTemps.clear() }
         }
@@ -266,7 +324,10 @@ open class WallpaperFiles(
          */
         fun install(ctx: Context, source: File, choice: Int? = null): File {
             val dm = ctx.resources.displayMetrics
-            return installFile(ctx, source, STORED_NAME, VideoFiles.STORED_NAME, isVideo = false, choice = choice) { tmp ->
+            return installFile(
+                ctx, source, STORED_NAME, VideoFiles.STORED_NAME, choice,
+                record = { p, f -> p.setWallpaper(f.absolutePath, false) },
+            ) { tmp ->
                 if (plan(tmp.path, dm.widthPixels, dm.heightPixels) == null) {
                     throw IOException("not a usable image: ${source.name}")
                 }
@@ -274,39 +335,82 @@ open class WallpaperFiles(
         }
 
         /**
+         * The night picture: stored as [NIGHT_NAME] (nothing else is deleted), checked like a day picture, recorded
+         * with [Prefs.setNightWallpaper]. Takes its own [choice] (see [newNightChoice]); a stale one throws
+         * [WallpaperCancelledException] and changes nothing. Disk work: off the main thread.
+         */
+        fun installNight(ctx: Context, source: File, choice: Int): File {
+            val dm = ctx.resources.displayMetrics
+            return installFile(
+                ctx, source, NIGHT_NAME, null, choice,
+                record = { p, f -> p.setNightWallpaper(f.absolutePath) },
+                current = ::isNightCurrent,
+            ) { tmp ->
+                if (plan(tmp.path, dm.widthPixels, dm.heightPixels) == null) {
+                    throw IOException("not a usable image: ${source.name}")
+                }
+            }
+        }
+
+        /**
+         * Forgets the night picture: takes a new night choice (superseding an install in flight), clears the pref now
+         * and, on the wallpaper executor, again and deletes the file if this is still the last night choice.
+         * Main thread safe.
+         */
+        fun removeNight(ctx: Context, prefs: Prefs) {
+            val c = newNightChoice()
+            prefs.setNightWallpaper(null)
+            val appCtx = ctx.applicationContext
+            run {
+                if (isNightCurrent(c)) {
+                    prefs.setNightWallpaper(null)
+                    synchronized(installLock) {
+                        File(appCtx.filesDir, NIGHT_NAME).delete()
+                        changedThisProcess = true
+                    }
+                }
+            }
+        }
+
+        /**
          * The shared install: the copy into a uniquely named temp and its [check] run OUTSIDE [installLock] (a 200 MB
          * copy from a slow USB stick takes a minute); the lock is held only for the atomic rename, the delete of the
-         * other kind and, when [choice] is given, the prefs update. A stale [choice] aborts the copy, deletes the temp
-         * and throws [WallpaperCancelledException]. Disk work: off the main thread.
+         * [otherName] file (null: none; a day wallpaper, which has one, also ends a slideshow) and, when [choice] is
+         * given, [record] (the prefs update). A stale [choice] ([current] says) aborts the copy, deletes the temp and
+         * throws [WallpaperCancelledException]. Disk work: off the main thread.
          */
         internal fun installFile(
             ctx: Context,
             source: File,
             storedName: String,
-            otherName: String,
-            isVideo: Boolean,
+            otherName: String?,
             choice: Int?,
+            record: ((Prefs, File) -> Unit)?,
+            current: (Int) -> Boolean = ::isCurrent,
             check: (File) -> Unit,
         ): File {
             val dir = ctx.filesDir
             dir.mkdirs()
             val target = File(dir, storedName)
             synchronized(installLock) { deleteStaleTemps(dir) }
-            if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
-            val prefs = if (choice != null) Prefs.get(ctx) ?: Prefs.load(ctx) else null // disk read: before the lock
+            if (choice != null && !current(choice)) throw WallpaperCancelledException()
+            val prefs = if (choice != null && record != null) Prefs.get(ctx) ?: Prefs.load(ctx) else null // disk read: before the lock
             val tmp = createTemp(dir, "$storedName.")
             try {
-                copyUnlessCancelled(source, tmp, choice)
+                copyUnlessCancelled(source, tmp, choice, current)
                 check(tmp) // what is stored is what was checked
-                commit(choice) {
+                commit(choice, current) {
                     try {
                         Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                     } catch (e: AtomicMoveNotSupportedException) {
                         Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     }
-                    File(dir, otherName).delete()
+                    if (otherName != null) {
+                        File(dir, otherName).delete()
+                        if (record != null) File(dir, Slideshow.DIR).deleteRecursively()
+                    }
                     changedThisProcess = true
-                    prefs?.setWallpaper(target.absolutePath, isVideo)
+                    if (prefs != null) record?.invoke(prefs, target)
                 }
             } finally {
                 releaseTemp(tmp)
@@ -314,12 +418,12 @@ open class WallpaperFiles(
             return target
         }
 
-        private fun copyUnlessCancelled(source: File, tmp: File, choice: Int?) {
+        private fun copyUnlessCancelled(source: File, tmp: File, choice: Int?, current: (Int) -> Boolean) {
             source.inputStream().use { input ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
-                        if (choice != null && !isCurrent(choice)) throw WallpaperCancelledException()
+                        if (choice != null && !current(choice)) throw WallpaperCancelledException()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -384,13 +488,14 @@ open class WallpaperFiles(
             null
         }
 
-        /** Removes the stored photo and video (best effort). */
+        /** Removes the stored photo, video and slideshow (best effort). */
         fun deleteStored(ctx: Context) {
             try {
                 synchronized(installLock) {
                     val dir = ctx.filesDir
                     File(dir, STORED_NAME).delete()
                     File(dir, VideoFiles.STORED_NAME).delete()
+                    File(dir, Slideshow.DIR).deleteRecursively()
                     changedThisProcess = true
                 }
             } catch (t: Throwable) { }

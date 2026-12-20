@@ -204,7 +204,10 @@ object VideoFiles {
         // Checked before copying, so a 4K or 1 GB file is rejected without copying it.
         validate(source, probe, decoders)
         Result.success(
-            WallpaperFiles.installFile(ctx, source, STORED_NAME, WallpaperFiles.STORED_NAME, isVideo = true, choice = choice) { tmp ->
+            WallpaperFiles.installFile(
+                ctx, source, STORED_NAME, WallpaperFiles.STORED_NAME, choice,
+                record = { p, f -> p.setWallpaper(f.absolutePath, true) },
+            ) { tmp ->
                 validate(tmp, probe, decoders)
             }
         )

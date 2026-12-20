@@ -205,9 +205,9 @@ class WallpaperChoiceTest {
         VideoFiles.defaultProbe = blockingProbe(1)
         VideoFiles.defaultDecoders = allDecoders
         val c = TestSupport.track(Robolectric.buildActivity(WallpaperPickerActivity::class.java).setup())
-        waitUntil("list shown") { c.get().adapter.count == 4 }
+        waitUntil("list shown") { c.get().adapter.count == 5 }
         val a = c.get()
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
         assertTrue(entered.await(10, TimeUnit.SECONDS))
         assertTrue(texts(a.window.decorView).any { it.text == "Checking video…" })
         // Back: the picker finishes and is destroyed while the install is still running.
@@ -287,9 +287,9 @@ class WallpaperChoiceTest {
         VideoFiles.defaultProbe = blockingProbe(1)
         VideoFiles.defaultDecoders = allDecoders
         val c = TestSupport.track(Robolectric.buildActivity(WallpaperPickerActivity::class.java).setup())
-        waitUntil("list shown") { c.get().adapter.count == 4 }
+        waitUntil("list shown") { c.get().adapter.count == 5 }
         val first = c.get()
-        first.list.performItemClick(first.adapter.getView(3, null, first.list), 3, 3)
+        first.list.performItemClick(first.adapter.getView(4, null, first.list), 4, 4)
         assertTrue(entered.await(10, TimeUnit.SECONDS))
         c.recreate() // rotation: a new instance, the install keeps running
         val second = c.get()
@@ -341,5 +341,106 @@ class WallpaperChoiceTest {
         io { WallpaperFiles.install(app, png("b.png"), WallpaperFiles.newChoice()) }
         assertEquals("", prefs.wallpaperMode)
         assertNotNull(prefs.wallpaperPath)
+    }
+
+    // ---- v0.5 task 6: slideshow and night picture files ----
+
+    private fun slides(n: Int) = io {
+        File(filesDir, "slideshow").apply { mkdirs() }.also { d -> repeat(n) { File(d, "slide-%02d.jpg".format(it)).writeText("x$it") } }
+    }
+
+    private fun reconcile() = io { WallpaperFiles.reconcile(app, Prefs.get(app)!!) }
+
+    @Test fun reconcileKeepsNightAndSlideshow() {
+        val prefs = Prefs.get(app)!!
+        val d = slides(3)
+        val night = io { File(filesDir, "wallpaper.night").apply { writeText("n") } }
+        prefs.setWallpaperMode("slideshow")
+        prefs.setNightWallpaper(night.path)
+        reconcile()
+        assertEquals(3, d.listFiles()!!.size)
+        assertTrue(night.isFile)
+        assertEquals("slideshow", prefs.wallpaperMode)
+        assertEquals(night.path, prefs.nightWallpaperPath)
+    }
+
+    @Test fun reconcileDropsUnreferencedSlideshowAndNight() {
+        val prefs = Prefs.get(app)!!
+        val d = slides(3)
+        val night = io { File(filesDir, "wallpaper.night").apply { writeText("n") } }
+        prefs.setWallpaperMode("scene:stars")
+        reconcile()
+        assertFalse(d.exists())
+        assertFalse(night.exists())
+    }
+
+    @Test fun reconcileClearsMissingNightPath() {
+        val prefs = Prefs.get(app)!!
+        prefs.setNightWallpaper(File(filesDir, "wallpaper.night").path)
+        reconcile()
+        assertNull(prefs.nightWallpaperPath)
+    }
+
+    @Test fun reconcileResetsEmptySlideshowMode() {
+        val prefs = Prefs.get(app)!!
+        slides(1)
+        prefs.setWallpaperMode("slideshow")
+        reconcile()
+        assertEquals("", prefs.wallpaperMode)
+        assertFalse(File(filesDir, "slideshow").exists())
+    }
+
+    @Test fun staleSlideshowTempDirsRemoved() {
+        val stale = io { File(filesDir, "slideshow.123.tmpdir").apply { mkdirs(); File(this, "slide-00.jpg").writeText("x") } }
+        reconcile()
+        assertFalse(stale.exists())
+    }
+
+    @Test fun nightInstallDoesNotTouchDayWallpaper() {
+        val prefs = Prefs.get(app)!!
+        io { WallpaperFiles.install(app, png("day.png"), WallpaperFiles.newChoice()) }
+        val dayPath = prefs.wallpaperPath
+        val dayBytes = File(filesDir, WallpaperFiles.STORED_NAME).readBytes()
+        val night = io { WallpaperFiles.installNight(app, png("night.png"), WallpaperFiles.newNightChoice()) }
+        assertEquals(File(filesDir, "wallpaper.night"), night)
+        assertEquals(night.path, prefs.nightWallpaperPath)
+        assertEquals(dayPath, prefs.wallpaperPath)
+        assertArrayEquals(dayBytes, File(filesDir, WallpaperFiles.STORED_NAME).readBytes())
+        // and a new day choice does not cancel a night install (own counters)
+        val c = WallpaperFiles.newNightChoice()
+        WallpaperFiles.newChoice()
+        io { WallpaperFiles.installNight(app, png("night2.png"), c) }
+        assertTrue(File(filesDir, "wallpaper.night").isFile)
+        assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.endsWith(".tmp") })
+    }
+
+    @Test fun nightInstallRejectsJunkAndSupersededChoice() {
+        val prefs = Prefs.get(app)!!
+        val junk = io { File(tmp.root, "junk.png").apply { writeText("nope") } }
+        assertThrows(Exception::class.java) { io { WallpaperFiles.installNight(app, junk, WallpaperFiles.newNightChoice()) } }
+        val stale = WallpaperFiles.newNightChoice()
+        WallpaperFiles.newNightChoice()
+        assertThrows(WallpaperCancelledException::class.java) { io { WallpaperFiles.installNight(app, png("n.png"), stale) } }
+        assertNull(prefs.nightWallpaperPath)
+        assertFalse(File(filesDir, "wallpaper.night").exists())
+    }
+
+    @Test fun removeNightDeletesFile() {
+        val prefs = Prefs.get(app)!!
+        io { WallpaperFiles.installNight(app, png("night.png"), WallpaperFiles.newNightChoice()) }
+        assertTrue(File(filesDir, "wallpaper.night").isFile)
+        WallpaperFiles.removeNight(app, prefs)
+        drainWallpaperThread()
+        assertNull(prefs.nightWallpaperPath)
+        assertFalse(File(filesDir, "wallpaper.night").exists())
+    }
+
+    @Test fun sceneChoiceRemovesTheSlideshow() {
+        val d = slides(3)
+        val prefs = Prefs.get(app)!!
+        prefs.setWallpaperMode("slideshow")
+        WallpaperFiles.chooseScene(app, prefs, "aurora")
+        drainWallpaperThread()
+        assertFalse(d.exists())
     }
 }

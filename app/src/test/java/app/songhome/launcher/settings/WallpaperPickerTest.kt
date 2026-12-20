@@ -244,11 +244,11 @@ class WallpaperPickerTest {
         TestSupport.idleMain()
         val a = c.get()
         assertEquals(listOf(src), a.adapter.files)
-        assertEquals(4, a.list.adapter.count)
-        val row = a.adapter.getView(3, null, a.list)
+        assertEquals(5, a.list.adapter.count)
+        val row = a.adapter.getView(4, null, a.list)
         assertTrue(texts(row).first().startsWith("a.png"))
         assertFalse("no Video tag on pictures", texts(row).contains("Video"))
-        a.list.performItemClick(row, 3, 3)
+        a.list.performItemClick(row, 4, 4)
         TestSupport.idleMain()
         assertTrue(a.isFinishing)
         assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
@@ -258,14 +258,14 @@ class WallpaperPickerTest {
 
     @Test fun pickerShowsHintWhenNothingFound() {
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        assertEquals(3, a.adapter.count)
+        assertEquals(4, a.adapter.count)
     }
 
     @Test fun pickerBadFileShowsErrorAndStays() {
         io { Prefs.load(app) }
         file("storage/ABCD-1234/bad.png", "not a picture")
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
         TestSupport.idleMain()
         assertFalse(a.isFinishing)
         assertNull(Prefs.get(app)!!.wallpaperPath)
@@ -293,7 +293,7 @@ class WallpaperPickerTest {
         try {
             val a = TestSupport.setUp(WallpaperPickerActivity::class.java).get()
             TestSupport.idleMain()
-            a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+            a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
             TestSupport.idleMain()
             assertTrue(a.isFinishing)
         } finally {
@@ -313,12 +313,12 @@ class WallpaperPickerTest {
         VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ -> true }
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
         assertEquals(listOf(pic, vid), a.adapter.files)
-        val row = a.adapter.getView(4, null, a.list)
+        val row = a.adapter.getView(5, null, a.list)
         assertTrue(texts(row).first().startsWith("b.mp4"))
         assertTrue("Video tag", texts(row).contains("Video"))
         // Recycled from a video row into a picture row: tag hidden again.
-        assertFalse(texts(a.adapter.getView(3, row, a.list)).contains("Video"))
-        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
+        assertFalse(texts(a.adapter.getView(4, row, a.list)).contains("Video"))
+        a.list.performItemClick(a.adapter.getView(5, null, a.list), 5, 5)
         TestSupport.idleMain()
         assertTrue(probed.isNotEmpty())
         assertTrue(a.isFinishing)
@@ -334,7 +334,7 @@ class WallpaperPickerTest {
         io { File(filesDir, "wallpaper.mp4").writeText("v") }
         png("storage/ABCD-1234/a.png", 32, 16)
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
         TestSupport.idleMain()
         assertTrue(a.isFinishing)
         assertEquals(File(filesDir, "wallpaper").path, Prefs.get(app)!!.wallpaperPath)
@@ -354,9 +354,9 @@ class WallpaperPickerTest {
         val queue = java.util.ArrayDeque<Runnable>()
         val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
         WallpaperFiles.executor = java.util.concurrent.Executor { queue.addLast(it) }
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
         assertTrue(texts(a.window.decorView).contains("Checking video…"))
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3) // ignored while working
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4) // ignored while working
         assertEquals(1, queue.size)
         while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
         TestSupport.idleMain()
@@ -371,7 +371,7 @@ class WallpaperPickerTest {
         TestSupport.syncBackground()
         val fake = io { File(tmp.root, "storage/ABCD-1234/fake.mp4").apply { writeBytes(ByteArray(64) { 3 }) } }
         a.adapter.set(listOf(fake))
-        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
         TestSupport.idleMain()
         assertTrue(texts(a.window.decorView).contains("This video can't be read."))
         assertEquals(photo.path, Prefs.get(app)!!.wallpaperPath)
@@ -399,7 +399,7 @@ class WallpaperPickerTest {
         try {
             val a = TestSupport.setUp(WallpaperPickerActivity::class.java).get()
             TestSupport.idleMain()
-            a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+            a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
             TestSupport.idleMain()
             assertTrue(a.isFinishing)
         } finally {
@@ -426,7 +426,7 @@ class WallpaperPickerTest {
         }
         VideoFiles.defaultDecoders = DecoderSupport { _, _, _, _ -> true }
         try {
-            a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+            a.list.performItemClick(a.adapter.getView(4, null, a.list), 4, 4)
             val deadline = System.currentTimeMillis() + 5000
             while (probeThread.get() == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
             assertEquals("songhome-wallpaper", probeThread.get())
@@ -450,7 +450,7 @@ class WallpaperPickerTest {
         val titles = (0..2).map { texts(a.adapter.getView(it, null, a.list)) }
         assertEquals(listOf("Moving gradient", "Starfield", "Aurora"), titles.map { it.first() })
         for (t in titles) assertTrue("Animated tag", t.contains("Animated"))
-        assertTrue(texts(a.adapter.getView(3, null, a.list)).first().startsWith("a.png"))
+        assertTrue(texts(a.adapter.getView(4, null, a.list)).first().startsWith("a.png"))
     }
 
     @Test fun tapSceneSetsModeAndFinishes() {
@@ -463,5 +463,116 @@ class WallpaperPickerTest {
         assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
         assertEquals("scene:stars", prefs.wallpaperMode)
         assertNull(prefs.wallpaperPath)
+    }
+
+    // ---- v0.5 task 6: slideshow folders and the night picture ----
+
+    private fun withFolders(folders: List<Pair<File, Int>>) {
+        WallpaperFiles.factory = {
+            object : WallpaperFiles(storage, pictures) {
+                override fun folders() = folders
+            }
+        }
+    }
+
+    private fun openPicker(night: Boolean = false): WallpaperPickerActivity {
+        val intent = android.content.Intent().apply { if (night) putExtra(WallpaperPickerActivity.EXTRA_TARGET, "night") }
+        val c = TestSupport.track(org.robolectric.Robolectric.buildActivity(WallpaperPickerActivity::class.java, intent).setup())
+        TestSupport.idleMain()
+        return c.get()
+    }
+
+    @Test fun slideshowRowAfterScenes() {
+        io { Prefs.load(app) }
+        png("storage/ABCD-1234/a.png", 32, 16)
+        val a = openPicker()
+        val row = texts(a.adapter.getView(3, null, a.list))
+        assertEquals("Slideshow from a folder…", row.first())
+        assertTrue(row.contains("Slideshow"))
+        assertFalse(row.contains("Animated"))
+        assertTrue(texts(a.adapter.getView(4, null, a.list)).first().startsWith("a.png"))
+    }
+
+    @Test fun folderModeListsFoldersWithCounts() {
+        io { Prefs.load(app) }
+        withFolders(listOf(File("/storage/ABCD-1234/trip") to 4, File("/storage/ABCD-1234/zoo") to 12))
+        val a = openPicker()
+        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains("Choose a folder"))
+        assertEquals(2, a.adapter.count)
+        assertEquals("trip\n/storage/ABCD-1234 · 4 pictures", texts(a.adapter.getView(0, null, a.list)).first())
+        assertEquals("zoo\n/storage/ABCD-1234 · 12 pictures", texts(a.adapter.getView(1, null, a.list)).first())
+        assertFalse(a.isFinishing)
+    }
+
+    @Test fun folderTapInstallsAndFinishes() {
+        val prefs = io { Prefs.load(app) }
+        val dir = File(tmp.root, "storage/ABCD-1234/trip")
+        repeat(3) { png("storage/ABCD-1234/trip/p$it.png", 64, 48) }
+        withFolders(listOf(dir to 3))
+        val a = openPicker()
+        val queue = java.util.ArrayDeque<Runnable>()
+        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        TestSupport.idleMain()
+        WallpaperFiles.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        assertTrue(texts(a.window.decorView).any { it.startsWith("Copying") })
+        assertEquals(1, queue.size)
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains("Copying 3 of 3…"))
+        assertTrue(a.isFinishing)
+        assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertEquals("slideshow", prefs.wallpaperMode)
+        assertEquals(3, io { Slideshow.slides(File(filesDir, "slideshow")) }.size)
+    }
+
+    @Test fun noUsableShowsMessage() {
+        val prefs = io { Prefs.load(app) }
+        val dir = File(tmp.root, "storage/ABCD-1234/junk")
+        file("storage/ABCD-1234/junk/a.jpg", "no")
+        file("storage/ABCD-1234/junk/b.jpg", "no")
+        withFolders(listOf(dir to 2))
+        val a = openPicker()
+        a.list.performItemClick(a.adapter.getView(3, null, a.list), 3, 3)
+        TestSupport.idleMain()
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains(Slideshow.NO_USABLE))
+        assertFalse(a.isFinishing)
+        assertEquals("", prefs.wallpaperMode)
+        // not stuck busy: another tap is accepted
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains(Slideshow.NO_USABLE))
+    }
+
+    @Test fun nightModeListsPicturesOnly() {
+        io { Prefs.load(app) }
+        val pic = png("storage/ABCD-1234/a.png", 32, 16)
+        mp4("storage/ABCD-1234/b.mp4")
+        val a = openPicker(night = true)
+        assertTrue(texts(a.window.decorView).contains("Choose night picture"))
+        assertEquals(listOf(pic), a.adapter.files)
+        assertEquals(1, a.adapter.count)
+        assertTrue(texts(a.adapter.getView(0, null, a.list)).first().startsWith("a.png"))
+        val all = texts(a.window.decorView)
+        assertFalse(all.contains("Moving gradient"))
+        assertFalse(all.contains("Slideshow from a folder…"))
+    }
+
+    @Test fun nightTapInstallsNight() {
+        val prefs = io { Prefs.load(app) }
+        prefs.setWallpaper("/x/wallpaper", false)
+        png("storage/ABCD-1234/a.png", 32, 16)
+        val a = openPicker(night = true)
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(a.isFinishing)
+        assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertEquals(File(filesDir, "wallpaper.night").path, prefs.nightWallpaperPath)
+        assertTrue(File(filesDir, "wallpaper.night").isFile)
+        assertEquals("/x/wallpaper", prefs.wallpaperPath)
     }
 }

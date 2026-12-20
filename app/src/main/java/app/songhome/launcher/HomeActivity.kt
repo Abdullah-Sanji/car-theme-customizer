@@ -21,6 +21,7 @@ import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.look.DayNight
 import app.songhome.launcher.safety.EventKind
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.SafetyLog
@@ -80,6 +81,16 @@ class HomeActivity : Activity() {
     private var appliedStyle = Style.signature()
     private var shownWallpaper: String? = null
     private var packageReceiver: BroadcastReceiver? = null
+    private var timeReceiver: BroadcastReceiver? = null
+
+    /** Day or night as this instance was built (always DAY while "change look at sunset" is off). */
+    private var appliedPhase = DayNight.Phase.DAY
+    private var resumed = false
+    private val phaseCheck = Runnable { checkPhase() }
+
+    /** True while the sunrise/sunset check is scheduled (only while resumed with day/night on). */
+    internal var phaseTimerArmed = false
+        private set
     private val listeners = ArrayList<(StartupState) -> Unit>()
 
     /** Edit mode for this instance; null until the home views exist. */
@@ -196,9 +207,15 @@ class HomeActivity : Activity() {
         setContentView(R.layout.activity_home)
         banner = findViewById(R.id.safe_banner)
         videoView = findViewById(R.id.video_wallpaper)
-        homeBackground = findViewById<SceneView>(R.id.scene_wallpaper)?.let { HomeBackground(this, it) }
+        homeBackground = findViewById<SceneView>(R.id.scene_wallpaper)?.let {
+            HomeBackground(this, it, findViewById(R.id.wallpaper), findViewById(R.id.wallpaper_next))
+        }
         banner?.setOnClickListener { onBannerTap(ctx) }
 
+        // The accent of this moment (the night accent after sunset), before the views take their colours from it.
+        val loaded = Prefs.get(ctx)
+        if (loaded != null) Palette.accent = loaded.effectiveAccent(clock())
+        appliedPhase = phaseNow(loaded)
         appliedVersion = Prefs.version
         appliedAccent = Palette.accent
         appliedCardAlpha = Palette.cardAlpha
@@ -236,6 +253,8 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
+        resumed = true
+        if (checkPhase()) return // sunrise or sunset passed while we were away: rebuilding (after edit mode, if editing)
         val ctx = applicationContext
         // The safety log was cleared (Settings) while this instance showed the banner: decide again.
         if (cachedDecision == null && startupState == StartupState.SAFE_MODE) requestVerdict(ctx)
@@ -244,10 +263,17 @@ class HomeActivity : Activity() {
         editController?.onResume()
     }
 
+    override fun onPause() {
+        resumed = false
+        disarmPhaseTimer()
+        super.onPause()
+    }
+
     override fun onStart() {
         super.onStart()
         stopped = false
         onScreen = true
+        registerTimeReceiver()
         updateScene()
         considerVideo()
         homeWidgets?.onStart()
@@ -255,6 +281,7 @@ class HomeActivity : Activity() {
 
     override fun onStop() {
         stopped = true
+        unregisterTimeReceiver()
         clearGate()
         onScreen = false
         homeBackground?.onStop()
@@ -280,6 +307,8 @@ class HomeActivity : Activity() {
         }
         packageReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
         packageReceiver = null
+        unregisterTimeReceiver()
+        disarmPhaseTimer()
         listeners.clear()
         stopped = true
         clearGate()
@@ -313,6 +342,7 @@ class HomeActivity : Activity() {
         grid.grid = GridSpec.forOrientation(o)
         val edit = EditController(this, grid, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
         editController = edit
+        edit.onExit = { checkPhase() }
         homeWidgets = app.songhome.launcher.widgets.HomeWidgets(this, grid) { app.songhome.launcher.widgets.Widgets.get(this) }
         Background.run {
             val layout = LayoutSaves.latest(o)
@@ -341,10 +371,10 @@ class HomeActivity : Activity() {
             return
         }
         IconPacks.ensureLoaded(ctx, prefs.iconPack) { if (!isFinishing && !isDestroyed) refreshIcons() }
-        // A video is never decoded as a picture: the photo view stays empty and the video view plays it.
-        wantedWallpaper = if (prefs.wallpaperIsVideo || prefs.wallpaperMode.startsWith("scene:")) null else prefs.wallpaperPath
-        updateWallpaper()
+        // What to show behind the cards is worked out off the main thread (it looks at files); the result arrives in
+        // [applyChoice], which shows the picture, runs a scene or the slideshow, and asks for the video.
         updateScene()
+        checkPhase()
         considerVideo()
         if (!prefs.firstRunDone) {
             // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
@@ -358,20 +388,38 @@ class HomeActivity : Activity() {
     }
 
     private var wantedWallpaper: String? = null
+    private var choice: BackgroundChoice? = null
+    private var bgToken = 0
 
-    /** Hands the resolved background to the scene runner (it starts a scene only through the gate, while started). */
+    /**
+     * Works out what to show behind the cards (night picture, slideshow, scene, picture, video or plain) off the main
+     * thread, since it looks at files, then applies it. Only the newest request is applied.
+     */
     private fun updateScene() {
-        val bg = homeBackground ?: return
-        val prefs = Prefs.get(applicationContext)
-        val choice = if (prefs == null) BackgroundChoice.Plain
-        else BackgroundResolver.resolve(prefs, System.currentTimeMillis(), safeMode, File(applicationInfo.dataDir, "files"))
-        bg.apply(choice, onScreen)
+        val prefs = Prefs.get(applicationContext) ?: return
+        val token = ++bgToken
+        val safe = safeMode
+        val now = clock()
+        val dir = File(applicationInfo.dataDir, "files")
+        Background.run {
+            val c = BackgroundResolver.resolve(prefs, now, safe, dir)
+            Background.post { if (!isFinishing && !isDestroyed && token == bgToken) applyChoice(c) }
+        }
+    }
+
+    private fun applyChoice(c: BackgroundChoice) {
+        choice = c
+        // A video is never decoded as a picture; a scene or slideshow draws itself.
+        wantedWallpaper = (c as? BackgroundChoice.Picture)?.path
+        updateWallpaper()
+        homeBackground?.apply(c, onScreen)
+        considerVideo()
     }
 
     /** Wallpaper only once the startup decision is NORMAL: never in safe mode, nothing extra while pending. */
     private fun updateWallpaper() {
         when (startupState) {
-            StartupState.NORMAL -> showWallpaper(wantedWallpaper)
+            StartupState.NORMAL -> if (choice !is BackgroundChoice.Slideshow) showWallpaper(wantedWallpaper)
             StartupState.SAFE_MODE -> showWallpaper(null)
             StartupState.PENDING -> {}
         }
@@ -447,6 +495,9 @@ class HomeActivity : Activity() {
         videoView?.setDisplayMode(
             if (prefs.smootherVideo) VideoBackgroundView.DisplayMode.SURFACE else VideoBackgroundView.DisplayMode.TEXTURE
         )
+        // Not before the background has been worked out (applyChoice asks again), and not when something wins over it
+        // (the night picture, safe mode).
+        if (choice !is BackgroundChoice.Video) return
         videoRequested = true
         videoGateReg = registerGate(onAllowed = ::startVideo, onDenied = {})
     }
@@ -544,6 +595,57 @@ class HomeActivity : Activity() {
         }
     }
 
+    // ---- day and night ------------------------------------------------------------------------------------
+
+    private fun phaseNow(prefs: Prefs?): DayNight.Phase =
+        if (prefs?.dayNight == true) DayNight.phase(clock()) else DayNight.Phase.DAY
+
+    /**
+     * Sunrise or sunset passed (or the clock was set): rebuild with the other look, but never while the driver is
+     * editing (leaving edit mode calls this again). While resumed with day/night on, schedules itself for the next
+     * change. Pure arithmetic on the main thread: no disk, no binder.
+     */
+    private fun checkPhase(): Boolean {
+        disarmPhaseTimer()
+        if (isFinishing || isDestroyed) return false
+        val prefs = Prefs.get(applicationContext)
+        if (phaseNow(prefs) != appliedPhase) {
+            if (editController?.editing == true || stopped) return false // onResume checks again
+            recreate()
+            return true
+        }
+        if (resumed && prefs?.dayNight == true) {
+            val now = clock()
+            mainHandler.postDelayed(phaseCheck, DayNight.nextChange(now) - now + PHASE_SLACK_MS)
+            phaseTimerArmed = true
+        }
+        return false
+    }
+
+    private fun disarmPhaseTimer() {
+        mainHandler.removeCallbacks(phaseCheck)
+        phaseTimerArmed = false
+    }
+
+    // Plain registerReceiver: the system sends these; export flags don't exist on API 29.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private fun registerTimeReceiver() {
+        if (timeReceiver != null) return
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { checkPhase() }
+        }
+        registerReceiver(r, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        })
+        timeReceiver = r
+    }
+
+    private fun unregisterTimeReceiver() {
+        timeReceiver?.let { try { unregisterReceiver(it) } catch (e: IllegalArgumentException) { } }
+        timeReceiver = null
+    }
+
     /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
     // Export flags don't exist on API 29; package broadcasts come from the system.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
@@ -612,6 +714,12 @@ class HomeActivity : Activity() {
 
     companion object {
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
+        /** The day/night check runs this long after sunrise or sunset. */
+        private const val PHASE_SLACK_MS = 1_000L
+
+        /** The time Home uses for day and night; a test seam, restored by [resetForTest]. */
+        @Volatile
+        var clock: () -> Long = System::currentTimeMillis
         /** Playing this long after the first frame resets the video failure count. */
         const val VIDEO_SUCCESS_MS = 3_000L
         /** Consecutive failures that disable the video until a new wallpaper is picked. */
@@ -714,6 +822,7 @@ class HomeActivity : Activity() {
             inFlight = false
             inFlightChecked = false
             deathCheckPending = false
+            clock = System::currentTimeMillis
         }
 
         private fun post(r: () -> Unit) { mainHandler.post(r) }

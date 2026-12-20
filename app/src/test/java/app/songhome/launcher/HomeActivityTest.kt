@@ -661,6 +661,171 @@ abstract class HomeActivityTestBase {
         assertTrue(players.isEmpty())
     }
 
+    // ---- v0.5 task 6: slideshow and day/night ----
+
+    private val dec21 = java.time.LocalDate.of(2026, 12, 21)
+    private fun amman(h: Int) = dec21.atTime(h, 0).toInstant(java.time.ZoneOffset.ofHours(3)).toEpochMilli()
+
+    private fun jpeg(file: File, w: Int, h: Int) = io {
+        file.parentFile!!.mkdirs()
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF224466.toInt()) }
+        file.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    private fun slideDir() = File(io { app.filesDir }, "slideshow")
+
+    private fun withSlides(n: Int = 3) { repeat(n) { jpeg(File(slideDir(), "slide-%02d.jpg".format(it)), 64, 48) } }
+
+    @Test fun slideshowRunsOnlyWhileStartedAndNormal() {
+        withSlides()
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("slideshow") }
+        val c = create().start().resume().visible()
+        runBackground()
+        val a = c.get()
+        val view = a.findViewById<ImageView>(R.id.wallpaper)
+        assertEquals(View.VISIBLE, view.visibility)
+        assertNotNull(view.drawable)
+        c.pause().stop()
+        assertEquals("stopped: picture released", View.GONE, view.visibility)
+        assertNull(view.drawable)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofHours(2))
+        runBackground()
+        assertEquals("no timer after stop", View.GONE, view.visibility)
+        c.restart().start().resume().visible()
+        runBackground()
+        assertEquals("starts again", View.VISIBLE, view.visibility)
+        assertNotNull(view.drawable)
+    }
+
+    @Test fun slideshowNeverStartsInSafeMode() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        withSlides()
+        prefsLoaded { it.firstRunDone = true; it.setWallpaperMode("slideshow") }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertTrue(a.safeMode)
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper_next).visibility)
+    }
+
+    @Test fun nightPictureShownAtNight() {
+        val day = io { File(app.filesDir, "wallpaper").also { jpeg(it, 64, 32) } }
+        val night = io { File(app.filesDir, "wallpaper.night").also { jpeg(it, 32, 16) } }
+        HomeActivity.clock = { amman(21) }
+        prefsLoaded {
+            it.firstRunDone = true
+            it.setWallpaper(day.path, isVideo = false)
+            it.setNightWallpaper(night.path)
+            it.dayNight = true
+        }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val view = a.findViewById<ImageView>(R.id.wallpaper)
+        assertEquals(View.VISIBLE, view.visibility)
+        assertEquals(32, (view.drawable as android.graphics.drawable.BitmapDrawable).bitmap.width)
+    }
+
+    @Test fun dayShowsDayPictureWithDayNightOn() {
+        val day = io { File(app.filesDir, "wallpaper").also { jpeg(it, 64, 32) } }
+        val night = io { File(app.filesDir, "wallpaper.night").also { jpeg(it, 32, 16) } }
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded {
+            it.firstRunDone = true
+            it.setWallpaper(day.path, isVideo = false)
+            it.setNightWallpaper(night.path)
+            it.dayNight = true
+        }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val view = a.findViewById<ImageView>(R.id.wallpaper)
+        assertEquals(64, (view.drawable as android.graphics.drawable.BitmapDrawable).bitmap.width)
+    }
+
+    @Test fun phaseChangeRecreatesOnResume() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        assertFalse(before.isFinishing)
+        HomeActivity.clock = { amman(21) }
+        c.pause().resume()
+        runBackground()
+        assertTrue("recreated for the night look", before.isDestroyed || before.isFinishing)
+    }
+
+    @Test fun sameDayPhaseDoesNotRecreate() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        HomeActivity.clock = { amman(13) }
+        c.pause().resume()
+        runBackground()
+        assertFalse(before.isFinishing)
+    }
+
+    @Test fun phaseChangeWaitsForEditMode() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        val edit = before.editController!!
+        edit.enter()
+        assertTrue(edit.editing)
+        HomeActivity.clock = { amman(21) }
+        c.pause().resume()
+        runBackground()
+        assertFalse("not while editing", before.isFinishing || before.isDestroyed)
+        edit.exit()
+        runBackground()
+        assertTrue("after leaving edit mode", before.isFinishing || before.isDestroyed)
+    }
+
+    @Test fun phaseTimerOnlyWhenDayNightOn() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume()
+        runBackground()
+        assertFalse(c.get().phaseTimerArmed)
+        c.pause().stop().destroy()
+
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val d = create().start().resume()
+        runBackground()
+        assertTrue(d.get().phaseTimerArmed)
+        d.pause()
+        assertFalse("removed in onPause", d.get().phaseTimerArmed)
+    }
+
+    @Test fun phaseTimerFiresAtSunset() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        HomeActivity.clock = { amman(21) }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofHours(10))
+        runBackground()
+        assertTrue(before.isFinishing || before.isDestroyed)
+    }
+
+    @Test fun timeSetReceiverOnlyWhileStarted() {
+        HomeActivity.clock = { amman(12) }
+        prefsLoaded { it.firstRunDone = true; it.dayNight = true }
+        val c = create().start().resume()
+        runBackground()
+        fun count() = shadowOf(app).registeredReceivers.count { it.intentFilter.hasAction(Intent.ACTION_TIME_CHANGED) || it.intentFilter.hasAction("android.intent.action.TIME_SET") }
+        assertEquals(1, count())
+        val before = c.get()
+        HomeActivity.clock = { amman(21) }
+        TestSupport.deliver(app, Intent.ACTION_TIME_CHANGED)
+        runBackground()
+        assertTrue(before.isFinishing || before.isDestroyed)
+    }
+
     @Test fun accentFromPrefsIsUsedEvenIfPrefsLoadAfterStart() {
         prefsLoaded { it.firstRunDone = true; it.accent = 0xFF1FC7B6.toInt() }
         Prefs.resetForTest() // fresh process: not loaded yet, palette still default
