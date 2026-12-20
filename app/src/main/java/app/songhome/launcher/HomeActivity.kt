@@ -74,6 +74,9 @@ class HomeActivity : Activity() {
     var editController: EditController? = null
         private set
 
+    /** Widget listening and widget cards' startup state; null until the home views exist. */
+    private var homeWidgets: app.songhome.launcher.widgets.HomeWidgets? = null
+
     /** Calls [listener] once when the startup state is decided; immediately if it already is. */
     fun onStartupDecided(listener: (StartupState) -> Unit) {
         if (startupState != StartupState.PENDING) listener(startupState) else listeners.add(listener)
@@ -227,6 +230,7 @@ class HomeActivity : Activity() {
         super.onStart()
         stopped = false
         considerVideo()
+        homeWidgets?.onStart()
     }
 
     override fun onStop() {
@@ -234,6 +238,7 @@ class HomeActivity : Activity() {
         clearGate()
         stopVideo()
         editController?.onStop()
+        homeWidgets?.onStop()
         super.onStop()
     }
 
@@ -279,6 +284,7 @@ class HomeActivity : Activity() {
         grid.grid = GridSpec.forOrientation(o)
         val edit = EditController(this, grid, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
         editController = edit
+        homeWidgets = app.songhome.launcher.widgets.HomeWidgets(this, grid) { app.songhome.launcher.widgets.Widgets.get(this) }
         Background.run {
             val layout = LayoutSaves.latest(o)
                 ?: try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
@@ -481,6 +487,7 @@ class HomeActivity : Activity() {
         CardType.SHORTCUTS -> ShortcutsCardView(this, card.apps)
         CardType.PLACES -> app.songhome.launcher.ui.cards.PlacesCardView(this, card.places)
         CardType.PRAYER -> app.songhome.launcher.ui.cards.PrayerCardView(this)
+        CardType.WIDGET -> app.songhome.launcher.ui.cards.WidgetCardView(this, card, startupState)
     }
 
     private fun hijriSetting(): HijriSetting =
@@ -498,6 +505,7 @@ class HomeActivity : Activity() {
                 AppCatalog.get(c).invalidate(pkg)
                 dock.refresh()
                 for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+                homeWidgets?.onPackageChanged(pkg)
             }
         }
         registerReceiver(r, IntentFilter().apply {
@@ -516,6 +524,7 @@ class HomeActivity : Activity() {
         banner?.visibility = if (state == StartupState.SAFE_MODE) View.VISIBLE else View.GONE
         updateWallpaper()
         if (state == StartupState.SAFE_MODE) stopVideo()
+        homeWidgets?.onDecision(state)
         val pending = ArrayList(listeners)
         listeners.clear()
         pending.forEach { it(state) }
@@ -528,6 +537,7 @@ class HomeActivity : Activity() {
         banner?.visibility = View.GONE
         updateWallpaper()
         gateStateChanged(StartupState.NORMAL)
+        homeWidgets?.onDecision(StartupState.NORMAL) // the user asked for normal: widgets show again
         considerVideo() // safe mode dropped the video's gate registration; ask again (starts it once)
         background {
             val verdict = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.NORMAL }

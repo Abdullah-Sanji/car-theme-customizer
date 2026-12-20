@@ -32,6 +32,13 @@ import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.places.PlacesEditActivity
+import app.songhome.launcher.Background
+import app.songhome.launcher.widgets.WidgetAdds
+import app.songhome.launcher.widgets.WidgetBackend
+import app.songhome.launcher.widgets.WidgetPickerActivity
+import app.songhome.launcher.widgets.Widgets
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
@@ -53,6 +60,7 @@ class EditController(
     private val dock: DockView,
     private val orientation: Orientation,
     private val factory: (Card) -> View,
+    private val widgets: () -> WidgetBackend = { Widgets.get(activity) },
 ) {
     var layout: HomeLayout? = null
         private set
@@ -70,6 +78,9 @@ class EditController(
 
     /** The "Replace this screen's layout?" dialog while it is showing. */
     private var confirmDialog: android.app.AlertDialog? = null
+
+    /** The "Allow Song Home to show widgets" dialog while it is showing. */
+    private var bindDialog: android.app.AlertDialog? = null
 
     private val spec = GridSpec.forOrientation(orientation)
     private val main = Handler(Looper.getMainLooper())
@@ -122,6 +133,8 @@ class EditController(
 
     fun exit() {
         cancelLongPress()
+        dismissBindDialog() // cancels the widget add
+        if (!pickerOpen && WidgetAdds.pending != null) WidgetAdds.cancel(widgets())
         if (!editing) return
         cancelGesture()
         dismissMenu()
@@ -166,6 +179,7 @@ class EditController(
 
     fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        dismissBindDialog()
         dismissMenu()
         dismissLayoutsMenu()
         dismissConfirm()
@@ -178,6 +192,13 @@ class EditController(
         if (new == old) return
         layout = new
         grid.bind(new, factory)
+        // Widget cards that went away (remove, preset) give their ids back.
+        val kept = new.cards.filter { it.type == CardType.WIDGET }.map { it.widgetId }.toSet()
+        val gone = old.cards.filter { it.type == CardType.WIDGET && it.widgetId != 0 && it.widgetId !in kept }.map { it.widgetId }
+        if (gone.isNotEmpty()) {
+            val backend = widgets()
+            Background.run { gone.forEach { backend.delete(it) } }
+        }
         if (new.dock != old.dock) dock.setApps(new.dock)
         LayoutSaves.save(activity, orientation, new)
         if (editing) decorate()
@@ -246,8 +267,227 @@ class EditController(
     private fun addCard(type: CardType) {
         dismissMenu()
         val l = layout ?: return
+        if (type == CardType.WIDGET) return addWidget(l)
         val added = LayoutEngine.add(l, type, spec, UUID.randomUUID().toString())
         if (added == null) Toast.makeText(activity, NO_SPACE, Toast.LENGTH_SHORT).show() else commit(added)
+    }
+
+    // ---- widgets ----------------------------------------------------------------------------------
+    // Pick -> allocate + bind (off main) -> [bind dialog -> Android's allow screen] -> [widget set-up] -> card.
+    // The id lives in WidgetAdds.pending until the card is committed and is deleted on every failure, cancel,
+    // rotation or edit-mode exit before that.
+
+    /** Count and space are checked before anything is allocated. */
+    private fun addWidget(l: HomeLayout) {
+        if (l.cards.count { it.type == CardType.WIDGET } >= Widgets.MAX_WIDGETS) {
+            Toast.makeText(activity, Widgets.MAX_WIDGETS_MSG, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (LayoutEngine.add(l, CardType.WIDGET, spec, UUID.randomUUID().toString()) == null) {
+            Toast.makeText(activity, NO_SPACE, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (pickerOpen) return
+        val intent = Intent(activity, WidgetPickerActivity::class.java)
+            .putExtra(WidgetPickerActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_WIDGET_PICK)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "widget picker missing", e)
+        }
+    }
+
+    private fun onWidgetPicked(resultCode: Int, data: Intent?) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val cn = data.getStringExtra(WidgetPickerActivity.EXTRA_PROVIDER)?.let { ComponentName.unflattenFromString(it) } ?: return
+        val from = data.getStringExtra(WidgetPickerActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val hasConfigure = data.getBooleanExtra(WidgetPickerActivity.EXTRA_HAS_CONFIGURE, false)
+        val backend = widgets()
+        WidgetAdds.cancel(backend) // an older add that never came back
+        WidgetAdds.allocating = true
+        Background.run(onError = {
+            WidgetAdds.allocating = false
+            if (!activity.isDestroyed) Toast.makeText(activity, Widgets.WIDGET_FAILED, Toast.LENGTH_SHORT).show()
+        }) {
+            var id = 0
+            val ok = try {
+                id = backend.allocate()
+                backend.bindIfAllowed(id, cn)
+            } catch (t: Throwable) {
+                if (id != 0) backend.delete(id)
+                throw t
+            }
+            Background.post {
+                WidgetAdds.pending = WidgetAdds.Pending(id, cn, from, hasConfigure)
+                WidgetAdds.allocating = false
+                if (activity.isFinishing || activity.isDestroyed || layout == null || !editing) {
+                    WidgetAdds.cancel(backend)
+                } else if (ok) {
+                    afterBind()
+                } else {
+                    showBindDialog()
+                }
+            }
+        }
+    }
+
+    /** The add in progress, if it belongs to this orientation; otherwise it is cancelled with the rotation toast. */
+    private fun pendingHere(): WidgetAdds.Pending? {
+        val p = WidgetAdds.pending ?: return null
+        if (p.orientation != orientation) {
+            WidgetAdds.cancel(widgets())
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return null
+        }
+        return p
+    }
+
+    private fun showBindDialog() {
+        val p = WidgetAdds.pending ?: return
+        dismissBindDialog()
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(activity.dpi(24), activity.dpi(16), activity.dpi(24), 0)
+            addView(TextView(activity).apply {
+                text = Widgets.BIND_HINT
+                setTextColor(Palette.textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            })
+            addView(TextView(activity).apply {
+                text = Widgets.ADB_GRANT_BIND
+                setTextColor(Palette.textPrimary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(0, activity.dpi(12), 0, 0)
+            })
+        }
+        val dialog = try {
+            android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle(Widgets.BIND_TITLE)
+                .setView(body)
+                .setPositiveButton("Ask Android", null)
+                .setNeutralButton("Copy", null)
+                .setNegativeButton("Cancel", null)
+                .create()
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "bind dialog failed", e)
+            WidgetAdds.cancel(widgets())
+            return
+        }
+        dialog.setOnShowListener {
+            for (which in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEUTRAL, android.app.AlertDialog.BUTTON_NEGATIVE)) {
+                dialog.getButton(which)?.apply {
+                    isAllCaps = false
+                    minHeight = activity.dpi(64)
+                    minWidth = activity.dpi(120)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                }
+            }
+        }
+        // Dismissed any way but "Ask Android" (Cancel, outside tap, Back, edit exit, stop): the add is cancelled.
+        dialog.setOnDismissListener {
+            if (bindDialog === dialog) {
+                bindDialog = null
+                WidgetAdds.cancel(widgets())
+            }
+        }
+        bindDialog = dialog
+        try {
+            dialog.show()
+        } catch (e: RuntimeException) {
+            bindDialog = null
+            WidgetAdds.cancel(widgets())
+            return
+        }
+        // Replaced after show() so these buttons don't close the dialog by themselves.
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { CopyText.copy(activity, Widgets.ADB_GRANT_BIND) }
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { askAndroid(dialog, p) }
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener { dialog.dismiss() }
+    }
+
+    private fun askAndroid(dialog: android.app.AlertDialog, p: WidgetAdds.Pending) {
+        if (WidgetAdds.pending != p) return dialog.dismiss()
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, p.id)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, p.provider)
+        try {
+            activity.startActivityForResult(intent, REQ_WIDGET_BIND)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(activity, Widgets.WIDGET_FAILED, Toast.LENGTH_SHORT).show()
+            return // the dialog stays: Copy still works
+        } catch (e: SecurityException) {
+            Toast.makeText(activity, Widgets.WIDGET_FAILED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pickerOpen = true
+        bindDialog = null // closing it now must not cancel the add
+        try { dialog.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
+    }
+
+    /** The widget bind dialog while it is showing (tests). */
+    fun bindDialogOrNull(): android.app.AlertDialog? = bindDialog
+
+    private fun dismissBindDialog() {
+        val d = bindDialog ?: return
+        try {
+            d.dismiss() // its listener cancels the add
+        } catch (e: RuntimeException) {
+            bindDialog = null
+            WidgetAdds.cancel(widgets())
+        }
+        if (bindDialog === d) {
+            bindDialog = null
+            WidgetAdds.cancel(widgets())
+        }
+    }
+
+    /** The id is bound: run the widget's set-up screen if it has one, else add the card. */
+    private fun afterBind() {
+        val p = pendingHere() ?: return
+        if (!p.hasConfigure) return finishAdd()
+        if (widgets().startConfigure(activity, p.id, REQ_WIDGET_CONFIGURE)) {
+            pickerOpen = true
+        } else {
+            WidgetAdds.cancel(widgets())
+            Toast.makeText(activity, Widgets.WIDGET_FAILED, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun finishAdd() {
+        val p = pendingHere() ?: return
+        val l = layout ?: return WidgetAdds.cancel(widgets())
+        val added = LayoutEngine.add(l, CardType.WIDGET, spec, UUID.randomUUID().toString())
+        if (added == null) {
+            WidgetAdds.cancel(widgets())
+            Toast.makeText(activity, NO_SPACE, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val card = added.cards.last().copy(widgetId = p.id, provider = p.provider.flattenToString())
+        // Committed (and recorded in LayoutSaves) before the pending add is cleared: see WidgetAdds.
+        commit(added.copy(cards = added.cards.dropLast(1) + card))
+        WidgetAdds.pending = null
+    }
+
+    private fun onWidgetResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        when (requestCode) {
+            REQ_WIDGET_PICK -> onWidgetPicked(resultCode, data)
+            REQ_WIDGET_BIND -> if (resultCode == Activity.RESULT_OK) afterBind() else {
+                pendingHere() ?: return
+                WidgetAdds.cancel(widgets())
+            }
+            REQ_WIDGET_CONFIGURE -> if (resultCode == Activity.RESULT_OK) finishAdd() else {
+                pendingHere() ?: return
+                WidgetAdds.cancel(widgets())
+                Toast.makeText(activity, Widgets.WIDGET_FAILED, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     // ---- layouts ----------------------------------------------------------------------------------
@@ -403,6 +643,15 @@ class EditController(
 
     /** Returns true if the result was the picker's. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQ_WIDGET_PICK || requestCode == REQ_WIDGET_BIND || requestCode == REQ_WIDGET_CONFIGURE) {
+            pickerOpen = false
+            if (layout == null) {
+                pendingResult = Triple(requestCode, resultCode, data)
+                return true
+            }
+            onWidgetResult(requestCode, resultCode, data)
+            return true
+        }
         if (requestCode == REQ_PLACES) {
             pickerOpen = false
             onPlacesResult(resultCode, data, requestCode)
@@ -645,12 +894,15 @@ class EditController(
         const val REQ_SHORTCUTS = 0x5401
         const val REQ_DOCK = 0x5402
         const val REQ_PLACES = 0x5403
+        const val REQ_WIDGET_PICK = 0x5404
+        const val REQ_WIDGET_BIND = 0x5405
+        const val REQ_WIDGET_CONFIGURE = 0x5406
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"
         private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
         private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
-        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times")
+        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.WIDGET to "Widget", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times")
     }
 }
 

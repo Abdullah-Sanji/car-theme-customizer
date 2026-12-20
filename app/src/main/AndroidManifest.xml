@@ -87,6 +87,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".widgets.WidgetPickerActivity"
+            android:exported="false"
+            android:label="Choose a widget"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
+        <activity
             android:name=".ui.AppPickerActivity"
             android:exported="false"
             android:label="Choose apps"

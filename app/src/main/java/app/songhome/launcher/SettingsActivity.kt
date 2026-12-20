@@ -463,6 +463,13 @@ class SettingsActivity : Activity() {
             rowLp().apply { bottomMargin = dpi(16) })
         col.addView(look, lp())
 
+        // 4. Widgets
+        col.addView(sectionTitle(app.songhome.launcher.widgets.Widgets.SETTINGS_TITLE), lp(top = 24, bottom = 8))
+        val widgets = group()
+        widgets.addView(adbHint(app.songhome.launcher.widgets.Widgets.SETTINGS_CAPTION, app.songhome.launcher.widgets.Widgets.ADB_GRANT_BIND),
+            rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
+        col.addView(widgets, lp())
+
         col.addView(text("Song Home version ${versionName()}", 16f, Palette.textSecondary).apply {
             gravity = Gravity.CENTER
         }, lp(top = 24, bottom = 32))

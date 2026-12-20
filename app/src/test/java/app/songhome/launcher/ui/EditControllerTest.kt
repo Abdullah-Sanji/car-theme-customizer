@@ -31,11 +31,16 @@ import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.UsbRescue
 import app.songhome.launcher.safety.Verdict
+import app.songhome.launcher.widgets.FakeWidgetBackend
+import app.songhome.launcher.widgets.WidgetAdds
+import app.songhome.launcher.widgets.WidgetPickerActivity
+import app.songhome.launcher.widgets.Widgets
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -65,6 +70,7 @@ class EditControllerTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val defaultLoader = HomeActivity.layoutLoader
     private val defaultWriter = LayoutSaves.writer
+    private val widgetFake = FakeWidgetBackend()
 
     /** Leaves free space at cols 2-3 rows 0-1 and cols 4-7 rows 2-3. */
     private val seeded = HomeLayout(
@@ -87,11 +93,13 @@ class EditControllerTest {
         RescueScanner.factory = { RescueScanner(File(tmp.root, "storage")) }
         LayoutSaves.resetForTest()
         LayoutSaves.executor = offMainSync
+        Widgets.backend = widgetFake
         io { File(app.filesDir, "layouts").deleteRecursively() }
         io { app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit(); Prefs.load(app).firstRunDone = true } // no first-run Settings
     }
 
     @After fun tearDown() {
+        assertEquals(emptyList<String>(), widgetFake.wrongThread)
         TestSupport.reset()
         NowPlaying.factory = { NowPlaying(it) }
         HomeActivity.layoutLoader = defaultLoader
@@ -969,6 +977,277 @@ class EditControllerTest {
         assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
         assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
         assertEquals(placesSeed, stored(Orientation.LANDSCAPE))
+    }
+
+    // ---- Widgets ----------------------------------------------------------------------------------
+
+    private val clockWidget = android.content.ComponentName("com.example.clock", "com.example.clock.Widget")
+    private val widgetSeed = seeded.copy(cards = seeded.cards +
+        Card("widget", CardType.WIDGET, 2, 0, 2, 2, widgetId = 42, provider = clockWidget.flattenToString()))
+
+    private fun assertNoWidgetCard() = assertTrue(edit.layout!!.cards.none { it.type == CardType.WIDGET })
+
+    private fun texts(v: View): List<String> =
+        if (v is android.widget.TextView) listOf(v.text.toString())
+        else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+
+    private fun clip(): CharSequence? =
+        app.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text
+
+    /** Edit mode, "+ Add card" -> "Widget", then the picker returns [clockWidget]. */
+    private fun pickWidget(configure: Boolean = false) {
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.WIDGET)!!.performClick()
+        idle()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(WidgetPickerActivity::class.java.name, req.intent.component?.className)
+        assertEquals(EditController.REQ_WIDGET_PICK, req.requestCode)
+        assertEquals("LANDSCAPE", req.intent.getStringExtra(WidgetPickerActivity.EXTRA_ORIENTATION))
+        val data = Intent()
+            .putExtra(WidgetPickerActivity.EXTRA_PROVIDER, clockWidget.flattenToString())
+            .putExtra(WidgetPickerActivity.EXTRA_HAS_CONFIGURE, configure)
+            .putExtra(WidgetPickerActivity.EXTRA_ORIENTATION, "LANDSCAPE")
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, data)
+        idle()
+    }
+
+    private fun assertWidgetAdded(id: Int) {
+        val added = edit.layout!!.cards.last()
+        assertEquals(CardType.WIDGET, added.type)
+        assertEquals(2 to 2, added.w to added.h)
+        assertEquals(2 to 0, added.col to added.row)
+        assertEquals(id, added.widgetId)
+        assertEquals(clockWidget.flattenToString(), added.provider)
+        assertEquals(edit.layout, LayoutSaves.latest(Orientation.LANDSCAPE))
+        assertEquals(edit.layout, stored())
+        assertTrue(grid.viewFor(added.id) is app.songhome.launcher.ui.cards.WidgetCardView)
+        assertNull(WidgetAdds.pending)
+        assertTrue(widgetFake.deleted.isEmpty())
+    }
+
+    @Test fun addMenuHasWidget() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        val content = edit.addMenu!!.contentView as android.view.ViewGroup
+        assertEquals(listOf("Clock", "Music", "Shortcuts", "Widget", "Destinations", "Prayer times"), texts(content))
+        assertEquals("Widget", (edit.addMenuItem(CardType.WIDGET) as android.widget.TextView).text.toString())
+    }
+
+    @Test fun widgetAddChecksSpaceBeforeAllocating() {
+        start() // the default landscape layout fills the grid
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.WIDGET)!!.performClick()
+        idle()
+        assertEquals(EditController.NO_SPACE, ShadowToast.getTextOfLatestToast())
+        assertNull(shadowOf(home).nextStartedActivityForResult)
+        assertTrue(widgetFake.allocated.isEmpty())
+    }
+
+    @Test fun maxFourWidgets() {
+        seed(HomeLayout((0 until 4).map { Card("w$it", CardType.WIDGET, it * 2, 0, 2, 2, widgetId = 10 + it, provider = "a/a.B") }, emptyList()))
+        start()
+        press(grid.viewFor("w0")!!, 700)
+        assertTrue(edit.editing)
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.WIDGET)!!.performClick()
+        idle()
+        assertEquals(Widgets.MAX_WIDGETS_MSG, ShadowToast.getTextOfLatestToast())
+        assertNull(shadowOf(home).nextStartedActivityForResult)
+        assertTrue(widgetFake.allocated.isEmpty())
+    }
+
+    @Test fun allowedBindAddsCard() {
+        seed(seeded)
+        start()
+        pickWidget()
+        assertEquals(listOf(100), widgetFake.allocated)
+        assertEquals(listOf(100 to clockWidget), widgetFake.bound)
+        assertWidgetAdded(100)
+        assertTrue(edit.editing)
+    }
+
+    @Test fun notAllowedShowsBindDialogWithCommand() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        val d = edit.bindDialogOrNull()!!
+        assertTrue(d.isShowing)
+        assertEquals("Allow Song Home to show widgets", shadowOf(d).title.toString())
+        val shown = texts(d.window!!.decorView)
+        assertTrue(shown.contains(Widgets.BIND_HINT))
+        assertTrue(shown.contains(Widgets.ADB_GRANT_BIND))
+        assertEquals("Ask Android", d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
+        assertEquals("Copy", d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).text.toString())
+        assertEquals("Cancel", d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).text.toString())
+        d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        assertEquals(Widgets.ADB_GRANT_BIND, clip().toString())
+        assertTrue("Copy keeps the dialog open", d.isShowing)
+        assertTrue(widgetFake.deleted.isEmpty())
+        assertNoWidgetCard()
+    }
+
+    @Test fun cancelledBindDeletesId() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        edit.bindDialogOrNull()!!.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertNull(edit.bindDialogOrNull())
+        assertNull(WidgetAdds.pending)
+        assertNoWidgetCard()
+    }
+
+    @Test fun askAndroidStartsBindIntent() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        edit.bindDialogOrNull()!!.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND, req.intent.action)
+        assertEquals(EditController.REQ_WIDGET_BIND, req.requestCode)
+        assertEquals(100, req.intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
+        assertEquals(clockWidget, req.intent.getParcelableExtra<android.content.ComponentName>(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER))
+        assertNull("the dialog closes while Android asks", edit.bindDialogOrNull())
+        assertTrue(widgetFake.deleted.isEmpty())
+        ctl.pause().stop() // Android's screen covers Home: the add stays pending
+        assertTrue(widgetFake.deleted.isEmpty())
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, null)
+        ctl.start().resume()
+        idle()
+        assertWidgetAdded(100)
+    }
+
+    @Test fun askAndroidCancelledDeletesId() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        edit.bindDialogOrNull()!!.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_CANCELED, null)
+        idle()
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertNoWidgetCard()
+    }
+
+    @Test fun configureOkAddsCard() {
+        seed(seeded)
+        start()
+        pickWidget(configure = true)
+        assertEquals(listOf(100), widgetFake.configured)
+        assertNoWidgetCard()
+        assertTrue(edit.onActivityResult(EditController.REQ_WIDGET_CONFIGURE, Activity.RESULT_OK, null))
+        idle()
+        assertWidgetAdded(100)
+    }
+
+    @Test fun configureCanceledDeletesId() {
+        seed(seeded)
+        start()
+        pickWidget(configure = true)
+        edit.onActivityResult(EditController.REQ_WIDGET_CONFIGURE, Activity.RESULT_CANCELED, null)
+        idle()
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertEquals(Widgets.WIDGET_FAILED, ShadowToast.getTextOfLatestToast())
+        assertNoWidgetCard()
+    }
+
+    @Test fun configureStartFailureDeletesIdWithToast() {
+        widgetFake.configureResult = false
+        seed(seeded)
+        start()
+        pickWidget(configure = true)
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertEquals(Widgets.WIDGET_FAILED, ShadowToast.getTextOfLatestToast())
+        assertNoWidgetCard()
+    }
+
+    @Test fun rotatedResultDeletesIdWithToast() {
+        seed(seeded)
+        start()
+        pickWidget(configure = true)
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        ctl.recreate()
+        idle()
+        assertTrue("configure screen open: rotation alone keeps the id", widgetFake.deleted.isEmpty())
+        edit.onActivityResult(EditController.REQ_WIDGET_CONFIGURE, Activity.RESULT_OK, null)
+        idle()
+        assertEquals(EditController.ROTATED, ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
+        assertEquals(seeded, stored(Orientation.LANDSCAPE))
+    }
+
+    @Test fun editExitDuringBindDialogDeletesId() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        assertNotNull(edit.bindDialogOrNull())
+        edit.exit()
+        idle()
+        assertNull(edit.bindDialogOrNull())
+        assertEquals(listOf(100), widgetFake.deleted)
+        assertNull(WidgetAdds.pending)
+    }
+
+    @Test fun stopDuringBindDialogDeletesId() {
+        widgetFake.allowBind = false
+        seed(seeded)
+        start()
+        pickWidget()
+        ctl.pause().stop()
+        idle()
+        assertNull(edit.bindDialogOrNull())
+        assertEquals(listOf(100), widgetFake.deleted)
+    }
+
+    @Test fun removingWidgetCardDeletesItsId() {
+        widgetFake.infos[42] = FakeWidgetBackend.info(clockWidget)
+        seed(widgetSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("widget")!!.remove.performClick()
+        idle()
+        assertEquals(listOf(42), widgetFake.deleted)
+        assertNull(grid.viewFor("widget"))
+    }
+
+    @Test fun presetRemovingWidgetDeletesItsId() {
+        seed(widgetSeed)
+        start()
+        enterEdit()
+        edit.applyPreset(LayoutPreset.FRAME)
+        idle()
+        assertEquals(listOf(42), widgetFake.deleted)
+    }
+
+    @Test fun movingWidgetKeepsIdAndView() {
+        widgetFake.infos[42] = FakeWidgetBackend.info(clockWidget)
+        seed(widgetSeed.copy(cards = widgetSeed.cards.filter { it.id != "shortcuts" }))
+        start()
+        val view = grid.viewFor("widget") as app.songhome.launcher.ui.cards.WidgetCardView
+        val host = view.hostView!!
+        enterEdit()
+        drag("widget", card("widget").copy(col = 4, row = 2))
+        assertEquals(4 to 2, card("widget").col to card("widget").row)
+        resize("widget", 3, 2)
+        assertEquals(3 to 2, card("widget").w to card("widget").h)
+        assertTrue(widgetFake.deleted.isEmpty())
+        assertSame(view, grid.viewFor("widget"))
+        assertSame(host, view.hostView)
+        assertEquals(42, card("widget").widgetId)
     }
 
 }

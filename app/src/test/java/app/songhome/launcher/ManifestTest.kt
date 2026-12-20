@@ -139,6 +139,12 @@ class ManifestTest {
         assertEquals("Destinations", info.loadLabel(pm).toString())
     }
 
+    @Test fun widgetPickerIsNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.widgets.WidgetPickerActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("Choose a widget", info.loadLabel(pm).toString())
+    }
+
     @Test fun appPickerIsNotExported() {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.ui.AppPickerActivity"), 0)
         assertFalse(info.exported)

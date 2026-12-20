@@ -1,5 +1,11 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.ui.cards.WidgetCardView
+import app.songhome.launcher.widgets.Widgets
+import app.songhome.launcher.widgets.FakeWidgetBackend
+import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.CardType
+import app.songhome.launcher.layout.Card
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -597,6 +603,84 @@ abstract class HomeActivityTestBase {
         runBackground()
         val clock = a.findViewById<CardGridView>(R.id.card_area).viewFor("clock") as ClockCardView
         assertEquals(View.GONE, clock.hijriView.visibility)
+    }
+
+    // ---- widgets ----
+
+    private val widgetCard = Card(
+        "w", CardType.WIDGET, 0, 0, 2, 2, widgetId = 5, provider = "com.example.clock/com.example.clock.Widget",
+    )
+
+    @Test fun listensOnlyWhileStartedAndNormal() {
+        val fake = FakeWidgetBackend()
+        Widgets.backend = fake
+        val c = create().start().resume()
+        assertFalse("not while pending", fake.listening)
+        runBackground()
+        assertTrue(fake.listening)
+        c.pause().stop()
+        assertFalse(fake.listening)
+        c.start()
+        assertTrue(fake.listening)
+        assertEquals(emptyList<String>(), fake.wrongThread)
+    }
+
+    @Test fun neverListensInSafeMode() {
+        val fake = FakeWidgetBackend()
+        Widgets.backend = fake
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        val c = create().start().resume()
+        runBackground()
+        c.pause().stop()
+        c.start()
+        assertFalse(fake.everListened)
+        assertTrue("no cleanup in safe mode", fake.deleted.isEmpty())
+    }
+
+    @Test fun widgetCardsPausedInSafeMode() {
+        val fake = FakeWidgetBackend()
+        fake.infos[5] = FakeWidgetBackend.info(android.content.ComponentName("com.example.clock", "com.example.clock.Widget"))
+        Widgets.backend = fake
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(widgetCard), emptyList()) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertTrue(a.safeMode)
+        val card = a.findViewById<CardGridView>(R.id.card_area).viewFor("w") as WidgetCardView
+        assertNull(card.hostView)
+        assertEquals(Widgets.WIDGETS_PAUSED, card.message.text.toString())
+        assertTrue(fake.created.isEmpty())
+    }
+
+    @Test fun widgetCardsHostedWhenNormal() {
+        val fake = FakeWidgetBackend()
+        fake.infos[5] = FakeWidgetBackend.info(android.content.ComponentName("com.example.clock", "com.example.clock.Widget"))
+        Widgets.backend = fake
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(widgetCard), emptyList()) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val card = a.findViewById<CardGridView>(R.id.card_area).viewFor("w") as WidgetCardView
+        assertNotNull(card.hostView)
+        assertEquals(listOf(5), fake.created)
+        // The provider's package changed: the card asks again.
+        TestSupport.deliverPackageChanged(app, "com.example.clock")
+        runBackground()
+        assertEquals(listOf(5, 5), fake.created)
+        assertEquals(emptyList<String>(), fake.wrongThread)
+    }
+
+    @Test fun cleanupRunsOnFirstNormal() {
+        val fake = FakeWidgetBackend()
+        fake.hostIds = intArrayOf(5, 6)
+        Widgets.backend = fake
+        val c = create().start().resume()
+        assertTrue(fake.deleted.isEmpty())
+        runBackground()
+        assertEquals("no layout files: every id is an orphan", listOf(5, 6), fake.deleted)
+        c.recreate()
+        runBackground()
+        assertEquals(listOf(5, 6), fake.deleted)
+        assertEquals(emptyList<String>(), fake.wrongThread)
     }
 }
 

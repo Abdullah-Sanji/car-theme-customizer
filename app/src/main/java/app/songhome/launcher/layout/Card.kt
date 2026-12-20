@@ -3,7 +3,7 @@ package app.songhome.launcher.layout
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class CardType { CLOCK, MUSIC, SHORTCUTS, PLACES, PRAYER }
+enum class CardType { CLOCK, MUSIC, SHORTCUTS, PLACES, PRAYER, WIDGET }
 
 /** `apps` holds "package/activity" strings, used by SHORTCUTS cards. */
 @Serializable

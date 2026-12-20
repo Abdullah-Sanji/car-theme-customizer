@@ -1,5 +1,6 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.widgets.Widgets
 import android.Manifest
 import android.app.Application
 import android.content.ComponentName
@@ -506,6 +507,18 @@ abstract class SettingsActivityTestBase {
         copyNextTo(a, SettingsActivity.ADB_MUSIC).performClick()
         TestSupport.idleMain()
         assertEquals(SettingsActivity.ADB_MUSIC, clip().toString())
+    }
+
+    @Test fun widgetsSectionShowsGrantBindWithCopy() {
+        val a = open()
+        assertTrue(shown(find(a, "Widgets")))
+        assertTrue(shown(find(a, Widgets.SETTINGS_CAPTION)))
+        val cmd = find(a, Widgets.ADB_GRANT_BIND)
+        assertTrue(shown(cmd))
+        assertTrue(cmd.isTextSelectable)
+        copyNextTo(a, Widgets.ADB_GRANT_BIND).performClick()
+        TestSupport.idleMain()
+        assertEquals(Widgets.ADB_GRANT_BIND, clip().toString())
     }
 
     @Test fun copyFailureShowsCouldntCopy() {

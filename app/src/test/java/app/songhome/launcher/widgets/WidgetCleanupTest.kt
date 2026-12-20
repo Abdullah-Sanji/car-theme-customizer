@@ -1,0 +1,117 @@
+package app.songhome.launcher.widgets
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.TestSupport
+import app.songhome.launcher.layout.Card
+import app.songhome.launcher.layout.CardType
+import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.ui.LayoutSaves
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29])
+class WidgetCleanupTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val fake = FakeWidgetBackend()
+
+    @Before fun setUp() {
+        TestSupport.reset()
+        TestSupport.syncBackground()
+        io { File(app.filesDir, "layouts").deleteRecursively() }
+    }
+
+    @After fun tearDown() {
+        assertEquals(emptyList<String>(), fake.wrongThread)
+        TestSupport.reset()
+        io { File(app.filesDir, "layouts").deleteRecursively() }
+    }
+
+    private fun <T> io(block: () -> T): T {
+        var r: Result<T>? = null
+        Thread { r = runCatching(block) }.apply { start(); join() }
+        return r!!.getOrThrow()
+    }
+
+    private fun widgets(vararg ids: Int) = HomeLayout(
+        cards = ids.mapIndexed { i, id -> Card("w$i", CardType.WIDGET, i * 2, 0, 2, 2, widgetId = id, provider = "a/.B") },
+        dock = emptyList(),
+    )
+
+    private fun run(land: LayoutStore.Strict, port: LayoutStore.Strict) {
+        WidgetCleanup.runOnce(app, fake) { o -> if (o == Orientation.LANDSCAPE) land else port }
+        TestSupport.idleMain()
+    }
+
+    @Test fun deletesUnreferencedIds() {
+        fake.hostIds = intArrayOf(3, 4, 5)
+        run(LayoutStore.Strict.Loaded(widgets(3)), LayoutStore.Strict.Loaded(widgets(5)))
+        assertEquals(listOf(4), fake.deleted)
+    }
+
+    @Test fun cleanupKeepsPendingAndReferencedIds() {
+        fake.hostIds = intArrayOf(3, 4, 5)
+        WidgetAdds.pending = WidgetAdds.Pending(4, ComponentName("a", "a.B"), Orientation.LANDSCAPE, false)
+        run(LayoutStore.Strict.Loaded(widgets(3)), LayoutStore.Strict.Loaded(widgets(5)))
+        assertEquals(emptyList<Int>(), fake.deleted)
+    }
+
+    @Test fun cleanupSkipsWhileAnIdIsBeingAllocated() {
+        fake.hostIds = intArrayOf(3, 4)
+        WidgetAdds.allocating = true
+        run(LayoutStore.Strict.Absent, LayoutStore.Strict.Absent)
+        assertEquals(emptyList<Int>(), fake.deleted)
+    }
+
+    @Test fun cleanupSkipsWhenALayoutFailsToLoad() {
+        fake.hostIds = intArrayOf(3, 4, 5)
+        run(LayoutStore.Strict.Loaded(widgets(3)), LayoutStore.Strict.Failed)
+        assertEquals(emptyList<Int>(), fake.deleted)
+    }
+
+    @Test fun absentLayoutsCountAsNoWidgets() {
+        fake.hostIds = intArrayOf(7)
+        run(LayoutStore.Strict.Absent, LayoutStore.Strict.Absent)
+        assertEquals(listOf(7), fake.deleted)
+    }
+
+    @Test fun runsOncePerProcess() {
+        fake.hostIds = intArrayOf(7)
+        run(LayoutStore.Strict.Absent, LayoutStore.Strict.Absent)
+        fake.hostIds = intArrayOf(8)
+        run(LayoutStore.Strict.Absent, LayoutStore.Strict.Absent)
+        assertEquals(listOf(7), fake.deleted)
+    }
+
+    @Test fun prefersInMemoryLatestLayout() {
+        io { LayoutStore(File(app.filesDir, "layouts")).save(Orientation.LANDSCAPE, widgets(1)) }
+        LayoutSaves.executor = java.util.concurrent.Executor { } // the write never lands
+        LayoutSaves.save(app, Orientation.LANDSCAPE, widgets(9))
+        fake.hostIds = intArrayOf(1, 9)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(listOf(1), fake.deleted)
+    }
+
+    @Test fun defaultLoaderReadsFilesAndSkipsOnABrokenFile() {
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            LayoutStore(dir).save(Orientation.LANDSCAPE, widgets(2))
+            File(dir, "layout-portrait.json").writeText("{broken")
+        }
+        fake.hostIds = intArrayOf(2, 3)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(emptyList<Int>(), fake.deleted)
+    }
+}
