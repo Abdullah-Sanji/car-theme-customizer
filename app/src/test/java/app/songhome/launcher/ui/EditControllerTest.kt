@@ -474,7 +474,7 @@ class EditControllerTest {
         val picker = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, request.intent).setup()).get()
         idle()
         val labels = picker.adapter.apps.map { it.label }
-        assertEquals(listOf("Alpha", "Bravo", "Charlie", "Song Home Settings"), labels)
+        assertEquals(listOf("Alpha", "Bravo", "Charlie", "Song Home"), labels)
         assertEquals(listOf("app.b/app.b.Main"), picker.selected)
         picker.toggle(2) // Charlie appended
         picker.toggle(0) // Alpha appended

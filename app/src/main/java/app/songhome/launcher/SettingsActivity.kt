@@ -33,7 +33,7 @@ import app.songhome.launcher.ui.roundRect
 
 /**
  * Settings: switch between BYD's home screen and Song Home, check the freeze protections, and
- * personalise the look. It has its own LAUNCHER entry, so it stays reachable after a hand-back.
+ * personalise the look. Opened from the Song Home icon when Song Home is switched off, and from the dock button.
  * Nothing here touches the disk on the main thread.
  */
 class SettingsActivity : Activity() {
@@ -86,6 +86,11 @@ class SettingsActivity : Activity() {
 
     private fun setPrefsControls(enabled: Boolean) {
         for (v in needsPrefs) { v.isEnabled = enabled; v.alpha = if (enabled) 1f else 0.4f }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     override fun onResume() {

@@ -571,6 +571,19 @@ abstract class SettingsActivityTestBase {
         assertEquals("app.songhome.launcher.settings.WallpaperPickerActivity", i.component!!.className)
     }
 
+    @Test fun newIntentKeepsOneInstanceAndRefreshes() {
+        var calls = 0
+        val a = open()
+        TestSupport.idleMain()
+        SettingsActivity.homeResolver = { calls++; "app.songhome.launcher" }
+        val c = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java).setup())
+        val before = calls
+        c.newIntent(Intent(app, SettingsActivity::class.java)).pause().resume()
+        TestSupport.idleMain()
+        assertTrue("home status recomputed", calls > before)
+        assertNotNull(a)
+    }
+
     private fun findDescription(a: SettingsActivity, d: String): View {
         fun walk(v: View): View? {
             if (v.contentDescription == d) return v

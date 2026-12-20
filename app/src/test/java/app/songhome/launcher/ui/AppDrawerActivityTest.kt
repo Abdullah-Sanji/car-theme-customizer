@@ -36,13 +36,13 @@ abstract class AppDrawerActivityTestBase {
 
     @Test fun alphabeticalAndExcludesHomeAlias() {
         val labels = drawer().adapter.apps.map { it.label }
-        assertEquals(listOf("alpha", "Beta", "Song Home Settings", "Zeta"), labels)
+        assertEquals(listOf("alpha", "Beta", "Song Home", "Zeta"), labels)
     }
 
-    @Test fun homeAliasNeverListedButSettingsIs() {
+    @Test fun homeAliasNeverListedButEntryIs() {
         val comps = drawer().adapter.apps.map { it.component }
         assertFalse(comps.any { it.endsWith(".HomeAlias") })
-        assertTrue("app.songhome.launcher/app.songhome.launcher.SettingsActivity" in comps)
+        assertTrue("app.songhome.launcher/app.songhome.launcher.EntryActivity" in comps)
     }
 
     @Test fun columnsPerOrientation() {

@@ -28,13 +28,44 @@ class ManifestTest {
         assertEquals("app.songhome.launcher.HomeActivity", info.targetActivity)
     }
 
-    @Test fun launcherEntriesAreHomeAliasAndSettings() {
-        val names = ours(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
-            .map { it.activityInfo.name }.toSet()
-        assertEquals(
-            setOf("app.songhome.launcher.HomeAlias", "app.songhome.launcher.SettingsActivity"),
-            names
-        )
+    private fun launcherNames() = ours(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER))
+        .map { it.activityInfo.name }.toSet()
+
+    @Test fun launcherEntryIsOnlyEntryActivity() {
+        assertEquals(setOf("app.songhome.launcher.EntryActivity"), launcherNames())
+        val info = pm.getActivityInfo(ComponentName(app, EntryActivity::class.java), 0)
+        assertEquals("Song Home", info.loadLabel(pm).toString())
+    }
+
+    @Test fun homeAliasKeepsHomeFilterOnly() {
+        homeAliasResolvesForHome()
+        assertFalse("app.songhome.launcher.HomeAlias" in launcherNames())
+    }
+
+    @Test fun settingsRunsInItsOwnTask() {
+        val info = pm.getActivityInfo(ComponentName(app, SettingsActivity::class.java), 0)
+        assertEquals("app.songhome.launcher.settings", info.taskAffinity)
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, info.launchMode)
+        assertEquals("Song Home Settings", info.loadLabel(pm).toString())
+    }
+
+    @Test fun entryActivityNeverJoinsATask() {
+        val info = pm.getActivityInfo(ComponentName(app, EntryActivity::class.java), 0)
+        assertTrue(info.taskAffinity.isNullOrEmpty())
+        assertTrue(info.flags and ActivityInfo.FLAG_NO_HISTORY != 0)
+        assertTrue(info.flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS != 0)
+        assertTrue(info.exported)
+    }
+
+    @Test fun appAndEntryUseTheLauncherIcon() {
+        assertEquals(R.mipmap.ic_launcher, app.applicationInfo.icon)
+        assertEquals(R.mipmap.ic_launcher, pm.getActivityInfo(ComponentName(app, EntryActivity::class.java), 0).iconResource)
+    }
+
+    @Test fun launcherIconInflates() {
+        assertTrue(app.getDrawable(R.mipmap.ic_launcher) is android.graphics.drawable.AdaptiveIconDrawable)
+        assertTrue(app.getDrawable(R.mipmap.ic_launcher_round) is android.graphics.drawable.AdaptiveIconDrawable)
+        assertNotNull(app.getDrawable(R.drawable.ic_launcher_legacy_bg))
     }
 
     @Test fun settingsActivityIsLabelledSongHomeSettings() {

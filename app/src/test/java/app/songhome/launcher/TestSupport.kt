@@ -53,6 +53,7 @@ object TestSupport {
         controllers.clear()
         Background.resetForTest()
         HomeActivity.resetForTest()
+        EntryActivity.resetForTest()
         AppCatalog.resetForTest()
         app.songhome.launcher.ui.LayoutSaves.resetForTest()
         app.songhome.launcher.settings.Prefs.resetForTest()

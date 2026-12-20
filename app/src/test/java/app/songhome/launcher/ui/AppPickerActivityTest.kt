@@ -43,7 +43,7 @@ class AppPickerActivityTest {
         val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, emptyList())).setup())
         TestSupport.idleMain()
         val p = c.get()
-        assertEquals(listOf("alpha", "Beta", "Song Home Settings", "Zeta"), p.adapter.apps.map { it.label })
+        assertEquals(listOf("alpha", "Beta", "Song Home", "Zeta"), p.adapter.apps.map { it.label })
         val row = p.adapter.getView(0, null, p.list)
         assertTrue(row.layoutParams.height >= 96)
         assertTrue(p.saveButton.layoutParams.height >= 96 && p.cancelButton.layoutParams.height >= 96)
