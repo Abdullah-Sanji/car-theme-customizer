@@ -84,7 +84,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private var request = 0
 
     init {
-        setBackgroundColor(Palette.dock)
+        setBackgroundColor(Palette.dockColor())
         addView(allApps)
         tintAllApps()
     }

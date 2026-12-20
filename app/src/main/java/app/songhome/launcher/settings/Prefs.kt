@@ -28,6 +28,16 @@ class Prefs private constructor(private val sp: SharedPreferences) {
             changed()
         }
 
+    /** Percent of card/dock see-through, 0..90 (default 25); coerced on read and write. */
+    var cardTransparency: Int
+        get() = sp.getInt(KEY_TRANSPARENCY, DEFAULT_TRANSPARENCY).coerceIn(0, MAX_TRANSPARENCY)
+        set(v) {
+            val c = v.coerceIn(0, MAX_TRANSPARENCY)
+            sp.edit().putInt(KEY_TRANSPARENCY, c).apply()
+            Palette.cardAlpha = Palette.alphaForTransparency(c)
+            changed()
+        }
+
     var firstRunDone: Boolean
         get() = sp.getBoolean(KEY_FIRST_RUN_DONE, false)
         set(v) { sp.edit().putBoolean(KEY_FIRST_RUN_DONE, v).apply() }
@@ -36,6 +46,9 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         const val NAME = "songhome_prefs"
         private const val KEY_WALLPAPER = "wallpaperPath"
         private const val KEY_ACCENT = "accent"
+        private const val KEY_TRANSPARENCY = "cardTransparency"
+        const val DEFAULT_TRANSPARENCY = 25
+        const val MAX_TRANSPARENCY = 90
         private const val KEY_FIRST_RUN_DONE = "firstRunDone"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
 
@@ -102,6 +115,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
                 if (gen != generation) return p // a reset happened while we were reading
                 cached = p
                 Palette.accent = p.accent
+                Palette.cardAlpha = Palette.alphaForTransparency(p.cardTransparency)
                 toRun = ArrayList(waiting)
                 waiting.clear()
             }
@@ -118,6 +132,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
             started.set(false)
             version = 0
             Palette.accent = DEFAULT_ACCENT
+            Palette.cardAlpha = Palette.alphaForTransparency(DEFAULT_TRANSPARENCY)
         }
     }
 }

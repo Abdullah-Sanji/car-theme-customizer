@@ -547,6 +547,18 @@ abstract class HomeActivityTestBase {
         assertEquals(0xFFFFB020.toInt(), Palette.accent)
     }
 
+    @Test fun homeAppliesNewTransparencyOnResume() {
+        val prefs = prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume()
+        runBackground()
+        val before = c.get()
+        prefs.cardTransparency = 60
+        c.pause().resume()
+        runBackground()
+        assertTrue(before.isDestroyed || before.isFinishing)
+        assertEquals(Palette.alphaForTransparency(60), Palette.cardAlpha)
+    }
+
     @Test fun resumeWithoutPrefChangeDoesNotRecreate() {
         prefsLoaded { it.firstRunDone = true }
         val c = create().start().resume()

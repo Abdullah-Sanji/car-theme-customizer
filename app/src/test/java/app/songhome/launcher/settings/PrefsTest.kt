@@ -39,6 +39,29 @@ class PrefsTest {
         assertFalse(p.firstRunDone)
     }
 
+    @Test fun transparencyDefaultsTo25AndIsCoerced() {
+        val p = io { Prefs.load(app) }
+        assertEquals(25, p.cardTransparency)
+        p.cardTransparency = -5
+        assertEquals(0, p.cardTransparency)
+        p.cardTransparency = 95
+        assertEquals(90, p.cardTransparency)
+        p.cardTransparency = 40
+        Prefs.resetForTest()
+        assertEquals(40, io { Prefs.load(app) }.cardTransparency)
+        assertEquals(Palette.alphaForTransparency(40), Palette.cardAlpha)
+    }
+
+    @Test fun paletteAlphaFromTransparency() {
+        assertEquals(191, Palette.alphaForTransparency(25))
+        assertEquals(255, Palette.alphaForTransparency(0))
+        assertEquals(26, Palette.alphaForTransparency(90))
+        val p = io { Prefs.load(app) }
+        assertEquals(191, Palette.cardAlpha)
+        p.cardTransparency = 90
+        assertEquals(26, Palette.cardAlpha)
+    }
+
     @Test fun presetsAreExactlyTheBrief() {
         assertEquals(
             listOf("Blue" to 0xFF3D8BFF.toInt(), "Teal" to 0xFF1FC7B6.toInt(), "Amber" to 0xFFFFB020.toInt(),

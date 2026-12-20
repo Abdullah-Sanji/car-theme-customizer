@@ -20,7 +20,7 @@ abstract class CardView(ctx: Context) : ViewGroup(ctx) {
         private set
 
     init {
-        background = roundRect(Palette.card, radius)
+        background = roundRect(Palette.cardColor(), radius)
         clipToPadding = false
     }
 

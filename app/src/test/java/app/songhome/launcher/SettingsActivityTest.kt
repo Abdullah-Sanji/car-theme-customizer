@@ -447,6 +447,35 @@ abstract class SettingsActivityTestBase {
         assertEquals(0xFF1FC7B6.toInt(), Palette.accent)
     }
 
+    private fun seek(a: SettingsActivity) = findDescription(a, "Card transparency") as android.widget.SeekBar
+
+    @Test fun sliderShowsCurrentValueAndPersists() {
+        Prefs.get(app)!!.cardTransparency = 40
+        val a = open()
+        val bar = seek(a)
+        assertEquals(18, bar.max)
+        assertEquals(8, bar.progress)
+        assertNotNull(find(a, "Card transparency  40%"))
+        bar.progress = 12
+        assertNotNull(find(a, "Card transparency  60%"))
+        val fld = android.widget.SeekBar::class.java.getDeclaredField("mOnSeekBarChangeListener").apply { isAccessible = true }
+        (fld.get(bar) as android.widget.SeekBar.OnSeekBarChangeListener).onStopTrackingTouch(bar)
+        assertEquals(60, Prefs.get(app)!!.cardTransparency)
+        assertEquals(Palette.alphaForTransparency(60), Palette.cardAlpha)
+    }
+
+    @Test fun sliderDisabledUntilPrefsLoad() {
+        Prefs.resetForTest()
+        val queue = ArrayDeque<Runnable>()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        val a = open()
+        val bar = seek(a)
+        assertFalse(bar.isEnabled)
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertTrue(bar.isEnabled)
+    }
+
     @Test fun defaultWallpaperClearsThePath() {
         Prefs.get(app)!!.wallpaperPath = "/data/x/wallpaper"
         val a = open()

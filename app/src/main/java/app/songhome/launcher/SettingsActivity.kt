@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
 import app.songhome.launcher.safety.HomeSwitch
@@ -45,6 +46,8 @@ class SettingsActivity : Activity() {
     private lateinit var musicAdb: TextView
     private lateinit var logText: TextView
     private lateinit var wallpaperText: TextView
+    private lateinit var transparencyLabel: TextView
+    private lateinit var transparencyBar: SeekBar
     private val swatches = ArrayList<Pair<Int, View>>()
     private lateinit var byd: TextView
     private lateinit var song: TextView
@@ -183,6 +186,9 @@ class SettingsActivity : Activity() {
         wallpaperText.text = if (prefs?.wallpaperPath != null) "A picture is set." else "Using the default background."
         val accent = prefs?.accent ?: Palette.accent
         for ((color, v) in swatches) v.background = swatch(color, color == accent)
+        val t = prefs?.cardTransparency ?: Prefs.DEFAULT_TRANSPARENCY
+        transparencyBar.progress = t / STEP
+        showTransparency(t)
     }
 
     private fun setStatus(v: TextView, ok: Boolean, good: String, bad: String) {
@@ -282,6 +288,10 @@ class SettingsActivity : Activity() {
         refreshLook()
     }
 
+    private fun showTransparency(percent: Int) {
+        transparencyLabel.text = "Card transparency  $percent%"
+    }
+
     private fun pickAccent(color: Int) {
         val prefs = Prefs.get(this) ?: return
         prefs.accent = color
@@ -361,7 +371,23 @@ class SettingsActivity : Activity() {
             needsPrefs.add(v)
             sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
         }
-        look.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
+        look.addView(sw, rowLp().apply { topMargin = dpi(8) })
+        transparencyLabel = text("", 22f, Palette.textPrimary)
+        transparencyBar = SeekBar(this).apply {
+            max = Prefs.MAX_TRANSPARENCY / STEP
+            progress = Prefs.DEFAULT_TRANSPARENCY / STEP
+            contentDescription = "Card transparency"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) { showTransparency(p * STEP) }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) { Prefs.get(this@SettingsActivity)?.cardTransparency = s.progress * STEP }
+            })
+        }
+        needsPrefs.add(transparencyBar)
+        val tRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; minimumHeight = dpi(72) }
+        tRow.addView(transparencyLabel, LinearLayout.LayoutParams(-1, -2))
+        tRow.addView(transparencyBar, LinearLayout.LayoutParams(-1, dpi(48)).apply { topMargin = dpi(4) })
+        look.addView(tRow, rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
         col.addView(look, lp())
 
         col.addView(text("Song Home version ${versionName()}", 16f, Palette.textSecondary).apply {
@@ -457,6 +483,7 @@ class SettingsActivity : Activity() {
         /** Set by HomeActivity on first run: ask for the storage permission straight away. */
         const val EXTRA_FIRST_RUN = "app.songhome.launcher.FIRST_RUN"
         private const val REQ_STORAGE = 1
+        private const val STEP = 5
         private const val REQ_WALLPAPER = 2
         private val PROBLEM = 0xFFFF5A5F.toInt()
 

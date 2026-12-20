@@ -60,6 +60,7 @@ class HomeActivity : Activity() {
     /** Prefs state this instance was built with; a change (Settings) recreates the activity in onResume. */
     private var appliedVersion = 0
     private var appliedAccent = Palette.accent
+    private var appliedCardAlpha = Palette.cardAlpha
     private var shownWallpaper: String? = null
     private var packageReceiver: BroadcastReceiver? = null
     private val listeners = ArrayList<(StartupState) -> Unit>()
@@ -90,6 +91,7 @@ class HomeActivity : Activity() {
 
         appliedVersion = Prefs.version
         appliedAccent = Palette.accent
+        appliedCardAlpha = Palette.cardAlpha
         setUpHome(ctx)
         Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
@@ -193,7 +195,7 @@ class HomeActivity : Activity() {
     private fun onPrefsLoaded(ctx: Context) {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
-        if (Palette.accent != appliedAccent) {
+        if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha) {
             recreate()
             return
         }
