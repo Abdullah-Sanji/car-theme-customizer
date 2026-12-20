@@ -232,6 +232,34 @@ abstract class VideoFlowTestBase {
         SafetyLog.forContext(app).record(SafetyEvent(kind, System.currentTimeMillis() - 1_000L))
     }
 
+    private fun flagFile() = app.getSharedPreferences(Prefs.FLAG_NAME, 0)
+
+    /**
+     * The process dies while the video is on screen: the flag file keeps what it holds now (the activity's
+     * clean-up writes are undone), every in-memory cache is gone, and [kind] (if any) is what the guard or the
+     * crash handler recorded at the time. Nothing is recorded for a power-off or a kill.
+     */
+    private fun die(kind: EventKind?) {
+        val (inFlight, onScreen, since) = io {
+            Triple(
+                flagFile().getBoolean("videoAttemptInFlight", false),
+                flagFile().getBoolean("videoOnScreen", false),
+                flagFile().getLong("videoOnScreenSince", 0L),
+            )
+        }
+        assertTrue("the video was on screen", onScreen)
+        ctl.destroy()
+        Prefs.resetForTest()
+        Prefs.flagExecutor = Executor { r -> Thread(r).apply { start(); join() } }
+        HomeActivity.resetForTest()
+        io {
+            flagFile().edit().putBoolean("videoAttemptInFlight", inFlight).putBoolean("videoOnScreen", true)
+                .putLong("videoOnScreenSince", since).commit()
+            if (kind != null) SafetyLog.forContext(app).record(SafetyEvent(kind, since))
+            Prefs.load(app)
+        }
+    }
+
     private fun texts(v: View): List<String> = when (v) {
         is TextView -> listOf(v.text.toString())
         is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
@@ -345,6 +373,68 @@ abstract class VideoFlowTestBase {
         assertEquals(classicOther.cards.map { it.type to it.w }, home.editController!!.layout!!.cards.map { it.type to it.w })
         assertEquals(60, Prefs.get(app)!!.cardTransparency)
         assertEquals(classicOther.cards.size, stored(other).cards.size)
+    }
+
+    private fun settingsTexts(): List<String> {
+        val s = TestSupport.track(Robolectric.buildActivity(SettingsActivity::class.java)).setup()
+        idle()
+        return texts(s.get().window.decorView).also { s.pause().stop().destroy() }
+    }
+
+    @Test fun videoDeathLoopEndsDisabled() {
+        pickVideo()
+        launch()
+        runVerdict()
+        firstFrame()
+        die(EventKind.FREEZE) // death 1: the watchdog killed Home during playback
+
+        val a = launch()
+        runVerdict()
+        assertEquals(1, Prefs.get(app)!!.videoDeaths)
+        assertEquals(StartupState.SAFE_MODE, a.startupState)
+        assertEquals("safe mode shows no video", 1, players.size)
+        banner.performClick()
+        runVerdict()
+        idle()
+        assertEquals("the banner tap plays the video again", 2, players.size)
+        firstFrame()
+        assertTrue(videoView.showingVideo)
+        die(EventKind.FREEZE) // death 2
+
+        launch()
+        runVerdict()
+        idleFor(10_000)
+        val p = Prefs.get(app)!!
+        assertEquals(2, p.videoDeaths)
+        assertTrue(p.videoDisabled)
+        assertEquals("no third play", 2, players.size)
+        assertFalse(videoView.showingVideo)
+        assertTrue(settingsTexts().contains("Video couldn't be played — choose another wallpaper"))
+    }
+
+    @Test fun powerOffLoopNeverDisables() {
+        pickVideo()
+        launch()
+        runVerdict()
+        firstFrame()
+        die(null) // the car was switched off: no freeze, no crash
+
+        launch()
+        runVerdict()
+        idleFor(HomeActivity.DEATH_RECHECK_MS + 100)
+        assertEquals(0, Prefs.get(app)!!.videoDeaths)
+        assertEquals("the video plays again after the recheck", 2, players.size)
+        firstFrame()
+        die(null)
+
+        launch()
+        runVerdict()
+        idleFor(HomeActivity.DEATH_RECHECK_MS + 100)
+        val p = Prefs.get(app)!!
+        assertEquals(0, p.videoDeaths)
+        assertFalse(p.videoDisabled)
+        assertEquals(3, players.size)
+        assertFalse(settingsTexts().contains("Video couldn't be played — choose another wallpaper"))
     }
 
     private fun findSeek(v: View): SeekBar? = when {

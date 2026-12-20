@@ -1,3 +1,5 @@
+> **Superseded:** this is the v0.2 guide. The current guide is `docs/INSTALL-v0.3.md`.
+
 # Song Home v0.2: install guide
 
 This guide replaces the v0.1 guide. It keeps everything from v0.1 and adds a section on what is new (section 2).
