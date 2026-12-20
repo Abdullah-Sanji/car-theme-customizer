@@ -26,7 +26,7 @@ v0.3 is a "hardening" release: it makes the video wallpaper safer. Nothing looks
 ### A video that keeps freezing turns itself off
 - If Song Home freezes or crashes **while the video is showing**, Song Home remembers that the video was on screen. After it restarts, it counts one "video problem".
 - After **two** video problems, Song Home stops playing the video and shows the plain background. Settings then says: "Video couldn't be played — choose another wallpaper". The cards keep working as normal.
-- Only a **real freeze or crash** counts. **Switching the car off does not count**, and neither does the head unit going to sleep, the system closing Song Home to save memory, or installing an update. Switching the car off with the video playing normally does not count as a video problem.
+- Only a **real freeze or crash** counts. **Switching the car off normally does not count**, and neither does the head unit going to sleep, the system closing Song Home to save memory, or installing an update. (In a rare case, if the car's clock is wrong when it starts, an old freeze can be counted. The worst that does is turn the video off; it never freezes the screen.)
 - Choosing a new wallpaper (a video, a picture, or **Default wallpaper**) clears the count and Song Home tries again. A video that plays fine for a few seconds does **not** clear the count; only choosing a wallpaper does.
 
 ### The short wait after the car is switched off abruptly

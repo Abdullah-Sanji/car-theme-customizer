@@ -6,7 +6,7 @@ Install guide: `docs/INSTALL-v0.3.md` (replaces the v0.2 guide).
 
 ## What's new
 - **A video that keeps freezing turns itself off.** Song Home keeps a "video on screen" mark. If Song Home then freezes or crashes while the video is showing, the watchdog or crash handler records it, and the next start counts one video death. Two deaths disable the video: Settings shows "Video couldn't be played — choose another wallpaper" and the plain background is used. Only choosing a wallpaper resets the count.
-  - Only a recorded freeze or crash counts. Car power-off, suspend, an adb reinstall or a low-memory kill are **not** deaths.
+  - Only a recorded freeze or crash counts. Car power-off, suspend, an adb reinstall or a low-memory kill normally do **not** count (rare exception: a wrong clock at boot can let an old freeze record count; this only turns the video off, never freezes the screen).
   - The decision reads the safety log. The watchdog kills Home before it records the freeze, so if the first read finds nothing, Song Home reads once more about 2 seconds later. After an abrupt shutdown the video therefore starts about 2 seconds later than usual; the plain background shows meanwhile (installing a video removes any stored picture).
   - A wallpaper change during that 2-second wait does not charge the old video's death to the new wallpaper.
 - **Cut-short MP4 files are refused at pick.** The file's top-level boxes are walked before probing. A truncated file gets "This video can't be read." and the old wallpaper stays. Phone and ffmpeg files (with `free`/`uuid`/`udta` boxes, faststart or not, a final `mdat` of size 0) still pass.
@@ -17,7 +17,7 @@ Install guide: `docs/INSTALL-v0.3.md` (replaces the v0.2 guide).
 - Only permission: READ_EXTERNAL_STORAGE. No vehicle (BYDAUTO) permissions. No new dependencies. Only the app's own components are changed.
 
 ## Tests
-- 628 unit and Robolectric tests (landscape and portrait car-sized screens), 0 failures, 0 skipped. Android lint (release): no errors.
+- 633 unit and Robolectric tests (landscape and portrait car-sized screens), 0 failures, 0 skipped. Android lint (release): no errors.
 - End-to-end tests (landscape and portrait): `videoDeathLoopEndsDisabled` (two recorded freezes disable the video, with no third play and the Settings message) and `powerOffLoopNeverDisables` (two deaths with no recorded freeze or crash leave the video enabled).
 - Emulator (Android 10, 1920×1080, software only):
   - upgrade from the v0.2 release APK keeps the video, the Frame layout and wallpaper, and the switch is off;
