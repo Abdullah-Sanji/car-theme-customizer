@@ -18,7 +18,7 @@ open class WallpaperFiles(
     private val pictures: File = File("/sdcard/Pictures"),
 ) {
     /**
-     * Images found at the top level and one folder down in every USB volume (all of /storage except
+     * Images and MP4 videos found at the top level and one folder down in every USB volume (all of /storage except
      * `emulated` and `self`) and in the Pictures folder. Unreadable places are skipped.
      */
     open fun list(): List<File> {
@@ -31,8 +31,8 @@ open class WallpaperFiles(
         for (root in roots) {
             for (entry in safeList(root)) {
                 if (entry.isDirectory) {
-                    for (child in safeList(entry)) if (isImage(child)) found.add(child)
-                } else if (isImage(entry)) {
+                    for (child in safeList(entry)) if (isCandidate(child)) found.add(child)
+                } else if (isCandidate(entry)) {
                     found.add(entry)
                 }
                 if (found.size >= MAX_RESULTS) return sorted(found)
@@ -50,8 +50,8 @@ open class WallpaperFiles(
         emptyList()
     }
 
-    private fun isImage(f: File): Boolean =
-        !f.name.startsWith(".") && f.isFile && f.extension.lowercase() in EXTENSIONS
+    private fun isCandidate(f: File): Boolean =
+        !f.name.startsWith(".") && f.isFile && f.extension.lowercase().let { it in EXTENSIONS || it == VideoFiles.EXTENSION }
 
     companion object {
         const val TAG = "SongHome"
@@ -63,21 +63,29 @@ open class WallpaperFiles(
         @Volatile
         var factory: () -> WallpaperFiles = { WallpaperFiles() }
 
-        private val installLock = Any()
+        /** Serializes every change to the stored wallpaper files (photo, video, default). */
+        internal val installLock = Any()
+
+        /**
+         * Removes leftovers of installs that died mid-copy, of both kinds ("wallpaper.*.tmp" and
+         * "wallpaper.mp4.*.tmp"). Call with [installLock] held (installs are serialized, so none is in flight).
+         */
+        internal fun deleteStaleTemps(dir: File) {
+            dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
+        }
 
         /**
          * Copies [source] into app storage as the wallpaper (unique temp file + atomic rename under a
          * process-wide lock, so a failure or a concurrent install never damages the current wallpaper)
          * and returns the stored file. Throws if [source] is not an image that [decode] would accept
-         * on this screen.
+         * on this screen. Replaces a stored video wallpaper ([VideoFiles.STORED_NAME] is deleted).
          */
         fun install(ctx: Context, source: File): File = synchronized(installLock) {
             val dm = ctx.resources.displayMetrics
             val dir = ctx.filesDir
             dir.mkdirs()
             val target = File(dir, STORED_NAME)
-            // Leftovers from an install that died mid-copy (installs are serialized, so none is in flight).
-            dir.listFiles { f -> f.name.startsWith("$STORED_NAME.") && f.name.endsWith(".tmp") }?.forEach { it.delete() }
+            deleteStaleTemps(dir)
             val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
             try {
                 source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
@@ -92,6 +100,7 @@ open class WallpaperFiles(
             } finally {
                 tmp.delete() // no-op after a successful move
             }
+            File(dir, VideoFiles.STORED_NAME).delete()
             target
         }
 
@@ -151,9 +160,15 @@ open class WallpaperFiles(
             null
         }
 
-        /** Removes the stored copy (best effort). */
+        /** Removes the stored photo and video (best effort). */
         fun deleteStored(ctx: Context) {
-            try { File(ctx.filesDir, STORED_NAME).delete() } catch (t: Throwable) { }
+            try {
+                synchronized(installLock) {
+                    val dir = ctx.filesDir
+                    File(dir, STORED_NAME).delete()
+                    File(dir, VideoFiles.STORED_NAME).delete()
+                }
+            } catch (t: Throwable) { }
         }
     }
 }

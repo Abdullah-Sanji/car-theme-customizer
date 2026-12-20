@@ -20,6 +20,40 @@ class Prefs private constructor(private val sp: SharedPreferences) {
             changed()
         }
 
+    /** True when [wallpaperPath] is the stored video ([VideoFiles.STORED_NAME]) rather than a photo. */
+    val wallpaperIsVideo: Boolean
+        get() = sp.getBoolean(KEY_WALLPAPER_IS_VIDEO, false)
+
+    /** Consecutive failed video playback attempts for the stored video (Task 5 counts them). */
+    var videoFailures: Int
+        get() = sp.getInt(KEY_VIDEO_FAILURES, 0)
+        set(v) { sp.edit().putInt(KEY_VIDEO_FAILURES, v).apply() }
+
+    /** Video playback given up on until a new wallpaper is picked. */
+    var videoDisabled: Boolean
+        get() = sp.getBoolean(KEY_VIDEO_DISABLED, false)
+        set(v) { sp.edit().putBoolean(KEY_VIDEO_DISABLED, v).apply() }
+
+    /** Set before a playback attempt, cleared on success or a handled failure. */
+    var videoAttemptInFlight: Boolean
+        get() = sp.getBoolean(KEY_VIDEO_IN_FLIGHT, false)
+        set(v) { sp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, v).apply() }
+
+    /**
+     * A new wallpaper pick (photo, video, or default when [path] is null): stores path and kind in one
+     * write and resets the video failure state.
+     */
+    fun setWallpaper(path: String?, isVideo: Boolean) {
+        sp.edit().apply {
+            if (path == null) remove(KEY_WALLPAPER) else putString(KEY_WALLPAPER, path)
+            putBoolean(KEY_WALLPAPER_IS_VIDEO, path != null && isVideo)
+            putInt(KEY_VIDEO_FAILURES, 0)
+            putBoolean(KEY_VIDEO_DISABLED, false)
+            putBoolean(KEY_VIDEO_IN_FLIGHT, false)
+        }.apply()
+        changed()
+    }
+
     var accent: Int
         get() = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
         set(v) {
@@ -45,6 +79,10 @@ class Prefs private constructor(private val sp: SharedPreferences) {
     companion object {
         const val NAME = "songhome_prefs"
         private const val KEY_WALLPAPER = "wallpaperPath"
+        private const val KEY_WALLPAPER_IS_VIDEO = "wallpaperIsVideo"
+        private const val KEY_VIDEO_FAILURES = "videoFailures"
+        private const val KEY_VIDEO_DISABLED = "videoDisabled"
+        private const val KEY_VIDEO_IN_FLIGHT = "videoAttemptInFlight"
         private const val KEY_ACCENT = "accent"
         private const val KEY_TRANSPARENCY = "cardTransparency"
         const val DEFAULT_TRANSPARENCY = 25

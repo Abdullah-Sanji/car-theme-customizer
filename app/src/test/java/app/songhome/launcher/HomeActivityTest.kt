@@ -517,6 +517,15 @@ abstract class HomeActivityTestBase {
         assertEquals(ImageView.ScaleType.CENTER_CROP, view.scaleType)
     }
 
+    @Test fun homeShowsPlainBackgroundForVideoUntilPlaybackExists() {
+        // A real picture stored under the video's name: Home must not try to decode the video path.
+        val pic = realPng()
+        prefsLoaded { it.firstRunDone = true; it.setWallpaper(pic.path, isVideo = true) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
+    }
+
     @Test fun noWallpaperKeepsPlainBackground() {
         prefsLoaded { it.firstRunDone = true }
         val a = create().start().resume().get()

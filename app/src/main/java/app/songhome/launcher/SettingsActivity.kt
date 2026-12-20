@@ -183,7 +183,11 @@ class SettingsActivity : Activity() {
 
     private fun refreshLook() {
         val prefs = Prefs.get(this)
-        wallpaperText.text = if (prefs?.wallpaperPath != null) "A picture is set." else "Using the default background."
+        wallpaperText.text = when {
+            prefs?.wallpaperPath == null -> "Using the default background."
+            prefs.wallpaperIsVideo -> "A video is set."
+            else -> "A picture is set."
+        }
         val accent = prefs?.accent ?: Palette.accent
         for ((color, v) in swatches) v.background = swatch(color, color == accent)
         val t = prefs?.cardTransparency ?: Prefs.DEFAULT_TRANSPARENCY
@@ -282,7 +286,7 @@ class SettingsActivity : Activity() {
 
     private fun defaultWallpaper() {
         val prefs = Prefs.get(this) ?: return
-        prefs.wallpaperPath = null
+        prefs.setWallpaper(null, isVideo = false)
         val ctx = applicationContext
         Background.run { WallpaperFiles.deleteStored(ctx) }
         refreshLook()

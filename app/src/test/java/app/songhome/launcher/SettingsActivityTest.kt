@@ -485,6 +485,18 @@ abstract class SettingsActivityTestBase {
         assertNotNull(find(a, "Using the default background."))
     }
 
+    @Test fun defaultWallpaperClearsVideoToo() {
+        Prefs.get(app)!!.setWallpaper("/data/x/wallpaper.mp4", isVideo = true)
+        Prefs.get(app)!!.videoDisabled = true
+        val a = open()
+        assertNotNull(find(a, "A video is set."))
+        click(a, "Default wallpaper")
+        assertNull(Prefs.get(app)!!.wallpaperPath)
+        assertFalse(Prefs.get(app)!!.wallpaperIsVideo)
+        assertFalse(Prefs.get(app)!!.videoDisabled)
+        assertNotNull(find(a, "Using the default background."))
+    }
+
     @Test fun chooseWallpaperOpensThePicker() {
         val a = open()
         click(a, "Choose wallpaper")

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import app.songhome.launcher.Background
 import app.songhome.launcher.TestSupport
 import org.junit.After
 import org.junit.Assert.*
@@ -38,10 +39,28 @@ class WallpaperPickerTest {
         io {
             app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
             File(filesDir, WallpaperFiles.STORED_NAME).delete()
+            File(filesDir, VideoFiles.STORED_NAME).delete()
         }
     }
 
     @After fun tearDown() = TestSupport.reset()
+
+    /** Texts of the visible TextViews in [v], depth first. */
+    private fun texts(v: android.view.View): List<String> = when {
+        v.visibility != android.view.View.VISIBLE -> emptyList()
+        v is TextView -> listOf(v.text.toString())
+        v is android.view.ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    private fun mp4(path: String, payload: String = "body"): File = io {
+        File(tmp.root, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(12) + payload.toByteArray())
+        }
+    }
+
+    private fun goodVideo(size: Long = 1000) = VideoInfo(1280, 720, 5000, 30f, "video/avc", size)
 
     private fun file(path: String, content: String = "x"): File =
         File(tmp.root, path).apply { parentFile!!.mkdirs(); writeText(content) }
@@ -67,7 +86,10 @@ class WallpaperPickerTest {
         val p = file("Pictures/p.jpg")
         val p2 = file("Pictures/2020/q.png")
         file("storage/ABCD-1234/notes.txt")
-        file("storage/ABCD-1234/movie.mp4")
+        val movie = file("storage/ABCD-1234/movie.mp4")
+        val clip = file("Pictures/clips/Clip.MP4")
+        file("storage/ABCD-1234/movie.mkv")
+        file("storage/ABCD-1234/.hidden.mp4")
         file("storage/ABCD-1234/trips/deep/too_deep.png")
         file("storage/ABCD-1234/.hidden.png")
         file("storage/emulated/0/internal.png")
@@ -75,7 +97,7 @@ class WallpaperPickerTest {
         file("storage/EFGH-5678/x.webp")
         val found = io { WallpaperFiles(storage, pictures).list() }
         assertEquals(
-            setOf(a, b, c, d, p, p2, File(storage, "EFGH-5678/x.webp")),
+            setOf(a, b, c, d, p, p2, movie, clip, File(storage, "EFGH-5678/x.webp")),
             found.toSet()
         )
     }
@@ -222,8 +244,9 @@ class WallpaperPickerTest {
         val a = c.get()
         assertEquals(listOf(src), a.adapter.files)
         assertEquals(1, a.list.adapter.count)
-        val row = a.adapter.getView(0, null, a.list) as TextView
-        assertTrue(row.text.startsWith("a.png"))
+        val row = a.adapter.getView(0, null, a.list)
+        assertTrue(texts(row).first().startsWith("a.png"))
+        assertFalse("no Video tag on pictures", texts(row).contains("Video"))
         a.list.performItemClick(row, 0, 0)
         TestSupport.idleMain()
         assertTrue(a.isFinishing)
@@ -278,5 +301,111 @@ class WallpaperPickerTest {
         assertEquals(emptyList<String>(), onMain)
         assertEquals(emptyList<Any>(), violations)
         assertTrue(src.isFile)
+    }
+
+    @Test fun pickerListsMp4AndRoutesToVideoInstall() {
+        io { Prefs.load(app) }
+        val pic = png("storage/ABCD-1234/a.png", 32, 16)
+        val vid = mp4("storage/ABCD-1234/b.mp4")
+        val probed = java.util.concurrent.CopyOnWriteArrayList<File>()
+        VideoFiles.defaultProbe = VideoProbe { probed.add(it); goodVideo(it.length()) }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ -> true }
+        val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
+        assertEquals(listOf(pic, vid), a.adapter.files)
+        val row = a.adapter.getView(1, null, a.list)
+        assertTrue(texts(row).first().startsWith("b.mp4"))
+        assertTrue("Video tag", texts(row).contains("Video"))
+        // Recycled from a video row into a picture row: tag hidden again.
+        assertFalse(texts(a.adapter.getView(0, row, a.list)).contains("Video"))
+        a.list.performItemClick(a.adapter.getView(1, null, a.list), 1, 1)
+        TestSupport.idleMain()
+        assertTrue(probed.isNotEmpty())
+        assertTrue(a.isFinishing)
+        assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
+        val prefs = Prefs.get(app)!!
+        assertEquals(File(filesDir, "wallpaper.mp4").path, prefs.wallpaperPath)
+        assertTrue(prefs.wallpaperIsVideo)
+        assertArrayEquals(vid.readBytes(), File(filesDir, "wallpaper.mp4").readBytes())
+    }
+
+    @Test fun pickerPhotoAfterVideoClearsVideoFlag() {
+        io { Prefs.load(app) }.setWallpaper(File(filesDir, "wallpaper.mp4").path, isVideo = true)
+        io { File(filesDir, "wallpaper.mp4").writeText("v") }
+        png("storage/ABCD-1234/a.png", 32, 16)
+        val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(a.isFinishing)
+        assertEquals(File(filesDir, "wallpaper").path, Prefs.get(app)!!.wallpaperPath)
+        assertFalse(Prefs.get(app)!!.wallpaperIsVideo)
+        assertFalse(File(filesDir, "wallpaper.mp4").exists())
+    }
+
+    @Test fun pickerShowsRejectionReasonAndKeepsCurrentWallpaper() {
+        val prefs = io { Prefs.load(app) }
+        val photo = io { WallpaperFiles.install(app, png("old.png", 8, 8)) }
+        prefs.setWallpaper(photo.path, isVideo = false)
+        val before = photo.readBytes()
+        mp4("storage/ABCD-1234/fast.mp4")
+        VideoFiles.defaultProbe = VideoProbe { VideoInfo(1920, 1080, 5000, 60f, "video/avc", it.length()) }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ -> true }
+        // Queue background work so the in-progress state can be seen.
+        val queue = java.util.ArrayDeque<Runnable>()
+        val a = TestSupport.setUp(WallpaperPickerActivity::class.java).also { TestSupport.idleMain() }.get()
+        Background.executor = java.util.concurrent.Executor { queue.addLast(it) }
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        assertTrue(texts(a.window.decorView).contains("Checking video…"))
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0) // ignored while working
+        assertEquals(1, queue.size)
+        while (queue.isNotEmpty()) { val r = queue.removeFirst(); Thread { r.run() }.apply { start(); join() } }
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains("Video is faster than 30 fps."))
+        assertFalse(a.isFinishing)
+        assertEquals(photo.path, Prefs.get(app)!!.wallpaperPath)
+        assertFalse(Prefs.get(app)!!.wallpaperIsVideo)
+        assertArrayEquals(before, photo.readBytes())
+        assertFalse(File(filesDir, "wallpaper.mp4").exists())
+
+        // Not busy any more: a fake mp4 can be tried and gets its own reason.
+        TestSupport.syncBackground()
+        val fake = io { File(tmp.root, "storage/ABCD-1234/fake.mp4").apply { writeBytes(ByteArray(64) { 3 }) } }
+        a.adapter.set(listOf(fake))
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(texts(a.window.decorView).contains("This video can't be read."))
+        assertEquals(photo.path, Prefs.get(app)!!.wallpaperPath)
+    }
+
+    @Test fun noMainThreadIoInVideoPick() {
+        io { Prefs.load(app) }
+        mp4("storage/ABCD-1234/b.mp4")
+        val main = android.os.Looper.getMainLooper()
+        val onMain = java.util.concurrent.CopyOnWriteArrayList<String>()
+        VideoFiles.defaultProbe = VideoProbe {
+            if (android.os.Looper.myLooper() == main) onMain.add("probe")
+            goodVideo(it.length())
+        }
+        VideoFiles.defaultDecoders = DecoderSupport { _, _, _ ->
+            if (android.os.Looper.myLooper() == main) onMain.add("decoders")
+            true
+        }
+        val violations = java.util.concurrent.CopyOnWriteArrayList<android.os.strictmode.Violation>()
+        val old = android.os.StrictMode.getThreadPolicy()
+        android.os.StrictMode.setThreadPolicy(
+            android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()
+                .penaltyListener({ it.run() }) { violations.add(it) }.build()
+        )
+        try {
+            val a = TestSupport.setUp(WallpaperPickerActivity::class.java).get()
+            TestSupport.idleMain()
+            a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+            TestSupport.idleMain()
+            assertTrue(a.isFinishing)
+        } finally {
+            android.os.StrictMode.setThreadPolicy(old)
+        }
+        assertEquals(emptyList<String>(), onMain)
+        assertEquals(emptyList<Any>(), violations)
+        assertTrue(File(filesDir, "wallpaper.mp4").isFile)
     }
 }

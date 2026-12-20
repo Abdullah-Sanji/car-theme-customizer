@@ -1,0 +1,217 @@
+package app.songhome.launcher.settings
+
+import android.content.Context
+import android.media.MediaCodecList
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
+import android.util.Log
+import java.io.File
+import java.io.FileInputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** What [VideoProbe] found out about a video file. Width/height are as displayed (rotation applied). */
+data class VideoInfo(
+    val width: Int,
+    val height: Int,
+    val durationMs: Long,
+    val frameRate: Float?,
+    val mime: String?,
+    val sizeBytes: Long,
+)
+
+/** Reads a video's facts; null if it cannot be read or has no video track. Disk work: off the main thread. */
+fun interface VideoProbe {
+    fun probe(file: File): VideoInfo?
+}
+
+/** Whether a device decoder can play [mime] at [w]×[h]. */
+fun interface DecoderSupport {
+    fun supports(mime: String, w: Int, h: Int): Boolean
+}
+
+/** Platform probe: MediaMetadataRetriever for size/rotation/duration, MediaExtractor for the track MIME and frame rate. */
+object SystemVideoProbe : VideoProbe {
+    override fun probe(file: File): VideoInfo? {
+        val retriever = MediaMetadataRetriever()
+        val extractor = MediaExtractor()
+        return try {
+            val path = file.path
+            retriever.setDataSource(path)
+            if (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != "yes") return null
+            var w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
+            var h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
+            val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rotation == 90 || rotation == 270) { val t = w; w = h; h = t }
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
+            extractor.setDataSource(path)
+            var mime: String? = null
+            var fps: Float? = null
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val m = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (!m.startsWith("video/")) continue
+                mime = m
+                fps = frameRate(format)
+                break
+            }
+            if (mime == null) return null
+            VideoInfo(w, h, duration, fps, mime, file.length())
+        } catch (t: Throwable) {
+            Log.w(WallpaperFiles.TAG, "cannot probe ${file.name}", t)
+            null
+        } finally {
+            try { retriever.release() } catch (t: Throwable) { }
+            try { extractor.release() } catch (t: Throwable) { }
+        }
+    }
+
+    /** KEY_FRAME_RATE may be stored as an int or a float; missing or odd → null (unknown). */
+    private fun frameRate(format: MediaFormat): Float? {
+        if (!format.containsKey(MediaFormat.KEY_FRAME_RATE)) return null
+        return try {
+            format.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat()
+        } catch (e: ClassCastException) {
+            try { format.getFloat(MediaFormat.KEY_FRAME_RATE) } catch (t: Throwable) { null }
+        }.takeIf { it != null && it > 0f }
+    }
+}
+
+/** Any non-encoder regular codec for the MIME that supports the size in either orientation. */
+object SystemDecoderSupport : DecoderSupport {
+    override fun supports(mime: String, w: Int, h: Int): Boolean = try {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } && try {
+                val caps = info.getCapabilitiesForType(mime).videoCapabilities
+                caps != null && (caps.isSizeSupported(w, h) || caps.isSizeSupported(h, w))
+            } catch (t: Throwable) {
+                false
+            }
+        }
+    } catch (t: Throwable) {
+        Log.w(WallpaperFiles.TAG, "cannot query decoders", t)
+        false
+    }
+}
+
+sealed class VideoCheck {
+    object Ok : VideoCheck()
+    data class Rejected(val reason: String) : VideoCheck()
+}
+
+/** The limits a video wallpaper must meet on the head unit. The first failing rule gives the reason. */
+object VideoRules {
+    const val UNREADABLE = "This video can't be read."
+    const val TOO_LARGE = "Video is larger than 1920×1080."
+    const val TOO_FAST = "Video is faster than 30 fps."
+    const val FILE_TOO_BIG = "Video file is larger than 200 MB."
+    const val TOO_SHORT = "Video is shorter than 1 second."
+    const val UNSUPPORTED = "This head unit can't play this video format."
+
+    const val MAX_BYTES = 200L * 1024 * 1024
+    const val MIN_DURATION_MS = 1000L
+    const val MAX_LONG_SIDE = 1920
+    const val MAX_SHORT_SIDE = 1080
+
+    /** Tolerates 29.97/30.0 metadata while rejecting anything really faster than 30 fps. */
+    const val MAX_FPS = 30.5f
+
+    fun check(info: VideoInfo?, decoders: DecoderSupport): VideoCheck {
+        if (info == null || info.width <= 0 || info.height <= 0) return VideoCheck.Rejected(UNREADABLE)
+        if (info.sizeBytes > MAX_BYTES) return VideoCheck.Rejected(FILE_TOO_BIG)
+        if (info.durationMs < MIN_DURATION_MS) return VideoCheck.Rejected(TOO_SHORT)
+        if (maxOf(info.width, info.height) > MAX_LONG_SIDE || minOf(info.width, info.height) > MAX_SHORT_SIDE) {
+            return VideoCheck.Rejected(TOO_LARGE)
+        }
+        val fps = info.frameRate
+        if (fps != null && fps > MAX_FPS) return VideoCheck.Rejected(TOO_FAST)
+        val mime = info.mime
+        if (mime == null || !decoders.supports(mime, info.width, info.height)) return VideoCheck.Rejected(UNSUPPORTED)
+        return VideoCheck.Ok
+    }
+}
+
+/** A video that does not meet [VideoRules]; [message] is the user-visible reason. */
+class VideoRejectedException(reason: String) : Exception(reason)
+
+/** Validates and installs MP4 wallpapers. All of it is disk work: never on the main thread. */
+object VideoFiles {
+    const val STORED_NAME = "wallpaper.mp4"
+    const val EXTENSION = "mp4"
+
+    /** Seams the picker uses; tests must restore them with [resetForTest]. */
+    @Volatile
+    var defaultProbe: VideoProbe = SystemVideoProbe
+
+    @Volatile
+    var defaultDecoders: DecoderSupport = SystemDecoderSupport
+
+    fun isVideo(f: File): Boolean = f.extension.equals(EXTENSION, ignoreCase = true)
+
+    /**
+     * Checks [source], copies it into app storage as [STORED_NAME] (unique temp + atomic rename under the
+     * same process-wide lock as [WallpaperFiles.install]), re-checks the copy, and deletes the stored photo
+     * wallpaper. On failure the current wallpaper is untouched; a [VideoRejectedException] carries the reason.
+     */
+    fun install(
+        ctx: Context,
+        source: File,
+        probe: VideoProbe = defaultProbe,
+        decoders: DecoderSupport = defaultDecoders,
+    ): Result<File> = try {
+        // Checked before copying, so a 4K or 1 GB file is rejected without copying it.
+        validate(source, probe, decoders)
+        val target = synchronized(WallpaperFiles.installLock) {
+            val dir = ctx.filesDir
+            dir.mkdirs()
+            WallpaperFiles.deleteStaleTemps(dir)
+            val target = File(dir, STORED_NAME)
+            val tmp = File.createTempFile("$STORED_NAME.", ".tmp", dir)
+            try {
+                source.inputStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                validate(tmp, probe, decoders) // what is stored is what was checked
+                try {
+                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                tmp.delete() // no-op after a successful move
+            }
+            File(dir, WallpaperFiles.STORED_NAME).delete()
+            target
+        }
+        Result.success(target)
+    } catch (e: Exception) {
+        Log.w(WallpaperFiles.TAG, "video install failed: ${source.name}", e)
+        Result.failure(e)
+    }
+
+    private fun validate(file: File, probe: VideoProbe, decoders: DecoderSupport) {
+        val check = if (!looksLikeMp4(file)) VideoCheck.Rejected(VideoRules.UNREADABLE) else VideoRules.check(probe.probe(file), decoders)
+        if (check is VideoCheck.Rejected) throw VideoRejectedException(check.reason)
+    }
+
+    /** ISO-BMFF: an `ftyp` box type at bytes 4..7. Keeps junk away from the native parsers. */
+    private fun looksLikeMp4(file: File): Boolean = try {
+        FileInputStream(file).use { f ->
+            val h = ByteArray(8)
+            var n = 0
+            while (n < h.size) {
+                val r = f.read(h, n, h.size - n)
+                if (r < 0) break
+                n += r
+            }
+            n == 8 && String(h, 4, 4, Charsets.ISO_8859_1) == "ftyp"
+        }
+    } catch (t: Throwable) {
+        false
+    }
+
+    internal fun resetForTest() {
+        defaultProbe = SystemVideoProbe
+        defaultDecoders = SystemDecoderSupport
+    }
+}

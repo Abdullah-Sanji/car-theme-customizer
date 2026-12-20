@@ -199,7 +199,8 @@ class HomeActivity : Activity() {
             recreate()
             return
         }
-        wantedWallpaper = prefs.wallpaperPath
+        // Video playback is not wired yet (v0.2 Task 5): never decode the mp4 as a picture, show the plain background.
+        wantedWallpaper = if (prefs.wallpaperIsVideo) null else prefs.wallpaperPath
         updateWallpaper()
         if (!prefs.firstRunDone) {
             // Marked done here, not only in Settings, so a rotation before Settings shows cannot open it twice.
