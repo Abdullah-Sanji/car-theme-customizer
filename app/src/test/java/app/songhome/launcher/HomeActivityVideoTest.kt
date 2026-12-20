@@ -187,7 +187,7 @@ class HomeActivityVideoTest {
         assertEquals(1, players.size)
     }
 
-    @Test fun pausesOnStopAndResumesOnStart() {
+    @Test fun releasesOnStopAndReplaysOnStart() {
         // Stop releases the player (fewest resources on the head unit); start plays afresh.
         prefsWith()
         val c = home()
@@ -204,6 +204,60 @@ class HomeActivityVideoTest {
         val second = firstFrame()
         assertTrue(second.playing)
         assertTrue(videoView(c.get()).showingVideo)
+    }
+
+    @Test fun surfaceLostBeforeStopThenStartPlaysAgain() {
+        // Real-device order: the window stop destroys the surface, then onStop, then onStart.
+        prefsWith()
+        val c = home()
+        runVerdict()
+        val first = firstFrame()
+        videoView(c.get()).texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        runBackground()
+        assertTrue(first.released)
+        assertEquals(View.GONE, videoView(c.get()).visibility)
+        assertFalse("a lost surface is not a failure", prefs().videoAttemptInFlight)
+        assertEquals(0, prefs().videoFailures)
+        c.pause().stop()
+        runBackground()
+        surface(c.get()) // new surface for the next start
+        c.start().resume()
+        runBackground()
+        assertEquals(2, players.size)
+        assertTrue(firstFrame().playing)
+        assertTrue(videoView(c.get()).showingVideo)
+    }
+
+    @Test fun surfaceLostWhileStartedResetsFlagsSoLaterStartPlays() {
+        prefsWith()
+        val c = home()
+        runVerdict()
+        firstFrame()
+        videoView(c.get()).texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        runBackground()
+        assertFalse(prefs().videoAttemptInFlight)
+        surface(c.get())
+        c.pause().stop().start().resume()
+        runBackground()
+        assertEquals(2, players.size)
+    }
+
+    @Test fun safeModeThenBannerTapStartsVideoExactlyOnce() {
+        HomeActivity.verdictProvider = { Verdict.SAFE_MODE }
+        prefsWith()
+        val c = home()
+        runVerdict()
+        advance(10_000)
+        runBackground()
+        assertTrue(c.get().safeMode)
+        assertTrue(players.isEmpty())
+        videoView(c.get()).let { c.get().findViewById<View>(R.id.safe_banner).performClick() }
+        runBackground()
+        assertEquals(1, players.size)
+        assertEquals(1, players.single().calls.count { it == "setDataSource" })
+        advance(10_000)
+        runBackground()
+        assertEquals("a later consider must not start a second player", 1, players.size)
     }
 
     @Test fun releasesOnDestroy() {

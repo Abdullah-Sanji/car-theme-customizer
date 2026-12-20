@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.util.AttributeSet
 import android.util.Log
@@ -16,6 +18,7 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 
 /** The slice of [MediaPlayer] the video wallpaper uses; a seam so tests can fake the player. */
@@ -42,11 +45,16 @@ interface MediaPlayerLike {
 typealias PlayerFactory = () -> MediaPlayerLike
 
 /**
- * Platform player. Built on the video thread, which has no Looper, so MediaPlayer delivers its callbacks
- * on the main Looper (the view also re-posts any that are not on main).
+ * Platform player. A MediaPlayer delivers its events on the Looper of the thread that built it (main when
+ * that thread has none), and its prepared/info handlers make synchronous binder calls. So it is built on
+ * the dedicated "songhome-video-events" looper thread via [create], never on main (the view also re-posts
+ * every callback to main). Blocking calls still run on the video thread.
  */
 class SystemMediaPlayer : MediaPlayerLike {
     private val mp = MediaPlayer()
+
+    /** The Looper this player's events are delivered on (the thread it was built on). */
+    val eventLooper: Looper? = Looper.myLooper()
 
     override fun setCallbacks(callbacks: MediaPlayerLike.Callbacks) {
         mp.setOnPreparedListener { callbacks.onPrepared() }
@@ -66,6 +74,24 @@ class SystemMediaPlayer : MediaPlayerLike {
     override fun start() = mp.start()
     override fun pause() = mp.pause()
     override fun release() = mp.release()
+
+    companion object {
+        private val eventThread: HandlerThread by lazy {
+            HandlerThread("songhome-video-events").apply { isDaemon = true; start() } // never quit: shared by all players
+        }
+
+        /** Builds a player on the event thread; call off main (blocks briefly for the hand-off). */
+        fun create(): SystemMediaPlayer {
+            val out = AtomicReference<Result<SystemMediaPlayer>>()
+            val latch = CountDownLatch(1)
+            Handler(eventThread.looper).post {
+                out.set(runCatching { SystemMediaPlayer() })
+                latch.countDown()
+            }
+            latch.await()
+            return out.get().getOrThrow()
+        }
+    }
 }
 
 /**
@@ -97,6 +123,8 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
         fun onPlaying()
         /** Playback gave up; the view is hidden and the player released. */
         fun onFailed(reason: String)
+        /** The view lost its surface mid-session: it is hidden and the player released (not a failure). */
+        fun onEnded() {}
     }
 
     val texture = TextureView(ctx)
@@ -140,6 +168,7 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
                 // The player must not outlive its surface: release it, then the surface, on the video thread.
                 val s = session
                 val p = s?.let { detach(it) }
+                if (s != null) { hide(); s.listener.onEnded() }
                 val surf = surface
                 surface = null
                 surfaceTexture = null
@@ -191,6 +220,14 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
         Background.main.postDelayed(t, PREPARE_TIMEOUT_MS)
     }
 
+    /** First-frame budget: starts when [Session.player] has been told to start, ends at rendering start. */
+    private fun startRenderTimeout(s: Session) {
+        if (session !== s || s.done || s.rendering || s.timeout != null) return
+        val t = Runnable { fail(s, "first frame timeout") }
+        s.timeout = t
+        Background.main.postDelayed(t, FIRST_FRAME_TIMEOUT_MS)
+    }
+
     /** Pauses the current video, keeping the player. Main thread only. */
     fun pause() {
         val s = session ?: return
@@ -237,6 +274,7 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
             if (s.done) return@run
             p.setSurface(surf)
             p.start()
+            Background.post { startRenderTimeout(s) }
         }
     }
 
@@ -258,6 +296,8 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
         override fun onRenderingStart() = onMain {
             if (session !== s || s.done || s.rendering) return@onMain
             s.rendering = true
+            s.timeout?.let { Background.main.removeCallbacks(it) }
+            s.timeout = null
             texture.alpha = 1f
             s.listener.onPlaying()
         }
@@ -282,11 +322,13 @@ class VideoBackgroundView @JvmOverloads constructor(ctx: Context, attrs: Attribu
     companion object {
         const val TAG = "SongHome"
         const val PREPARE_TIMEOUT_MS = 5_000L
+        /** No first frame this long after start() (a decoder that prepares but never renders) is a failure. */
+        const val FIRST_FRAME_TIMEOUT_MS = 5_000L
 
         /** Test seam; restored by [resetForTest]. */
         @Volatile
-        var playerFactory: PlayerFactory = { SystemMediaPlayer() }
+        var playerFactory: PlayerFactory = { SystemMediaPlayer.create() }
 
-        internal fun resetForTest() { playerFactory = { SystemMediaPlayer() } }
+        internal fun resetForTest() { playerFactory = { SystemMediaPlayer.create() } }
     }
 }

@@ -94,12 +94,19 @@ class HomeActivity : Activity() {
      * dropped in onStop/onDestroy. Callbacks run on the main thread only, never on a stopped or finishing instance.
      */
     fun whenHeavyFeaturesAllowed(onAllowed: () -> Unit, onDenied: () -> Unit) {
-        if (!gateUsable()) return
-        when (startupState) {
-            StartupState.NORMAL -> onAllowed()
+        registerGate(onAllowed, onDenied)
+    }
+
+    /** As [whenHeavyFeaturesAllowed]; returns the registration still outstanding, if any, so it can be cancelled. */
+    private fun registerGate(onAllowed: () -> Unit, onDenied: () -> Unit): GateReg? {
+        if (!gateUsable()) return null
+        return when (startupState) {
+            StartupState.NORMAL -> { onAllowed(); null }
             StartupState.SAFE_MODE -> {
-                gateRegs.add(GateReg(onAllowed, onDenied).also { it.denied = true })
+                val reg = GateReg(onAllowed, onDenied).also { it.denied = true }
+                gateRegs.add(reg)
                 onDenied()
+                reg
             }
             StartupState.PENDING -> {
                 val reg = GateReg(onAllowed, onDenied)
@@ -113,8 +120,15 @@ class HomeActivity : Activity() {
                 reg.timeout = t
                 gateRegs.add(reg)
                 gateHandler.postDelayed(t, HEAVY_GATE_TIMEOUT_MS)
+                reg
             }
         }
+    }
+
+    private fun cancelGate(reg: GateReg) {
+        reg.timeout?.let { gateHandler.removeCallbacks(it) }
+        reg.timeout = null
+        gateRegs.remove(reg)
     }
 
     private fun clearGate() {
@@ -347,6 +361,7 @@ class HomeActivity : Activity() {
     /** This instance set videoAttemptInFlight and has not cleared it yet. */
     private var videoAttemptOpen = false
     private var videoSuccess: Runnable? = null
+    private var videoGateReg: GateReg? = null
 
     /** Called on start and when prefs load: asks the gate for the video if the wallpaper is a playable one. */
     private fun considerVideo() {
@@ -362,7 +377,7 @@ class HomeActivity : Activity() {
         }
         if (!prefs.wallpaperIsVideo || prefs.wallpaperPath == null || prefs.videoDisabled) return
         videoRequested = true
-        whenHeavyFeaturesAllowed(onAllowed = ::startVideo, onDenied = {})
+        videoGateReg = registerGate(onAllowed = ::startVideo, onDenied = {})
     }
 
     private fun startVideo() {
@@ -392,6 +407,8 @@ class HomeActivity : Activity() {
                 prefs.videoAttemptInFlight = false
                 recordVideoFailure(prefs)
             }
+
+            override fun onEnded() = endVideoAttempt()
         })
     }
 
@@ -411,9 +428,16 @@ class HomeActivity : Activity() {
      * its in-flight mark is cleared (it exists to catch a process dying mid-attempt).
      */
     private fun stopVideo() {
-        videoRequested = false
-        cancelVideoSuccess()
         videoView?.release()
+        endVideoAttempt()
+    }
+
+    /** Resets this start's video state (also when the view lost its surface), so the next start plays again. */
+    private fun endVideoAttempt() {
+        videoRequested = false
+        videoGateReg?.let { cancelGate(it) }
+        videoGateReg = null
+        cancelVideoSuccess()
         if (videoAttemptOpen) {
             videoAttemptOpen = false
             Prefs.get(applicationContext)?.videoAttemptInFlight = false
@@ -468,6 +492,7 @@ class HomeActivity : Activity() {
         banner?.visibility = View.GONE
         updateWallpaper()
         gateStateChanged(StartupState.NORMAL)
+        considerVideo() // safe mode dropped the video's gate registration; ask again (starts it once)
         background {
             val verdict = try { verdictProvider(ctx) } catch (t: Throwable) { Verdict.NORMAL }
             if (verdict == Verdict.HAND_BACK) {

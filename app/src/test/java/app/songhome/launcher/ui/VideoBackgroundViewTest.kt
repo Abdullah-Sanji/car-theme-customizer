@@ -48,6 +48,9 @@ class VideoBackgroundViewTest {
     }
 
     @After fun tearDown() {
+        // Hand the surface back as the platform would, so it is released (no CloseGuard warning).
+        view.texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        runVideo()
         TestSupport.reset()
     }
 
@@ -210,13 +213,82 @@ class VideoBackgroundViewTest {
         assertEquals(View.GONE, view.visibility)
     }
 
-    @Test fun surfaceDestroyedReleasesPlayer() {
+    @Test fun surfaceDestroyedReleasesPlayerAndEndsSession() {
         val p = playToFirstFrame()
+        val ended = ArrayList<String>()
+        view.play(file, object : VideoBackgroundView.Listener {
+            override fun onPlaying() {}
+            override fun onFailed(reason: String) { ended.add("failed") }
+            override fun onEnded() { ended.add("ended") }
+        })
+        runVideo()
         val st = SurfaceTexture(0)
         assertFalse(view.texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(st))
         runVideo()
         assertTrue(p.released)
         assertFalse(view.active)
+        assertEquals(View.GONE, view.visibility)
+        assertEquals(0f, view.texture.alpha)
+        assertEquals(listOf("ended"), ended)
+    }
+
+    @Test fun surfaceDestroyedWithNoSessionNotifiesNobody() {
+        view.texture.surfaceTextureListener!!.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        runVideo()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test fun noFirstFrameWithin5sOfStartFailsAndReleases() {
+        surfaceReady()
+        view.play(file, listener)
+        runVideo()
+        val p = players.single()
+        p.callbacks!!.onPrepared()
+        runVideo()
+        assertTrue(p.playing)
+        advance(VideoBackgroundView.FIRST_FRAME_TIMEOUT_MS - 1)
+        assertTrue(events.isEmpty())
+        advance(1)
+        runVideo()
+        assertEquals(listOf("failed: first frame timeout"), events)
+        assertTrue(p.released)
+        assertEquals(View.GONE, view.visibility)
+        assertFalse(view.active)
+    }
+
+    @Test fun firstFrameInTimeCancelsWatchdog() {
+        surfaceReady()
+        view.play(file, listener)
+        runVideo()
+        val p = players.single()
+        p.callbacks!!.onPrepared()
+        runVideo()
+        advance(4_000)
+        p.callbacks!!.onRenderingStart()
+        idle()
+        advance(60_000)
+        assertEquals(listOf("playing"), events)
+        assertFalse(p.released)
+    }
+
+    @Test fun systemFactoryBuildsPlayerOnANonMainLooperThread() {
+        var player: SystemMediaPlayer? = null
+        var onMain = true
+        Thread {
+            onMain = Looper.myLooper() == Looper.getMainLooper()
+            player = SystemMediaPlayer.create() // as the video thread does
+        }.apply { start(); join() }
+        val looper = player!!.eventLooper
+        assertNotNull("events need a Looper of their own", looper)
+        assertNotSame(Looper.getMainLooper(), looper)
+        assertEquals("songhome-video-events", looper!!.thread.name)
+        assertTrue(onMain.not())
+        assertNotSame(Looper.getMainLooper().thread, looper.thread)
+        // one shared thread for every player
+        var second: SystemMediaPlayer? = null
+        Thread { second = SystemMediaPlayer.create() }.apply { start(); join() }
+        assertSame(looper, second!!.eventLooper)
+        player!!.release(); second!!.release()
     }
 
     @Test fun playAgainReplacesPlayer() {
