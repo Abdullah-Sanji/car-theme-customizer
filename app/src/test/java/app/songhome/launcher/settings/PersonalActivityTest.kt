@@ -136,4 +136,32 @@ class PersonalActivityTest {
         assertTrue(a.chipsForTest("Second line").all { it.isEnabled })
         assertNotNull(a.chipsForTest("Quote of the day").firstOrNull())
     }
+
+    @Test fun beepSwitchStores() {
+        val a = open()
+        val sw = a.switchForTest("Beep when a timer ends")!!
+        assertTrue(sw.isChecked)
+        sw.isChecked = false
+        assertFalse(Prefs.get(app)!!.timerBeep)
+        sw.isChecked = true
+        assertTrue(Prefs.get(app)!!.timerBeep)
+    }
+
+    @Test fun idleChipsStore() {
+        val a = open()
+        val row = "Show a dim clock after"
+        assertEquals(listOf("Off", "1 min", "5 min", "10 min", "30 min"), a.chipsForTest(row).map { it.text.toString() })
+        assertTrue(chip(a, row, "Off").isSelected)
+        chip(a, row, "5 min").performClick()
+        assertEquals(5, Prefs.get(app)!!.idleMinutes)
+        assertTrue(chip(a, row, "5 min").isSelected)
+        chip(a, row, "Off").performClick()
+        assertEquals(0, Prefs.get(app)!!.idleMinutes)
+    }
+
+    @Test fun showsTimerAndIdleSections() {
+        val all = texts(open().window.decorView).map { it.text.toString() }
+        for (t in listOf("Timer", "Beep when a timer ends", "Idle clock", "Show a dim clock after",
+            "Only while Song Home is on screen. Touch to wake.")) assertTrue("missing '$t'", t in all)
+    }
 }

@@ -109,4 +109,42 @@
         android:focusable="false"
         android:importantForAccessibility="no"
         android:visibility="gone" />
+
+    <!-- Idle clock (Settings → Personal, off by default): an opaque dim clock above everything, only while Home is on
+         screen and idle. Any touch removes it and does nothing else (see IdleClock). -->
+    <FrameLayout
+        android:id="@+id/idle_clock"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:importantForAccessibility="no"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/idle_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/idle_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-light"
+                android:includeFontPadding="false"
+                android:textColor="#FF5A5A5A"
+                android:textSize="160sp" />
+
+            <TextView
+                android:id="@+id/idle_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-light"
+                android:includeFontPadding="false"
+                android:textColor="#FF3A3A3A"
+                android:textSize="28sp" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

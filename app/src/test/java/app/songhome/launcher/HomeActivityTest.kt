@@ -655,6 +655,25 @@ abstract class HomeActivityTestBase {
         return a
     }
 
+    @Test fun timerCardIsBuiltAndIdleClockStartsGone() {
+        prefsLoaded { it.firstRunDone = true }
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(Card("t", CardType.TIMER, 0, 0, 2, 2)), emptyList()) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        assertTrue(a.findViewById<CardGridView>(R.id.card_area).viewFor("t") is app.songhome.launcher.ui.cards.TimerCardView)
+        assertEquals(View.GONE, a.findViewById<View>(R.id.idle_clock).visibility)
+        assertTrue(a.isForeground)
+    }
+
+    @Test fun timerCardIsNotForegroundWhenPaused() {
+        prefsLoaded { it.firstRunDone = true }
+        val c = create().start().resume().visible()
+        runBackground()
+        assertTrue(c.get().isForeground)
+        c.pause()
+        assertFalse(c.get().isForeground)
+    }
+
     @Test fun portraitLeftDockPlacesDockAtLeft() {
         org.junit.Assume.assumeTrue(expectedOrientation == Configuration.ORIENTATION_PORTRAIT)
         val a = dockHome { it.dockPortraitPosition = "left" }

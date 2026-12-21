@@ -256,6 +256,10 @@ class EditController(
 
     fun onNewIntent() = exit()
 
+    /** Editing, or a popup, menu or dialog of this controller (or a picker) is open: the idle clock must not appear. */
+    fun isBusy(): Boolean = editing || pickerOpen || quickMenu != null || addMenu != null || pagesMenu != null ||
+        layoutsMenu != null || confirmDialog != null || bindDialog != null
+
     /** Any picker result has been delivered by now (it comes before onResume); never stay locked out of it. */
     fun onResume() {
         pickerOpen = false

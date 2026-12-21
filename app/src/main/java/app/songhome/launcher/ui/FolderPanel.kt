@@ -106,5 +106,8 @@ object FolderPanel {
         current = null
     }
 
+    /** A folder popup is open. */
+    fun isOpen(): Boolean = current?.isShowing == true
+
     internal fun currentForTest(): PopupWindow? = current
 }

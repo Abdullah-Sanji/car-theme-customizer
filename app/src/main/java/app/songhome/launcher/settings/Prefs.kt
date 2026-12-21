@@ -305,6 +305,28 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             putOption { putString(KEY_QUOTE_SET, c) }
         }
 
+    /** Beep when a timer ends while Home is in front. */
+    var timerBeep: Boolean
+        get() = sp.safeBoolean(KEY_TIMER_BEEP, true)
+        set(v) = putOption { putBoolean(KEY_TIMER_BEEP, v) }
+
+    /**
+     * Running timers as JSON `{"<cardId>":{"end":ms,"dur":ms}}` (see `timer/Timers`). Written every time a timer starts or
+     * changes, and not a look change: [version] is not bumped, so Home is not rebuilt.
+     */
+    var timers: String
+        get() = sp.safeString(KEY_TIMERS, "") ?: ""
+        set(v) { sp.edit().putString(KEY_TIMERS, v).apply() }
+
+    /** Minutes of no touch before the dim idle clock (0 = off); only 0, 1, 5, 10 or 30, anything else reads as 0. */
+    var idleMinutes: Int
+        get() = sp.safeInt(KEY_IDLE_MINUTES, 0).takeIf { it in IDLE_MINUTES } ?: 0
+        set(v) {
+            val c = v.takeIf { it in IDLE_MINUTES } ?: 0
+            if (c == idleMinutes) return
+            putOption { putInt(KEY_IDLE_MINUTES, c) }
+        }
+
     // ---- home screen options (v0.6): all opt-in, off by default ----
 
     /** Swipe up on the home screen opens the app list. */
@@ -433,6 +455,10 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_GREETING_NAME = "greetingName"
         private const val KEY_GREETING_LINE = "greetingLine"
         private const val KEY_QUOTE_SET = "quoteSet"
+        private const val KEY_TIMER_BEEP = "timerBeep"
+        private const val KEY_TIMERS = "timers"
+        private const val KEY_IDLE_MINUTES = "idleMinutes"
+        val IDLE_MINUTES = setOf(0, 1, 5, 10, 30)
         const val MAX_GREETING_NAME = 24
         const val LINE_NONE = "none"
         const val LINE_DATE = "date"

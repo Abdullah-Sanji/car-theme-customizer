@@ -666,4 +666,42 @@ class PrefsTest {
         p.greetingLine = "none"; assertTrue(Prefs.version > v); v = Prefs.version
         p.quoteSet = "en"; assertTrue(Prefs.version > v)
     }
+
+    @Test fun timerAndIdleDefaults() {
+        val p = io { Prefs.load(app) }
+        assertTrue(p.timerBeep)
+        assertEquals("", p.timers)
+        assertEquals(0, p.idleMinutes)
+        p.timerBeep = false
+        p.idleMinutes = 10
+        p.timers = "{}"
+        Prefs.resetForTest()
+        val again = io { Prefs.load(app) }
+        assertFalse(again.timerBeep)
+        assertEquals(10, again.idleMinutes)
+        assertEquals("{}", again.timers)
+    }
+
+    @Test fun invalidIdleMinutesReadAs0() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("idleMinutes", 7).putBoolean("timers", true).putString("timerBeep", "x").commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals(0, p.idleMinutes)
+        assertEquals("", p.timers)
+        assertTrue(p.timerBeep)
+        p.idleMinutes = 3
+        assertEquals(0, p.idleMinutes)
+        for (m in listOf(0, 1, 5, 10, 30)) { p.idleMinutes = m; assertEquals(m, p.idleMinutes) }
+    }
+
+    @Test fun timersWriteDoesNotBumpVersion() {
+        val p = io { Prefs.load(app) }
+        val v = Prefs.version
+        p.timers = "{\"a\":{\"end\":1,\"dur\":1}}"
+        assertEquals(v, Prefs.version)
+        p.timerBeep = false
+        assertTrue(Prefs.version > v)
+        val v2 = Prefs.version
+        p.idleMinutes = 5
+        assertTrue(Prefs.version > v2)
+    }
 }

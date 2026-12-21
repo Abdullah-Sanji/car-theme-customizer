@@ -10,6 +10,9 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import app.songhome.launcher.apps.AppCatalog
@@ -39,6 +42,7 @@ import app.songhome.launcher.ui.HomeGestures
 import app.songhome.launcher.ui.DockView
 import app.songhome.launcher.ui.EditController
 import app.songhome.launcher.ui.HomePager
+import app.songhome.launcher.ui.IdleClock
 import app.songhome.launcher.ui.PageDots
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
@@ -104,6 +108,17 @@ class HomeActivity : Activity() {
     /** Edit mode for this instance; null until the home views exist. */
     var editController: EditController? = null
         private set
+
+    /** The dim idle clock (Settings → Personal); null until the home views exist. */
+    private var idle: IdleClock? = null
+
+    /** The idle clock is up (tests). */
+    internal val idleShowing: Boolean get() = idle?.showing == true
+
+    /** Home is the screen in front (between onResume and onPause): the only time a timer may flash or beep. */
+    internal val isForeground: Boolean get() = resumed
+
+    private val timers = app.songhome.launcher.timer.Timers { Prefs.get(applicationContext) }
 
     /** Widget listening and widget cards' startup state; null until the home views exist. */
     private var homeWidgets: app.songhome.launcher.widgets.HomeWidgets? = null
@@ -231,6 +246,13 @@ class HomeActivity : Activity() {
         appliedAccent = Palette.accent
         appliedCardAlpha = Palette.cardAlpha
         appliedStyle = Style.signature()
+        idle = IdleClock(
+            findViewById(R.id.idle_clock),
+            listOfNotNull(findViewById<View>(R.id.home_pager), findViewById<View>(R.id.dock)),
+            { Prefs.get(ctx)?.idleMinutes ?: 0 },
+            ::canArmIdle,
+            SystemClock::uptimeMillis,
+        ).also { it.wall = { clock() } }
         setUpHome(ctx, savedInstanceState?.getInt(KEY_PAGE, 0) ?: 0)
         Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
@@ -271,6 +293,7 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         hideDim()
+        idle?.wake() // HOME wakes the idle clock like a touch
         editController?.onNewIntent() // HOME while already home
         findViewById<HomePager>(R.id.home_pager)?.goTo(0, true) // HOME always lands on page 1
     }
@@ -283,6 +306,7 @@ class HomeActivity : Activity() {
             return
         }
         resumed = true
+        idle?.arm()
         if (checkPhase()) return // sunrise or sunset passed while we were away: rebuilding (after edit mode, if editing)
         val ctx = applicationContext
         // The safety log was cleared (Settings) while this instance showed the banner: decide again.
@@ -301,6 +325,7 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        idle?.disarm()
         disarmPhaseTimer()
         super.onPause()
     }
@@ -317,6 +342,7 @@ class HomeActivity : Activity() {
 
     override fun onStop() {
         stopped = true
+        idle?.disarm()
         hideDim()
         app.songhome.launcher.ui.FolderPanel.dismissAll()
         unregisterTimeReceiver()
@@ -347,6 +373,7 @@ class HomeActivity : Activity() {
         packageReceiver = null
         unregisterTimeReceiver()
         disarmPhaseTimer()
+        idle?.disarm()
         listeners.clear()
         stopped = true
         clearGate()
@@ -355,6 +382,38 @@ class HomeActivity : Activity() {
         stopVideo()
         if (current.get() === this) current = WeakReference(null)
         super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) idle?.arm() else idle?.disarm()
+    }
+
+    /** Only while Home is resumed, focused, not editing and nothing of ours is open on top, and the clock is on. */
+    private fun canArmIdle(): Boolean =
+        resumed && !isFinishing && !isDestroyed && hasWindowFocus() && editController?.isBusy() != true &&
+            !app.songhome.launcher.ui.FolderPanel.isOpen() && (Prefs.get(applicationContext)?.idleMinutes ?: 0) > 0
+
+    /**
+     * Every touch restarts the idle time; one that arrives while the idle clock is up (and the rest of that gesture) only
+     * wakes it and goes no further.
+     */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val c = idle
+        if (c != null) {
+            c.poke()
+            if (c.consume(ev)) return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val c = idle
+        if (c != null) {
+            c.poke()
+            if (c.showing) { c.wake(); return true }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     @Deprecated("Home screen: back only leaves edit mode")
@@ -386,8 +445,8 @@ class HomeActivity : Activity() {
         pager.grids[0].grid = GridSpec.forOrientation(o)
         val edit = EditController(this, pager, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
         editController = edit
-        edit.onExit = { checkPhase() }
-        edit.onEnter = { hideDim() }
+        edit.onExit = { checkPhase(); idle?.arm() }
+        edit.onEnter = { hideDim(); idle?.disarm() }
         edit.isLocked = { app.songhome.launcher.settings.Lock.isLocked(ctx) }
         edit.quickOptionsEnabled = { Prefs.get(ctx)?.cardQuickOptions == true }
         // Opt-in gestures, chained after the edit long-press on every grid (see EditController.newGrid).
@@ -455,11 +514,13 @@ class HomeActivity : Activity() {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
         applyDockPrefs(prefs)
+        idle?.arm()
         val hijri = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
         for (grid in allGrids()) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(hijri)
         for (grid in allGrids()) for (i in 0 until grid.childCount) when (val v = grid.getChildAt(i)) { // prefs finished loading after the cards were built
             is app.songhome.launcher.ui.cards.GreetingCardView -> v.configure(prefs.greetingName, prefs.greetingLine)
             is app.songhome.launcher.ui.cards.QuoteCardView -> v.setSet(prefs.quoteSet)
+            is app.songhome.launcher.ui.cards.TimerCardView -> v.refresh()
         }
         if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {
             recreate()
@@ -682,7 +743,9 @@ class HomeActivity : Activity() {
         CardType.QUOTE -> app.songhome.launcher.ui.cards.QuoteCardView(this, Prefs.get(this)?.quoteSet ?: Prefs.QUOTES_ALL)
         // Built in later steps of v0.7.
         CardType.CONTACTS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Favourite people")
-        CardType.TIMER -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Timer")
+        CardType.TIMER -> app.songhome.launcher.ui.cards.TimerCardView(
+            this, card.id, timers, { clock() }, { isForeground }, { Prefs.get(this)?.timerBeep ?: true }, { idle?.let { it.poke(); it.wake() } }, // a timer ending counts as activity and takes the idle clock away
+        )
         CardType.PHOTOS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Photo frame")
         CardType.SOURCES -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Music apps")
     }

@@ -28,6 +28,7 @@ import app.songhome.launcher.ui.roundRect
  */
 class PersonalActivity : Activity() {
     private val switches = HashMap<String, Switch>()
+    private val switchReaders = HashMap<String, (Prefs) -> Boolean>()
     private val needsPrefs = ArrayList<View>()
     private val chipGroups = LinkedHashMap<String, ChipGroup>()
     private lateinit var nameField: EditText
@@ -62,6 +63,7 @@ class PersonalActivity : Activity() {
                 val now = g.current(p)
                 for ((chip, value) in g.chips) paintChip(chip, value == now)
             }
+            for ((label, sw) in switches) sw.isChecked = switchReaders[label]?.invoke(p) ?: sw.isChecked
             if (nameField.text.toString() != p.greetingName) nameField.setText(p.greetingName)
         } finally { applying = false }
     }
@@ -69,7 +71,7 @@ class PersonalActivity : Activity() {
     /** The chips of the row [row] ("Second line" or "Quote of the day") (tests). */
     fun chipsForTest(row: String): List<TextView> = chipGroups[row]?.chips?.map { it.first }.orEmpty()
 
-    /** The switch whose label is [label] (tests); none yet in this step. */
+    /** The switch whose label is [label] (tests). */
     fun switchForTest(label: String): Switch? = switches[label]
 
     /** The "Your name" field (tests). */
@@ -123,6 +125,23 @@ class PersonalActivity : Activity() {
         col.addView(quote, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
+        col.addView(sectionTitle(SECTION_TIMER), lp(top = 0, bottom = 8))
+        val timer = group()
+        timer.addView(switchRow(ROW_BEEP, { it.timerBeep }) { p, v -> p.timerBeep = v }, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(8) })
+        col.addView(timer, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
+        col.addView(sectionTitle(SECTION_IDLE), lp(top = 0, bottom = 8))
+        val idle = group()
+        idle.addView(text(ROW_IDLE, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        idle.addView(
+            chipRow(ROW_IDLE, listOf(CHIP_OFF to 0, CHIP_1 to 1, CHIP_5 to 5, CHIP_10 to 10, CHIP_30 to 30).map { it.first to it.second.toString() }, { it.idleMinutes.toString() }) { p, v -> p.idleMinutes = v.toInt() },
+            rowLp().apply { topMargin = dpi(8) },
+        )
+        idle.addView(text(IDLE_CAPTION, 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
+        col.addView(idle, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
         val holder = FrameLayout(this)
         holder.addView(col, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         holder.setPadding(0, dpi(24), 0, 0)
@@ -160,6 +179,22 @@ class PersonalActivity : Activity() {
             row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(8) })
         }
         chipGroups[key] = ChipGroup(chips, current)
+        return row
+    }
+
+    /** A label with a switch at the end; a change writes at once. */
+    private fun switchRow(label: String, current: (Prefs) -> Boolean, write: (Prefs, Boolean) -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dpi(64) }
+        row.addView(text(label, 22f, Palette.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sw = Switch(this).apply {
+            setOnCheckedChangeListener { _, checked ->
+                if (!applying) Prefs.get(this@PersonalActivity)?.let { write(it, checked) }
+            }
+        }
+        switches[label] = sw
+        switchReaders[label] = current
+        needsPrefs.add(sw)
+        row.addView(sw)
         return row
     }
 
@@ -204,5 +239,15 @@ class PersonalActivity : Activity() {
         const val CHIP_ALL = "All"
         const val CHIP_EN = "English"
         const val CHIP_AR = "Arabic proverbs"
+        const val SECTION_TIMER = "Timer"
+        const val ROW_BEEP = "Beep when a timer ends"
+        const val SECTION_IDLE = "Idle clock"
+        const val ROW_IDLE = "Show a dim clock after"
+        const val CHIP_OFF = "Off"
+        const val CHIP_1 = "1 min"
+        const val CHIP_5 = "5 min"
+        const val CHIP_10 = "10 min"
+        const val CHIP_30 = "30 min"
+        const val IDLE_CAPTION = "Only while Song Home is on screen. Touch to wake."
     }
 }
