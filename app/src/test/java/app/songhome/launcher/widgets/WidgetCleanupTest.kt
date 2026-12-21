@@ -93,6 +93,34 @@ class WidgetCleanupTest {
         assertEquals(listOf(11), fake.deleted)
     }
 
+    @Test fun idsInUndoAreKept() {
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            LayoutStore(dir).save(Orientation.LANDSCAPE, widgets(1))
+            val undo = File(app.filesDir, "share/undo/layouts").apply { mkdirs() }
+            LayoutStore(undo).save(Orientation.LANDSCAPE, widgets(5))
+            PageStore(undo).saveManifest(Orientation.PORTRAIT, listOf("bbbbbbbb"))
+            PageStore(undo).savePage(Orientation.PORTRAIT, "bbbbbbbb", widgets(6))
+        }
+        fake.hostIds = intArrayOf(1, 5, 6, 11)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(listOf(11), fake.deleted)
+        io { File(app.filesDir, "share").deleteRecursively() }
+    }
+
+    @Test fun unreadableUndoLayoutKeepsEverything() {
+        io {
+            val undo = File(app.filesDir, "share/undo/layouts").apply { mkdirs() }
+            File(undo, "layout-landscape.json").writeText("{broken")
+        }
+        fake.hostIds = intArrayOf(11)
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(emptyList<Int>(), fake.deleted)
+        io { File(app.filesDir, "share").deleteRecursively() }
+    }
+
     @Test fun cleanupSkipsWhenAnyPageFailed() {
         io {
             val dir = File(app.filesDir, "layouts").apply { mkdirs() }

@@ -8,4 +8,6 @@ object DebugHooks {
     fun install(ctx: Context) = Unit
 
     fun shareDirOverride(): java.io.File? = null
+
+    fun shareCrashAfter(): Int? = null
 }

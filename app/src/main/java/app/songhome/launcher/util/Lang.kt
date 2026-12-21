@@ -187,6 +187,12 @@ object Lang {
         }
     }
 
+    /** A restore or undo replaced `files/language.json`: read it again (off the main thread) and use it from now on. */
+    fun reloadAfterRestore(ctx: Context) {
+        val text = try { fileReader(File(ctx.applicationContext.filesDir, FILE)) } catch (e: Exception) { null }
+        synchronized(lock) { parse(text); loaded = true }
+    }
+
     internal fun resetForTest() {
         synchronized(lock) { loaded = false; choice = Choice.SYSTEM; digits = Digits.WESTERN }
         systemLocaleForTest = null

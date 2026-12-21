@@ -95,7 +95,7 @@ class WidgetCardView(
 
     private fun host() {
         val id = card.widgetId
-        if (id == 0) return show(context.getString(Widgets.WIDGET_UNAVAILABLE))
+        if (id == 0) return show(context.getString(Widgets.WIDGET_NOT_RESTORED)) // from a theme or backup: never bound automatically
         val gen = ++generation
         loading = true
         show(null)

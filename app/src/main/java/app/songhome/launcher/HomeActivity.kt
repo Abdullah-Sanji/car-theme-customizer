@@ -553,7 +553,8 @@ class HomeActivity : Activity() {
             is app.songhome.launcher.ui.cards.QuoteCardView -> v.setSet(prefs.quoteSet)
             is app.songhome.launcher.ui.cards.TimerCardView -> v.refresh()
         }
-        if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {
+        // Also a version change while the prefs loaded (a theme or restore that a crash interrupted was finished or undone).
+        if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle || Prefs.version != appliedVersion) {
             recreate()
             return
         }

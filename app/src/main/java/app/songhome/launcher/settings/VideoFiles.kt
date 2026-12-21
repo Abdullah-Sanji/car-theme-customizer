@@ -194,7 +194,8 @@ object VideoFiles {
      * the copy, then renames it into place and deletes the stored photo wallpaper (under the lock, see
      * [WallpaperFiles.installFile]). With a [choice] it also records the wallpaper in prefs, and only if the choice is
      * still current, else the result is a failure with [WallpaperCancelledException]. On failure the current wallpaper
-     * is untouched; a [VideoRejectedException] carries the reason. Run it on [WallpaperFiles.executor].
+     * is untouched; a [VideoRejectedException] carries the reason. Run it on [WallpaperFiles.executor]. [dir] (a theme's
+     * staging folder) installs there instead, with every check the same.
      */
     fun install(
         ctx: Context,
@@ -202,6 +203,7 @@ object VideoFiles {
         probe: VideoProbe = defaultProbe,
         decoders: DecoderSupport = defaultDecoders,
         choice: Int? = null,
+        dir: File? = null,
     ): Result<File> = try {
         // Checked before copying, so a 4K or 1 GB file is rejected without copying it.
         validate(source, probe, decoders)
@@ -209,6 +211,7 @@ object VideoFiles {
             WallpaperFiles.installFile(
                 ctx, source, STORED_NAME, WallpaperFiles.STORED_NAME, choice,
                 record = { p, f -> p.setWallpaper(f.absolutePath, true) },
+                dir = dir ?: ctx.filesDir,
             ) { tmp ->
                 validate(tmp, probe, decoders)
             }

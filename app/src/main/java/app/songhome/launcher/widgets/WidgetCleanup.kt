@@ -21,7 +21,10 @@ object WidgetCleanup {
     fun runOnce(ctx: Context, backend: WidgetBackend, layouts: (() -> List<LayoutStore.Strict>)? = null) {
         if (!ran.compareAndSet(false, true)) return
         val app = ctx.applicationContext
-        val load = layouts ?: { defaultLayouts(File(app.filesDir, "layouts")) }
+        val load = layouts ?: {
+            val files = app.filesDir
+            defaultLayouts(File(files, "layouts")) + undoLayouts(File(files, "share/undo/layouts"))
+        }
         Background.run { clean(backend, load) }
     }
 
@@ -38,6 +41,24 @@ object WidgetCleanup {
             for (id in ids) if (id !in extra) all.add(pages.loadPageStrict(o, id))
         }
         return all
+    }
+
+    /**
+     * The layouts kept by "Undo last change" (`files/share/undo/layouts`): their widget ids stay allocated so an undo on this
+     * unit brings working widgets back. Any file there that does not read cleanly counts as Failed (nothing is deleted).
+     */
+    internal fun undoLayouts(dir: File): List<LayoutStore.Strict> {
+        val store = LayoutStore(dir, null)
+        val out = ArrayList<LayoutStore.Strict>()
+        for (f in dir.listFiles().orEmpty()) {
+            val o = when {
+                f.name == "layout-landscape.json" || f.name.startsWith("page-landscape-") -> Orientation.LANDSCAPE
+                f.name == "layout-portrait.json" || f.name.startsWith("page-portrait-") -> Orientation.PORTRAIT
+                else -> continue
+            }
+            if (f.name.endsWith(".json")) out.add(store.strictFile(f, o))
+        }
+        return out
     }
 
     private fun clean(backend: WidgetBackend, load: () -> List<LayoutStore.Strict>) {

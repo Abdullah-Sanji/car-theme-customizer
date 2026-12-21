@@ -107,6 +107,9 @@ object PrefsCodec {
     /** The keys that exist as real preferences (everything except the synthetic [WALLPAPER_KIND]). */
     private fun realKeys(scope: Scope) = KEYS.filter { carries(scope, it.scope) && it.name != WALLPAPER_KIND }
 
+    /** The names of the real preference keys a file of [scope] carries. */
+    fun keyNames(scope: Scope): List<String> = realKeys(scope).map { it.name }
+
     /** The present, valid values of [scope] as JSON, plus [WALLPAPER_KIND]. Keys never exported are never read. */
     fun export(sp: SharedPreferences, scope: Scope): JsonObject {
         val all = try { sp.all } catch (e: RuntimeException) { emptyMap<String, Any?>() }

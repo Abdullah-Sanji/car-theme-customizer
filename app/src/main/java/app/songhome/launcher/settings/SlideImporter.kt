@@ -61,8 +61,8 @@ object SlideImporter {
         0
     }
 
-    /** One picture to one slide; false (and no file) on any failure, out of memory included. */
-    private fun convert(src: File, out: File, maxSide: Int): Boolean {
+    /** One picture to one slide; false (and no file) on any failure, out of memory included. Also re-encodes imported pictures (`share/ShareImport`). */
+    internal fun convert(src: File, out: File, maxSide: Int): Boolean {
         var decoded: Bitmap? = null
         var turned: Bitmap? = null
         var scaled: Bitmap? = null

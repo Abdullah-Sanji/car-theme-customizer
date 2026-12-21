@@ -33,6 +33,21 @@ object DebugHooks {
         null
     }
 
+    const val PROP_CRASH_AFTER = "debug.songhome.crashafter"
+
+    /**
+     * `adb shell setprop debug.songhome.crashafter swap2` makes the next theme apply / restore / undo kill the process after
+     * the second file was swapped (a power cut, to check recovery). Off the main thread only. Null when unset.
+     */
+    fun shareCrashAfter(): Int? = try {
+        val p = ProcessBuilder("getprop", PROP_CRASH_AFTER).redirectErrorStream(true).start()
+        val v = p.inputStream.bufferedReader().use { it.readText() }.trim()
+        p.waitFor()
+        Regex("^swap([1-9][0-9]?)$").matchEntire(v)?.groupValues?.get(1)?.toInt()
+    } catch (e: Exception) {
+        null
+    }
+
     // Export flags don't exist on API 29; the DUMP broadcast permission is what restricts senders.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     fun install(ctx: Context) {

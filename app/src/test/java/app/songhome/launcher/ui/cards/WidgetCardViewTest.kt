@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import app.songhome.launcher.StartupState
+import app.songhome.launcher.R
 import app.songhome.launcher.TestSupport
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
@@ -64,6 +65,17 @@ class WidgetCardViewTest {
         val v = attached(StartupState.NORMAL)
         assertNull(v.hostView)
         assertEquals(activity.getString(Widgets.WIDGET_UNAVAILABLE), v.message.text.toString())
+        assertEquals(View.VISIBLE, v.message.visibility)
+        assertTrue(fake.created.isEmpty())
+    }
+
+    @Test fun idZeroShowsNotRestored() {
+        fake.infos[0] = FakeWidgetBackend.info(cn)
+        val v = WidgetCardView(activity, card.copy(widgetId = 0), StartupState.NORMAL, fake)
+        activity.setContentView(FrameLayout(activity).apply { addView(v, 600, 400) })
+        TestSupport.idleMain()
+        assertNull(v.hostView)
+        assertEquals(activity.getString(R.string.widget_not_restored), v.message.text.toString())
         assertEquals(View.VISIBLE, v.message.visibility)
         assertTrue(fake.created.isEmpty())
     }

@@ -37,7 +37,9 @@ import java.util.Date
 
 /**
  * Settings → Themes and backup. Saves the current look as a theme, or everything as a backup, to the USB stick's Song Home
- * folder, and lists the files found there (taps on the lists come with the import step). All disk and binder work runs on
+ * folder, and lists the files found there; tapping one applies the theme or restores the backup after a confirmation, and
+ * "Undo last change" brings the previous setup back. Apply, restore and undo are refused while the layout is locked or valet
+ * mode is on. All disk and binder work runs on
  * [Background] (the scan) or the share jobs' thread; a running job belongs to the process ([ShareJobs]), so rotating the
  * screen keeps it. Controls stay disabled until the first USB scan has finished.
  */
@@ -53,8 +55,11 @@ class ShareActivity : Activity() {
     private lateinit var backupButton: TextView
     private lateinit var themeList: LinearLayout
     private lateinit var backupList: LinearLayout
+    private lateinit var undoButton: TextView
+    private lateinit var undoCaption: TextView
 
     private var scanned = false
+    private var hasUndo = false
     private var usb: List<UsbDir> = emptyList()
     private var scanToken = 0
     private var registered = false
@@ -100,7 +105,10 @@ class ShareActivity : Activity() {
 
     // ---- scanning -----------------------------------------------------------------------------------
 
-    private class Scan(val usb: List<UsbDir>, val themes: List<ShareFile>, val backups: List<ShareFile>)
+    private class Scan(
+        val usb: List<UsbDir>, val themes: List<ShareFile>, val backups: List<ShareFile>,
+        val hasUndo: Boolean = false, val recovered: Boolean = false,
+    )
 
     private fun scan() {
         val token = ++scanToken
@@ -109,7 +117,10 @@ class ShareActivity : Activity() {
         Background.run(onError = { if (token == scanToken && !isDestroyed) showScan(Scan(emptyList(), emptyList(), emptyList()), perm) }) {
             val v = volumesFactory(app)
             val dirs = v.writableDirs()
-            val result = Scan(dirs, v.listFiles(ShareVolumes.Kind.THEME, perm), v.listFiles(ShareVolumes.Kind.BACKUP, perm))
+            val result = Scan(
+                dirs, v.listFiles(ShareVolumes.Kind.THEME, perm), v.listFiles(ShareVolumes.Kind.BACKUP, perm),
+                hasUndo = ShareSwap.hasUndo(app), recovered = ShareRecovery.consumeRecoveredNotice(app),
+            )
             Background.post { if (token == scanToken && !isDestroyed) showScan(result, perm) }
         }
     }
@@ -119,6 +130,9 @@ class ShareActivity : Activity() {
         usb = s.usb
         statusText.text = if (s.usb.isEmpty()) getString(R.string.share_no_usb) else getString(R.string.share_usb, s.usb.first().label)
         hintText.visibility = if (!perm && s.usb.isNotEmpty()) View.VISIBLE else View.GONE
+        hasUndo = s.hasUndo
+        undoCaption.visibility = if (hasUndo) View.GONE else View.VISIBLE
+        if (s.recovered) toast(getString(R.string.share_recovered))
         fill(themeList, s.themes, ShareVolumes.Kind.THEME, R.string.share_no_themes)
         fill(backupList, s.backups, ShareVolumes.Kind.BACKUP, R.string.share_no_backups)
         updateControls()
@@ -137,6 +151,10 @@ class ShareActivity : Activity() {
             val date = Lang.digits(this, df.format(Date(f.modified)))
             val size = Lang.digits(this, Formatter.formatShortFileSize(this, f.size))
             row.addView(text(getString(R.string.share_file_line, date, size), 16f, Palette.textSecondary))
+            row.isClickable = true
+            row.isFocusable = true
+            row.background = ripple(dpi(16).toFloat(), null)
+            row.setOnClickListener { if (kind == ShareVolumes.Kind.THEME) askApply(f) else askRestore(f) }
             list.addView(row, rowLp())
         }
     }
@@ -159,6 +177,7 @@ class ShareActivity : Activity() {
                     is ShareExport.Result.Saved ->
                         toast(Lang.format(this, R.string.share_saved, Lang.ltr(this, r.file.name)))
                     is ShareExport.Result.Failed -> toast(getString(r.reason))
+                    is ShareExport.Result.Done -> toast(getString(r.message))
                 }
                 ShareJobs.consume()
                 scan()
@@ -174,6 +193,63 @@ class ShareActivity : Activity() {
         enable(saveThemeButton, canSave)
         enable(backupButton, canSave)
         enable(refreshButton, scanned)
+        enable(undoButton, scanned && hasUndo && !running)
+    }
+
+    // ---- apply, restore, undo -------------------------------------------------------------------------
+
+    /** The layout lock and valet mode can't be bypassed through a file (the job checks again with the prefs file). */
+    private fun refusedByLock(): Boolean {
+        val reason = when (app.songhome.launcher.settings.Lock.lockedBy(this)) {
+            app.songhome.launcher.settings.Lock.LockReason.VALET -> app.songhome.launcher.settings.Valet.VALET_ON
+            app.songhome.launcher.settings.Lock.LockReason.LAYOUT -> R.string.share_unlock_first
+            app.songhome.launcher.settings.Lock.LockReason.NONE -> return false
+        }
+        toast(getString(reason))
+        return true
+    }
+
+    private fun askApply(f: ShareFile) {
+        if (refusedByLock()) return
+        val box = android.widget.CheckBox(this).apply {
+            text = getString(R.string.share_apply_layout)
+            isChecked = false
+            textSize = 18f
+        }
+        AlertDialog.Builder(this)
+            .setMessage(Lang.format(this, R.string.share_apply_confirm, displayName(f.name, ShareVolumes.Kind.THEME)))
+            .setView(FrameLayout(this).apply { setPaddingRelative(dpi(24), dpi(8), dpi(24), 0); addView(box) })
+            .setPositiveButton(R.string.share_apply) { _, _ -> runImport(f, ShareVolumes.Kind.THEME, box.isChecked) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun askRestore(f: ShareFile) {
+        if (refusedByLock()) return
+        val date = Lang.digits(this, DateFormat.getDateInstance(DateFormat.MEDIUM, Lang.locale(this)).format(Date(f.modified)))
+        AlertDialog.Builder(this)
+            .setMessage(Lang.format(this, R.string.share_restore_confirm, date))
+            .setPositiveButton(R.string.share_restore) { _, _ -> runImport(f, ShareVolumes.Kind.BACKUP, true) }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+    }
+
+    private fun runImport(f: ShareFile, kind: ShareVolumes.Kind, withLayouts: Boolean) {
+        val app = applicationContext
+        val label = if (kind == ShareVolumes.Kind.BACKUP) R.string.share_restoring else R.string.share_applying
+        start(ShareJobs.Job(label) { progress, cancelled -> ShareSwap.importJob(app, f.file, kind, withLayouts, progress, cancelled) })
+    }
+
+    private fun askUndo() {
+        if (refusedByLock()) return
+        AlertDialog.Builder(this)
+            .setMessage(R.string.share_undo_confirm)
+            .setPositiveButton(R.string.btn_ok) { _, _ ->
+                val app = applicationContext
+                start(ShareJobs.Job(R.string.share_applying) { _, _ -> ShareSwap.undoJob(app) })
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
     }
 
     private fun enable(v: View, on: Boolean) { v.isEnabled = on; v.alpha = if (on) 1f else 0.4f }
@@ -263,6 +339,13 @@ class ShareActivity : Activity() {
         backupList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         backups.addView(backupList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(backups, lp())
+
+        val undoGroup = group()
+        undoButton = button(getString(R.string.share_undo)) { askUndo() }
+        undoGroup.addView(undoButton, rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(8) })
+        undoCaption = text(getString(R.string.share_undo_none), 16f, Palette.textSecondary)
+        undoGroup.addView(undoCaption, rowLp().apply { bottomMargin = dpi(12) })
+        col.addView(undoGroup, lp(top = 24))
 
         col.addView(text(getString(R.string.share_where_caption), 16f, Palette.textSecondary), lp(top = 16, bottom = 24).apply { marginStart = dpi(8); marginEnd = dpi(8) })
 

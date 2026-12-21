@@ -24,3 +24,6 @@ object ShareManifest {
         )
     ).toString()
 }
+
+/** A checked `manifest.json` read from a theme or backup file. */
+data class Manifest(val format: String, val formatVersion: Int, val name: String, val created: String)

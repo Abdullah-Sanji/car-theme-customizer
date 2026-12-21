@@ -512,4 +512,25 @@
     <string name="share_valet_on">أوقف وضع الفاليه أولاً</string>
     <string name="share_busy">يُرجى الانتظار — هناك عملية حفظ أو استعادة أخرى قيد التشغيل</string>
     <string name="share_layout_damaged">تتعذّر قراءة إحدى صفحات الشاشة الرئيسية، لذلك لم يُحفظ شيء.</string>
+    <string name="share_apply_confirm">تطبيق المظهر «%1$s»؟ سيُحفظ مظهرك الحالي لتتمكن من التراجع.</string>
+    <string name="share_apply_layout">استخدام تخطيط الشاشة الرئيسية الخاص به أيضاً (يستبدل بطاقاتك)</string>
+    <string name="share_apply">تطبيق</string>
+    <string name="share_applying">جارٍ التطبيق…</string>
+    <string name="share_applied">تم تطبيق المظهر</string>
+    <string name="share_restore_confirm">استعادة هذه النسخة الاحتياطية بتاريخ %1$s؟ سيُستبدل كل شيء في Song Home. سيُحفظ إعدادك الحالي لتتمكن من التراجع.</string>
+    <string name="share_restore">استعادة</string>
+    <string name="share_restoring">جارٍ الاستعادة…</string>
+    <string name="share_restored">تمت الاستعادة</string>
+    <string name="share_undo">التراجع عن آخر تغيير</string>
+    <string name="share_undo_confirm">العودة إلى ما كان عليه Song Home قبل آخر مظهر أو استعادة؟</string>
+    <string name="share_undo_none">لا يوجد ما يمكن التراجع عنه</string>
+    <string name="share_undone">عاد الإعداد السابق</string>
+    <string name="share_damaged">هذا الملف تالف.</string>
+    <string name="share_newer_version">أُنشئ هذا الملف بإصدار أحدث من Song Home. حدّث Song Home أولاً.</string>
+    <string name="share_wrong_kind">هذا ليس ملف مظهر أو نسخة احتياطية من Song Home.</string>
+    <string name="share_no_space_car">لا توجد مساحة فارغة كافية في السيارة.</string>
+    <string name="share_picture_bad">لا يمكن استخدام إحدى الصور في هذا الملف.</string>
+    <string name="share_unlock_first">افتح قفل التخطيط أولاً (خيارات الشاشة الرئيسية ← القفل)</string>
+    <string name="share_recovered">لم يكتمل آخر تطبيق لمظهر أو استعادة. لم يتغير شيء.</string>
+    <string name="share_apply_failed">تعذّر التطبيق. لم يتغير شيء.</string>
 </resources>

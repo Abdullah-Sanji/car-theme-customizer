@@ -377,7 +377,8 @@ open class WallpaperFiles(
          * copy from a slow USB stick takes a minute); the lock is held only for the atomic rename, the delete of the
          * [otherName] file (null: none; a day wallpaper, which has one, also ends a slideshow) and, when [choice] is
          * given, [record] (the prefs update). A stale [choice] ([current] says) aborts the copy, deletes the temp and
-         * throws [WallpaperCancelledException]. Disk work: off the main thread.
+         * throws [WallpaperCancelledException]. [dir] is the folder to install into (default the app's files; a staged
+         * theme passes its staging folder). Disk work: off the main thread.
          */
         internal fun installFile(
             ctx: Context,
@@ -387,10 +388,12 @@ open class WallpaperFiles(
             choice: Int?,
             record: ((Prefs, File) -> Unit)?,
             current: (Int) -> Boolean = ::isCurrent,
+            dir: File = ctx.filesDir,
             check: (File) -> Unit,
         ): File {
-            val dir = ctx.filesDir
             dir.mkdirs()
+            // A theme being staged (`share/ShareImport`) installs into its own folder: the stored wallpaper is not changed.
+            val live = dir == ctx.filesDir
             val target = File(dir, storedName)
             synchronized(installLock) { deleteStaleTemps(dir) }
             if (choice != null && !current(choice)) throw WallpaperCancelledException()
@@ -409,7 +412,7 @@ open class WallpaperFiles(
                         File(dir, otherName).delete()
                         if (record != null) File(dir, Slideshow.DIR).deleteRecursively()
                     }
-                    changedThisProcess = true
+                    if (live) changedThisProcess = true
                     if (prefs != null) record?.invoke(prefs, target)
                 }
             } finally {

@@ -42,6 +42,8 @@ object ShareExport {
     sealed class Result {
         data class Saved(val file: File) : Result()
         data class Failed(@StringRes val reason: Int) : Result()
+        /** An import, restore or undo finished; [message] says which. */
+        data class Done(@StringRes val message: Int) : Result()
     }
 
     const val MIB = 1024L * 1024

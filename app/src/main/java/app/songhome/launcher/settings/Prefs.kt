@@ -566,6 +566,8 @@ class Prefs private constructor(
         }
 
         private fun read(ctx: Context): Prefs {
+            // A theme or restore that a crash interrupted is finished or undone before anything reads the prefs.
+            app.songhome.launcher.share.ShareRecovery.recoverIfNeeded(ctx)
             val sp = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             sp.all // blocks until the file is loaded
             val flagSp = ctx.getSharedPreferences(FLAG_NAME, Context.MODE_PRIVATE)
@@ -591,6 +593,22 @@ class Prefs private constructor(
             }
             toRun.forEach { Background.post(it) }
             return p
+        }
+
+        /**
+         * A theme, restore or undo committed new values to the prefs file (the cached instance reads that same file): the
+         * style and colours follow, the video flags start clean, and Home rebuilds on its next resume. Off the main thread.
+         */
+        fun reloadAfterRestore(ctx: Context) {
+            val p = get(ctx)
+            if (p != null) {
+                Style.load(p)
+                Palette.accent = p.effectiveAccent(System.currentTimeMillis())
+                Palette.cardAlpha = Palette.alphaForTransparency(p.cardTransparency)
+                p.videoAttemptInFlight = false
+                p.videoOnScreen = false
+            }
+            changed()
         }
 
         internal fun resetForTest() {

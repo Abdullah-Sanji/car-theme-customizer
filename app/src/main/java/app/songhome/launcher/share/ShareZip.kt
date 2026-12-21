@@ -1,10 +1,21 @@
 package app.songhome.launcher.share
 
+import androidx.annotation.StringRes
+import app.songhome.launcher.R
+import app.songhome.launcher.settings.VideoRules
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** Thrown inside a job when the driver stopped it; the job's partial output is thrown away. */
@@ -32,6 +43,16 @@ object ShareZip {
 
     /** What a theme may hold: the allowlist without folders, usage, language, people and frames. */
     fun isAllowed(name: String): Boolean = ALLOWED.any { it.matches(name) }
+
+    const val MIB = 1024L * 1024
+    const val MAX_SOURCE_BYTES = 320 * MIB
+    const val MAX_THEME_ENTRIES = 120
+    const val MAX_BACKUP_ENTRIES = 400
+    const val MAX_JSON = MIB
+    const val MAX_PICTURE = 30 * MIB
+    const val MAX_SLIDE = 8 * MIB
+    const val MAX_THEME_BYTES = 256 * MIB
+    const val MAX_BACKUP_BYTES = 320 * MIB
 
     fun isAllowedInTheme(name: String): Boolean = isAllowed(name) && !(
         name == "folders.json" || name == "usage.json" || name == "language.json" ||
@@ -81,4 +102,137 @@ class ShareZipWriter(out: OutputStream) {
     }
 
     fun close() = zip.close()
+}
+
+/**
+ * Reads a theme or backup zip that came from a USB stick — untrusted — into [stagingDir], all or nothing. Uses the central
+ * directory (`ZipFile`) and checks, in order: the entry count cap, duplicate names (the whole file is damaged), the allowlist
+ * for [kind] (other names are ignored, never extracted), name sanity (`..`, a leading `/`, `\`, NUL, and the canonical path
+ * must stay inside [stagingDir]), then streams each entry through a counting copy with per-entry and total caps on the REAL
+ * bytes (the sizes in the headers are never trusted). `manifest.json` is copied and checked first, so a wrong or newer file
+ * is turned down before anything big is copied. JSON entries are returned as text, media as files under [stagingDir]. Nothing
+ * is executed or interpreted beyond that. Any failure deletes [stagingDir]. Disk work: off the main thread only.
+ */
+class ShareZipReader(private val file: File, private val kind: ShareVolumes.Kind, private val stagingDir: File) {
+    sealed class Read {
+        data class Ok(val manifest: Manifest, val json: Map<String, String>, val media: Map<String, File>) : Read()
+        data class Bad(@StringRes val reason: Int) : Read()
+    }
+
+    private class Stop(@StringRes val reason: Int) : Exception()
+
+    /** Real bytes written so far (tests check a bomb stops near its cap). */
+    var bytesWritten = 0L
+        private set
+
+    private val theme = kind == ShareVolumes.Kind.THEME
+
+    fun read(cancelled: () -> Boolean = { false }): Read = try {
+        readOrThrow(cancelled)
+    } catch (e: Stop) {
+        stagingDir.deleteRecursively()
+        Read.Bad(e.reason)
+    } catch (e: IOException) { // includes ZipException: not a zip, a broken central directory, a CRC mismatch
+        stagingDir.deleteRecursively()
+        Read.Bad(R.string.share_damaged)
+    } catch (e: RuntimeException) {
+        stagingDir.deleteRecursively()
+        Read.Bad(R.string.share_damaged)
+    }
+
+    private fun readOrThrow(cancelled: () -> Boolean): Read {
+        ZipFile(file).use { zip ->
+            val entries = ArrayList<ZipEntry>()
+            val max = if (theme) ShareZip.MAX_THEME_ENTRIES else ShareZip.MAX_BACKUP_ENTRIES
+            for (e in zip.entries()) {
+                entries.add(e)
+                if (entries.size > max) throw Stop(R.string.share_too_big)
+            }
+            val names = HashSet<String>()
+            for (e in entries) if (!names.add(e.name)) throw Stop(R.string.share_damaged)
+            val wanted = entries.filter { !it.isDirectory && allowed(it.name) && sane(it.name) }
+                .sortedBy { if (it.name == "manifest.json") 0 else 1 }
+            if (wanted.firstOrNull()?.name != "manifest.json") throw Stop(R.string.share_damaged)
+            stagingDir.mkdirs()
+            val json = LinkedHashMap<String, String>()
+            val media = LinkedHashMap<String, File>()
+            val totalCap = if (theme) ShareZip.MAX_THEME_BYTES else ShareZip.MAX_BACKUP_BYTES
+            var total = 0L
+            var manifest: Manifest? = null
+            for (e in wanted) {
+                if (cancelled()) throw Stop(R.string.share_cancelled)
+                val cap = capFor(e.name)
+                if (e.name.endsWith(".json")) {
+                    val bytes = ByteArrayOutputStream()
+                    total += copy(zip.getInputStream(e), bytes, cap, totalCap - total, cancelled)
+                    json[e.name] = bytes.toString("UTF-8")
+                } else {
+                    val out = File(stagingDir, e.name)
+                    out.parentFile?.mkdirs()
+                    total += FileOutputStream(out).use { copy(zip.getInputStream(e), it, cap, totalCap - total, cancelled) }
+                    media[e.name] = out
+                }
+                if (e.name == "manifest.json") manifest = checkManifest(json.getValue("manifest.json"))
+            }
+            return Read.Ok(manifest ?: throw Stop(R.string.share_damaged), json, media)
+        }
+    }
+
+    private fun allowed(name: String) = if (theme) ShareZip.isAllowedInTheme(name) else ShareZip.isAllowed(name)
+
+    /** Defence in depth (the allowlist already excludes all of these). */
+    private fun sane(name: String): Boolean {
+        if (name.isEmpty() || name.contains("..") || name.startsWith("/") || name.contains('\\') || name.contains('\u0000')) return false
+        return try {
+            val root = stagingDir.canonicalPath + File.separator
+            File(stagingDir, name).canonicalPath.startsWith(root)
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    private fun capFor(name: String): Long = when {
+        name.endsWith(".json") -> ShareZip.MAX_JSON
+        name == "media/wallpaper.mp4" -> VideoRules.MAX_BYTES
+        name.startsWith("media/wallpaper.") || name == "media/night.jpg" -> ShareZip.MAX_PICTURE
+        else -> ShareZip.MAX_SLIDE // slides, people photos, frame pictures
+    }
+
+    /** Copies at most [cap] (and [totalLeft]) real bytes; one more byte than allowed stops the read as too big. */
+    private fun copy(input: InputStream, out: OutputStream, cap: Long, totalLeft: Long, cancelled: () -> Boolean): Long {
+        val limit = minOf(cap, totalLeft)
+        val buf = ByteArray(64 * 1024)
+        var n = 0L
+        input.use {
+            while (true) {
+                if (cancelled()) throw Stop(R.string.share_cancelled)
+                val want = minOf(buf.size.toLong(), limit - n + 1).toInt()
+                val r = it.read(buf, 0, want)
+                if (r < 0) break
+                if (n + r > limit) throw Stop(R.string.share_too_big)
+                out.write(buf, 0, r)
+                n += r
+                bytesWritten += r
+            }
+        }
+        return n
+    }
+
+    private fun checkManifest(text: String): Manifest {
+        val o = try {
+            Json.parseToJsonElement(text) as? JsonObject
+        } catch (e: Exception) {
+            null
+        } ?: throw Stop(R.string.share_damaged)
+        val format = (o["format"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (format != ShareManifest.FORMAT_THEME && format != ShareManifest.FORMAT_BACKUP) throw Stop(R.string.share_wrong_kind)
+        val version = (o["formatVersion"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: throw Stop(R.string.share_damaged)
+        if (version > ShareZip.FORMAT_VERSION) throw Stop(R.string.share_newer_version)
+        if (version != ShareZip.FORMAT_VERSION) throw Stop(R.string.share_damaged)
+        val expected = if (theme) ShareManifest.FORMAT_THEME else ShareManifest.FORMAT_BACKUP
+        if (format != expected) throw Stop(R.string.share_wrong_kind)
+        val name = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty().take(ShareManifest.MAX_NAME)
+        val created = (o["created"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty().take(40)
+        return Manifest(format, version, name, created)
+    }
 }

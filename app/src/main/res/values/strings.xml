@@ -512,4 +512,25 @@
     <string name="share_valet_on">Turn valet mode off first</string>
     <string name="share_busy">Please wait — another save or restore is running</string>
     <string name="share_layout_damaged">A home screen page can\'t be read, so nothing was saved.</string>
+    <string name="share_apply_confirm">Apply theme “%1$s”? Your current look is kept so you can undo it.</string>
+    <string name="share_apply_layout">Also use its home screen layout (replaces your cards)</string>
+    <string name="share_apply">Apply</string>
+    <string name="share_applying">Applying…</string>
+    <string name="share_applied">Theme applied</string>
+    <string name="share_restore_confirm">Restore this backup from %1$s? Everything in Song Home is replaced. Your current setup is kept so you can undo it.</string>
+    <string name="share_restore">Restore</string>
+    <string name="share_restoring">Restoring…</string>
+    <string name="share_restored">Restored</string>
+    <string name="share_undo">Undo last change</string>
+    <string name="share_undo_confirm">Go back to how Song Home looked before the last theme or restore?</string>
+    <string name="share_undo_none">Nothing to undo</string>
+    <string name="share_undone">Previous setup is back</string>
+    <string name="share_damaged">This file is damaged.</string>
+    <string name="share_newer_version">This file was made by a newer Song Home. Update Song Home first.</string>
+    <string name="share_wrong_kind">This is not a Song Home theme or backup file.</string>
+    <string name="share_no_space_car">Not enough free space in the car.</string>
+    <string name="share_picture_bad">A picture in this file can\'t be used.</string>
+    <string name="share_unlock_first">Unlock the layout first (Home screen options → Lock)</string>
+    <string name="share_recovered">The last theme or restore didn\'t finish. Nothing was changed.</string>
+    <string name="share_apply_failed">Couldn\'t apply it. Nothing was changed.</string>
 </resources>

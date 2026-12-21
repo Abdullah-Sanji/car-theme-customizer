@@ -44,6 +44,9 @@ object PeoplePhotos {
 
     fun dir(ctx: Context): File = File(ctx.filesDir, DIR)
 
+    /** A restore or undo replaced the pictures: forget the decoded ones. */
+    fun clearCache() = cache.evictAll()
+
     internal fun resetForTest() {
         threadSeam = null
         rotationSeam = null

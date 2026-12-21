@@ -66,6 +66,8 @@ object Widgets {
     val WIDGET_FAILED = R.string.widget_failed
     val MAX_WIDGETS_MSG = R.string.widget_max
     val WIDGET_UNAVAILABLE = R.string.widget_unavailable
+    /** A widget card from a theme or backup: ids belong to one unit, so it must be added again. */
+    val WIDGET_NOT_RESTORED = R.string.widget_not_restored
     val WIDGETS_PAUSED = R.string.widget_paused
     val WIDGET_ERROR = R.string.widget_error
     val PICKER_TITLE = R.string.widget_picker_title

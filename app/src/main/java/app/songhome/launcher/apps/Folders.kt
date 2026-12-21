@@ -71,6 +71,19 @@ object Folders {
         return list
     }
 
+    /** The folders of an imported `folders.json` (checked exactly like the app's own file), or null when it is unreadable. */
+    fun decodeForImport(text: String): List<Folder>? = try {
+        parse(text)
+    } catch (e: Exception) {
+        null
+    }
+
+    /** After a restore or undo replaced `folders.json`: reads it again and lets Home refresh. Off the main thread only. */
+    fun reloadAfterRestore(ctx: Context) {
+        loadBlocking(ctx)
+        version++
+    }
+
     private fun parse(text: String): List<Folder> {
         val arr = json.parseToJsonElement(text).jsonObject["folders"] as JsonArray
         val seen = HashSet<String>()

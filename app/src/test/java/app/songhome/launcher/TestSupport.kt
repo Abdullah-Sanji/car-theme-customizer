@@ -92,6 +92,9 @@ object TestSupport {
         app.songhome.launcher.util.Lang.resetForTest()
         app.songhome.launcher.share.ShareJobs.resetForTest()
         app.songhome.launcher.share.ShareVolumes.overrideForTest = null
+        app.songhome.launcher.share.ShareSwap.resetForTest()
+        app.songhome.launcher.share.ShareImport.resetForTest()
+        app.songhome.launcher.share.ShareRecovery.resetForTest()
     }
 
     /** Writes folders.json as the app would (test setup; the folders load from it). */

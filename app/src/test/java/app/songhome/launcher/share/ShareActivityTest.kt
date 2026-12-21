@@ -212,4 +212,156 @@ class ShareActivityTest {
         val a = open()
         assertFalse(find(a, s(R.string.share_backup_now))!!.isEnabled)
     }
+
+    // ---- import, apply, restore, undo (Task 6) ----
+
+    private fun themeOnStick(name: String = "Blue"): File = io {
+        ShareFixtures.zip(
+            File(stick, "$name.songtheme.zip"),
+            listOf("manifest.json" to ShareFixtures.manifest(name = name), "prefs.json" to "{\"accent\":-16711936,\"wallpaper.kind\":\"none\"}".toByteArray()),
+        )
+    }
+
+    private fun accent(): Int = io { app.getSharedPreferences(Prefs.NAME, 0).getInt("accent", 0) }
+
+    private fun latestDialog(): AlertDialog = ShadowAlertDialog.getLatestAlertDialog().also { assertTrue(it.isShowing) }
+
+    /** The whole list row is the tap target (the name is a child of it). */
+    private fun tapRow(a: ShareActivity, name: String) = (find(a, name)!!.parent as View).performClick()
+
+    private fun clearShare() = io { File(app.filesDir, "share").deleteRecursively() }
+
+    @Test fun applyThemeConfirmAndCheckboxDefaultOff() {
+        clearShare()
+        themeOnStick()
+        val a = open()
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        val d = latestDialog()
+        assertEquals("Apply theme “Blue”? Your current look is kept so you can undo it.", shadowOf(d).message.toString())
+        val box = texts(d.window!!.decorView).filterIsInstance<android.widget.CheckBox>().single()
+        assertEquals(s(R.string.share_apply_layout), box.text.toString())
+        assertFalse(box.isChecked)
+        assertEquals(s(R.string.share_apply), d.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertEquals(s(R.string.share_applied), ShadowToast.getTextOfLatestToast())
+        assertEquals(-16711936, accent())
+        // Undo is now possible.
+        assertTrue(find(a, s(R.string.share_undo))!!.isEnabled)
+        clearShare()
+    }
+
+    @Test fun restoreConfirmShowsDate() {
+        clearShare()
+        val f = io {
+            ShareFixtures.zip(
+                File(stick, "SongHome-backup-20261221-0805.songbackup.zip"),
+                listOf("manifest.json" to ShareFixtures.manifest(ShareManifest.FORMAT_BACKUP), "prefs.json" to "{}".toByteArray()),
+            ).apply { setLastModified(java.time.Instant.parse("2026-12-21T08:05:00Z").toEpochMilli()) }
+        }
+        val a = open()
+        tapRow(a, "SongHome-backup-20261221-0805")
+        TestSupport.idleMain()
+        val d = latestDialog()
+        val date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(f.lastModified()))
+        assertEquals("Restore this backup from $date? Everything in Song Home is replaced. Your current setup is kept so you can undo it.", shadowOf(d).message.toString())
+        assertEquals(s(R.string.share_restore), d.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
+        clearShare()
+    }
+
+    @Test fun undoDisabledWithoutSnapshot() {
+        clearShare()
+        val a = open()
+        assertFalse(find(a, s(R.string.share_undo))!!.isEnabled)
+        assertEquals(View.VISIBLE, find(a, s(R.string.share_undo_none))!!.visibility)
+    }
+
+    @Test fun recoveredNoticeShownOnce() {
+        clearShare()
+        io { File(app.filesDir, "share").mkdirs(); File(app.filesDir, "share/recovered.flag").writeText("1") }
+        open()
+        assertEquals(s(R.string.share_recovered), ShadowToast.getTextOfLatestToast())
+        ShadowToast.reset()
+        open()
+        assertNull(ShadowToast.getTextOfLatestToast())
+        clearShare()
+    }
+
+    @Test fun lockedShowsUnlockFirst() {
+        clearShare()
+        themeOnStick()
+        TestSupport.awaitPrefs(app)
+        Prefs.get(app)!!.layoutLocked = true
+        TestSupport.idleMain()
+        val a = open()
+        ShadowAlertDialog.reset()
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        assertEquals(s(R.string.share_unlock_first), ShadowToast.getTextOfLatestToast())
+        assertNull(ShadowAlertDialog.getLatestAlertDialog())
+        Prefs.get(app)!!.layoutLocked = false
+        Prefs.get(app)!!.valetOn = true
+        TestSupport.idleMain()
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        assertEquals(s(R.string.valet_on), ShadowToast.getTextOfLatestToast())
+        Prefs.get(app)!!.valetOn = false
+        TestSupport.idleMain()
+    }
+
+    @Test fun backDuringApplyAsksStopAndOnlyCancelsBeforeSwap() {
+        clearShare()
+        themeOnStick()
+        val queued = ArrayList<Runnable>()
+        ShareJobs.executor = Executor { queued.add(it) }
+        val a = open()
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertEquals(1, queued.size)
+        assertNotNull(find(a, s(R.string.share_applying)))
+        a.onBackPressed()
+        TestSupport.idleMain()
+        val stop = latestDialog()
+        assertEquals(s(R.string.share_stop_confirm), shadowOf(stop).message.toString())
+        stop.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        io { queued.removeAt(0).run() }
+        TestSupport.idleMain()
+        assertEquals(s(R.string.share_cancelled), ShadowToast.getTextOfLatestToast())
+        assertEquals(0, accent())
+        // A stop that arrives once the swap has begun is ignored: the theme is applied in full.
+        ShareSwap.beforeSwap = { ShareJobs.cancel() }
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        io { queued.removeAt(0).run() }
+        TestSupport.idleMain()
+        assertEquals(s(R.string.share_applied), ShadowToast.getTextOfLatestToast())
+        assertEquals(-16711936, accent())
+        ShareSwap.resetForTest()
+        clearShare()
+    }
+
+    @Test fun undoFlow() {
+        clearShare()
+        themeOnStick()
+        val a = open()
+        tapRow(a, "Blue")
+        TestSupport.idleMain()
+        latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        find(a, s(R.string.share_undo))!!.performClick()
+        TestSupport.idleMain()
+        val d = latestDialog()
+        assertEquals(s(R.string.share_undo_confirm), shadowOf(d).message.toString())
+        d.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertEquals(s(R.string.share_undone), ShadowToast.getTextOfLatestToast())
+        assertEquals(0, accent())
+        clearShare()
+    }
 }

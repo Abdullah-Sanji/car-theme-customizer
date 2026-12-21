@@ -1566,6 +1566,17 @@ object LayoutSaves {
 
     private fun store(ctx: Context) = LayoutStore(File(ctx.filesDir, "layouts"))
 
+    /**
+     * A theme, restore or undo replaced the layout files (on this executor): forget the layouts kept in memory so every
+     * reader takes the new files. A save queued after the swap still lands after it.
+     */
+    fun clearAfterRestore() {
+        latest.clear()
+        latestPage.clear()
+        latestManifest.clear()
+        manifestFailed.clear()
+    }
+
     internal fun resetForTest() {
         latest.clear()
         latestPage.clear()
