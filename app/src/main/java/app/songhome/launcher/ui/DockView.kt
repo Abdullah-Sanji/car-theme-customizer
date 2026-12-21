@@ -18,6 +18,7 @@ import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.apps.ShortcutResolver
+import app.songhome.launcher.settings.Valet
 
 /**
  * Bar along the bottom (or, with [vertical], a column): up to [maxApps] app icons (72 dp, smaller when the slots
@@ -198,7 +199,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
                     resolvedEntries = all.map { it.entry }
                     resolvedTargets = all
                     labelOf = labelsFor
-                    show(all.take(maxApps), force)
+                    show(all.filterNot { t -> Valet.hidesComponent(context, t.entry) || Valet.hidesComponent(context, t.component) }.take(maxApps), force) // valet: the fixed buttons are not entries
                 }
             }
         }

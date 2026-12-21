@@ -704,4 +704,25 @@ class PrefsTest {
         p.idleMinutes = 5
         assertTrue(Prefs.version > v2)
     }
+
+    @Test fun valetDefaults() {
+        val p = io { Prefs.load(app) }
+        assertFalse(p.valetOn)
+        assertEquals(setOf("com.whatsapp", "com.whatsapp.w4b"), p.valetApps)
+        assertEquals(setOf("CONTACTS", "PHOTOS", "NOTE", "GREETING", "PLACES"), p.valetCards)
+    }
+
+    @Test fun ownPackageNeverInValetApps() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putStringSet("valetApps", setOf(app.packageName, "x.y")).putBoolean("valetCards", true).commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals(setOf("x.y"), p.valetApps)
+        p.valetApps = setOf(app.packageName, "a.b")
+        assertEquals(setOf("a.b"), p.valetApps)
+        assertEquals(setOf("CONTACTS", "PHOTOS", "NOTE", "GREETING", "PLACES"), p.valetCards) // wrong type reads as default
+        val v = Prefs.version
+        p.valetOn = true
+        assertTrue(Prefs.version > v)
+        p.valetCards = setOf("NOTE")
+        assertEquals(setOf("NOTE"), p.valetCards)
+    }
 }

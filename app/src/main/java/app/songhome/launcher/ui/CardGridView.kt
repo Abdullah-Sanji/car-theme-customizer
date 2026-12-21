@@ -53,24 +53,29 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
 
     val gutterPx: Int = dpi(16)
 
+    /** Cards that stay in the layout but are not built (valet mode). Home sets it; the default hides nothing. */
+    var skip: (Card) -> Boolean = { false }
+
     /**
      * Shows [layout]. A card whose content (everything but position and size) is unchanged keeps its view (only its position is
      * updated), so moving or resizing does not rebuild cards or restart their media/icon loading.
      */
     fun bind(layout: HomeLayout, factory: (Card) -> View) {
         this.layout = layout
+        val skipped = skip
         val keep = HashMap<String, View>()
         for (i in childCount - 1 downTo 0) {
             val child = getChildAt(i)
             val old = cardOf(child)
             val now = old?.let { o -> layout.cards.firstOrNull { it.id == o.id } }
-            if (old != null && now != null && now.copy(col = 0, row = 0, w = 0, h = 0) == old.copy(col = 0, row = 0, w = 0, h = 0) && old.id !in keep) {
+            if (old != null && now != null && !skipped(now) && now.copy(col = 0, row = 0, w = 0, h = 0) == old.copy(col = 0, row = 0, w = 0, h = 0) && old.id !in keep) {
                 keep[old.id] = child
             } else {
                 removeViewAt(i)
             }
         }
         for (card in layout.cards) {
+            if (skipped(card)) continue // valet mode: stays in the layout, just not built
             val existing = keep[card.id]
             if (existing != null) {
                 existing.layoutParams = LayoutParams(card)

@@ -2157,6 +2157,37 @@ class EditControllerTest {
         assertEquals(before, edit.layout!!.cards.size)
     }
 
+
+    // ---- valet mode ----
+
+    private fun valetOn() { Prefs.get(app)!!.valetOn = true }
+
+    @Test fun valetBlocksEditAndSaves() {
+        start()
+        quickOn()
+        valetOn()
+        val saved = java.util.concurrent.atomic.AtomicInteger()
+        LayoutSaves.writer = { _, _, _ -> saved.incrementAndGet() }
+        press(grid.viewFor("music")!!, 700)
+        assertFalse(edit.editing)
+        assertNull(edit.quickMenu)
+        assertEquals("Valet mode is on", ShadowToast.getTextOfLatestToast())
+        press(dock, 700)
+        assertFalse(edit.editing)
+        edit.enter()
+        assertFalse(edit.editing)
+        press(grid, 700)
+        assertFalse(edit.editing)
+        assertEquals(0, saved.get())
+    }
+
+    @Test fun valetWhileEditingLeavesEditOnResume() {
+        start()
+        enterEdit()
+        valetOn()
+        edit.onResume()
+        assertFalse(edit.editing)
+    }
 }
 
 /** Portrait: the same gestures map onto the 4 x 8 grid. */

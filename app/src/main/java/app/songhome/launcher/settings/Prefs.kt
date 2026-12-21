@@ -20,7 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * loaded once off the main thread at app start ([ensureLoading]) and the wrapper is cached; main-thread
  * code uses [get], which returns null until then (use [whenLoaded] to wait). Writes use apply(), except the in-flight flag (see [videoAttemptInFlight]).
  */
-class Prefs private constructor(private val sp: SharedPreferences, private val flagSp: SharedPreferences) {
+class Prefs private constructor(
+    private val sp: SharedPreferences,
+    private val flagSp: SharedPreferences,
+    private val ownPackage: String = "app.songhome.launcher",
+) {
 
     private val flagLock = Any()
 
@@ -327,6 +331,26 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             putOption { putInt(KEY_IDLE_MINUTES, c) }
         }
 
+    // ---- valet mode (v0.7) ----
+
+    /** Valet mode: hides the chosen apps and cards and locks the layout (see `Valet`). Turning it on never needs the PIN. */
+    var valetOn: Boolean
+        get() = sp.safeBoolean(KEY_VALET_ON, false)
+        set(v) {
+            if (v == valetOn) return
+            putOption { putBoolean(KEY_VALET_ON, v) }
+        }
+
+    /** Packages valet mode hides. Missing → WhatsApp and WhatsApp Business. Always a copy; Song Home itself is never in it. */
+    var valetApps: Set<String>
+        get() = (sp.safeStringSetOrNull(KEY_VALET_APPS) ?: DEFAULT_VALET_APPS).filterTo(HashSet()) { it != ownPackage }
+        set(v) = putOption { putStringSet(KEY_VALET_APPS, v.filterTo(HashSet()) { it != ownPackage }) }
+
+    /** `CardType` names valet mode hides. Missing → people, photos, note, greeting, destinations. Always a copy. */
+    var valetCards: Set<String>
+        get() = (sp.safeStringSetOrNull(KEY_VALET_CARDS) ?: DEFAULT_VALET_CARDS).toHashSet()
+        set(v) = putOption { putStringSet(KEY_VALET_CARDS, HashSet(v)) }
+
     // ---- home screen options (v0.6): all opt-in, off by default ----
 
     /** Swipe up on the home screen opens the app list. */
@@ -458,6 +482,11 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_TIMER_BEEP = "timerBeep"
         private const val KEY_TIMERS = "timers"
         private const val KEY_IDLE_MINUTES = "idleMinutes"
+        private const val KEY_VALET_ON = "valetOn"
+        private const val KEY_VALET_APPS = "valetApps"
+        private const val KEY_VALET_CARDS = "valetCards"
+        private val DEFAULT_VALET_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
+        private val DEFAULT_VALET_CARDS = setOf("CONTACTS", "PHOTOS", "NOTE", "GREETING", "PLACES")
         val IDLE_MINUTES = setOf(0, 1, 5, 10, 30)
         const val MAX_GREETING_NAME = 24
         const val LINE_NONE = "none"
@@ -543,7 +572,7 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
                 if (sp.safeBoolean(KEY_VIDEO_IN_FLIGHT, false)) flagSp.edit().putBoolean(KEY_VIDEO_IN_FLIGHT, true).commit()
                 sp.edit().remove(KEY_VIDEO_IN_FLIGHT).commit()
             }
-            return Prefs(sp, flagSp)
+            return Prefs(sp, flagSp, ctx.packageName)
         }
 
         private fun publish(gen: Int, p: Prefs): Prefs {
@@ -587,3 +616,5 @@ internal fun SharedPreferences.safeLong(k: String, d: Long): Long = safeRead(d) 
 internal fun SharedPreferences.safeFloat(k: String, d: Float): Float = safeRead(d) { getFloat(k, d) }
 internal fun SharedPreferences.safeStringSet(k: String): Set<String> =
     safeRead(emptySet()) { getStringSet(k, null)?.filterNotNull()?.toSet() ?: emptySet() }
+internal fun SharedPreferences.safeStringSetOrNull(k: String): Set<String>? =
+    safeRead(null) { getStringSet(k, null)?.filterNotNull()?.toSet() }

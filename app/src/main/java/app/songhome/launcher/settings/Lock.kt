@@ -37,7 +37,15 @@ object Lock {
     private var waitUntil = 0L
 
     /** Cached prefs; before they are loaded the answer is "unlocked". Safe on the main thread. */
-    fun isLocked(ctx: Context): Boolean = Prefs.get(ctx)?.layoutLocked == true
+    fun isLocked(ctx: Context): Boolean = Prefs.get(ctx)?.let { it.layoutLocked || it.valetOn } == true
+
+    enum class LockReason { NONE, LAYOUT, VALET }
+
+    /** Why the layout is locked (valet wins when both are on: it is the one the driver sees). */
+    fun lockedBy(ctx: Context): LockReason {
+        val p = Prefs.get(ctx) ?: return LockReason.NONE
+        return if (p.valetOn) LockReason.VALET else if (p.layoutLocked) LockReason.LAYOUT else LockReason.NONE
+    }
 
     fun isValidPin(pin: String) = PIN_RE.matches(pin)
 
@@ -103,15 +111,15 @@ object Lock {
         Prefs.get(ctx)?.let { it.lockPinHash = ""; it.lockPinSalt = "" }
     }
 
-    /** Fallback recovery (hold-to-clear in the PIN dialog): unlocks the layout and removes the PIN. */
+    /** Fallback recovery (hold-to-clear in the PIN dialog): unlocks the layout, turns valet mode off and removes the PIN. */
     fun clearAll(ctx: Context) {
-        Prefs.get(ctx)?.let { it.layoutLocked = false; it.lockPinHash = ""; it.lockPinSalt = "" }
+        Prefs.get(ctx)?.let { it.layoutLocked = false; it.valetOn = false; it.lockPinHash = ""; it.lockPinSalt = "" }
         wrongTries = 0
         waitUntil = 0L
     }
 
     /**
-     * Off the main thread: if `.PinReset` was enabled (from Remote ADB Shell), unlocks, clears the PIN and disables
+     * Off the main thread: if `.PinReset` was enabled (from Remote ADB Shell), unlocks, turns valet mode off, clears the PIN and disables
      * the alias again. Returns true when it did.
      */
     fun checkResetBlocking(ctx: Context): Boolean {
@@ -121,6 +129,7 @@ object Lock {
         if (pm.getComponentEnabledSetting(alias) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return false
         val p = Prefs.get(app) ?: Prefs.load(app)
         p.layoutLocked = false
+        p.valetOn = false
         p.lockPinHash = ""
         p.lockPinSalt = ""
         pm.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)

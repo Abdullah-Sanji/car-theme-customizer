@@ -112,6 +112,9 @@ class EditController(
     /** The layout lock is on (Home sets this from [app.songhome.launcher.settings.Lock]): no edit mode, no quick options. */
     var isLocked: () -> Boolean = { false }
 
+    /** Cards that stay in the layout but are not built (valet mode); Home sets it. */
+    var hideCard: (Card) -> Boolean = { false }
+
     private var lockedToastAt = Long.MIN_VALUE
 
     /** "Layout is locked" — at most once per [LOCKED_TOAST_GAP_MS]. */
@@ -119,7 +122,8 @@ class EditController(
         val t = SystemClock.uptimeMillis()
         if (lockedToastAt != Long.MIN_VALUE && t - lockedToastAt < LOCKED_TOAST_GAP_MS) return
         lockedToastAt = t
-        Toast.makeText(activity, LOCKED, Toast.LENGTH_SHORT).show()
+        val valet = app.songhome.launcher.settings.Lock.lockedBy(activity) == app.songhome.launcher.settings.Lock.LockReason.VALET
+        Toast.makeText(activity, if (valet) VALET_ON else LOCKED, Toast.LENGTH_SHORT).show()
     }
 
     /** Called when edit mode is entered (Home clears the dim layer). */
@@ -179,6 +183,7 @@ class EditController(
         it.grid = spec
         it.touchInterceptor = gridTouch
         it.editMode = editing
+        it.skip = { c -> hideCard(c) }
     }
 
     /** Shows page 1 alone (the loaded [l]); see [bindPages]. */
@@ -197,7 +202,7 @@ class EditController(
         }
         manifestOk = set.manifestOk
         pager.setPageCount(ids.size, ::newGrid)
-        pager.grids.forEachIndexed { i, g -> g.bind(layouts[i], factory) }
+        pager.grids.forEachIndexed { i, g -> g.skip = { c -> hideCard(c) }; g.bind(layouts[i], factory) }
         dock.setApps(layouts[0].dock)
         pager.goTo(page, false)
         overlay.grid = grid
@@ -207,6 +212,12 @@ class EditController(
             pendingResult = null
             onActivityResult(req, res, data)
         }
+    }
+
+    /** Valet mode turned out to be on after the cards were built: rebuild every page so hidden cards drop out. */
+    fun rebindForValet() {
+        if (editing) return
+        pager.grids.forEachIndexed { i, g -> layouts.getOrNull(i)?.let { g.bind(it, factory) } }
     }
 
     fun enter() {
@@ -1409,6 +1420,7 @@ class EditController(
 
     companion object {
         const val LONG_PRESS_MS = 600L
+        const val VALET_ON = app.songhome.launcher.settings.Valet.VALET_ON
         const val LOCKED = "Layout is locked — unlock it in Song Home settings"
         private const val LOCKED_TOAST_GAP_MS = 10_000L
         const val SNAP_MS = 150L

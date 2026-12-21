@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -163,5 +164,133 @@ class PersonalActivityTest {
         val all = texts(open().window.decorView).map { it.text.toString() }
         for (t in listOf("Timer", "Beep when a timer ends", "Idle clock", "Show a dim clock after",
             "Only while Song Home is on screen. Touch to wake.")) assertTrue("missing '$t'", t in all)
+    }
+
+    // ---- valet mode ----
+
+    private fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+
+    private fun editIn(v: View): android.widget.EditText? =
+        if (v is android.widget.EditText) v
+        else if (v is ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { editIn(v.getChildAt(it)) } else null
+
+    private fun enterPin(pin: String) {
+        val d = dialog()
+        editIn(d.window!!.decorView)!!.setText(pin)
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+    }
+
+    private fun setPin(pin: String) {
+        Prefs.get(app) ?: io { Prefs.load(app) }
+        Lock.setPin(app, pin) {}
+        TestSupport.idleMain()
+    }
+
+    private fun button(a: PersonalActivity, label: String) =
+        texts(a.window.decorView).firstOrNull { it.text.toString() == label && it !is android.widget.Switch }
+
+    private fun click(a: PersonalActivity, label: String) { button(a, label)!!.performClick(); TestSupport.idleMain() }
+
+    private fun shownButton(a: PersonalActivity, label: String) = button(a, label)?.takeIf { it.visibility == View.VISIBLE }
+
+    @Test fun valetSectionTexts() {
+        val a = open()
+        val all = texts(a.window.decorView).map { it.text.toString() }
+        for (t in listOf("Valet mode", "Hidden cards", "Hidden apps (2)", "Choose",
+            "Hides the apps and cards you choose, and locks the layout. Set a PIN in Home screen options so only you can turn it off.",
+            "Favourite people", "Photo frame", "Sticky note", "Greeting", "Destinations", "Widgets", "Shortcuts", "Music apps")) assertTrue("missing '$t'", t in all)
+        assertEquals(8, a.cardChecksForTest().size)
+        assertEquals(setOf("Favourite people", "Photo frame", "Sticky note", "Greeting", "Destinations"), a.cardChecksForTest().filter { it.isChecked }.map { it.text.toString() }.toSet())
+        assertNull(shownButton(a, "Unlock settings"))
+    }
+
+    @Test fun valetOnWithoutPin() {
+        val a = open()
+        assertFalse(a.valetSwitchForTest().isChecked)
+        a.valetSwitchForTest().isChecked = true
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.valetOn)
+        a.valetSwitchForTest().isChecked = false
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.valetOn)
+    }
+
+    @Test fun valetOffNeedsPinWhenSet() {
+        io { Prefs.load(app).valetOn = true }
+        Prefs.resetForTest()
+        setPin("1234")
+        val a = open()
+        assertTrue(a.valetSwitchForTest().isChecked)
+        a.valetSwitchForTest().isChecked = false
+        TestSupport.idleMain()
+        assertEquals("Enter PIN", org.robolectric.Shadows.shadowOf(dialog()).title.toString())
+        assertTrue("switch snaps back", a.valetSwitchForTest().isChecked)
+        enterPin("4321")
+        assertTrue(Prefs.get(app)!!.valetOn)
+        assertTrue(texts(dialog().window!!.decorView).any { it.text.toString() == "Wrong PIN" })
+        enterPin("1234")
+        assertFalse(Prefs.get(app)!!.valetOn)
+        assertFalse(a.valetSwitchForTest().isChecked)
+    }
+
+    @Test fun valetOffCancelKeepsItOn() {
+        io { Prefs.load(app).valetOn = true }
+        Prefs.resetForTest()
+        setPin("1234")
+        val a = open()
+        a.valetSwitchForTest().isChecked = false
+        TestSupport.idleMain()
+        dialog().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.valetOn)
+        assertTrue(a.valetSwitchForTest().isChecked)
+    }
+
+    @Test fun valetOnNeverNeedsPin() {
+        setPin("1234")
+        org.robolectric.shadows.ShadowDialog.reset()
+        val a = open()
+        a.valetSwitchForTest().isChecked = true
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.valetOn)
+        assertNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+    }
+
+    @Test fun cardChecksNeedPinWhenSet() {
+        setPin("1234")
+        val a = open()
+        assertTrue(a.cardChecksForTest().none { it.isEnabled })
+        assertFalse(button(a, "Choose")!!.isEnabled)
+        assertNotNull(shownButton(a, "Unlock settings"))
+        click(a, "Unlock settings")
+        enterPin("4321")
+        assertTrue(a.cardChecksForTest().none { it.isEnabled })
+        enterPin("1234")
+        assertTrue(a.cardChecksForTest().all { it.isEnabled })
+        assertTrue(button(a, "Choose")!!.isEnabled)
+        assertNull(shownButton(a, "Unlock settings"))
+        a.cardChecksForTest().first { it.text.toString() == "Shortcuts" }.isChecked = true
+        assertTrue("SHORTCUTS" in Prefs.get(app)!!.valetCards)
+        a.cardChecksForTest().first { it.text.toString() == "Greeting" }.isChecked = false
+        assertFalse("GREETING" in Prefs.get(app)!!.valetCards)
+    }
+
+    @Test fun appChooserListsInstalledAppsExceptOwn() {
+        TestSupport.installApp(app, "com.spotify.music", "com.spotify.music.Main", "Spotify")
+        TestSupport.installApp(app, "com.whatsapp", "com.whatsapp.Main", "WhatsApp")
+        val a = open()
+        click(a, "Choose")
+        val d = a.appsDialogOrNull()!!
+        val names = (0 until d.listView.count).map { d.listView.adapter.getItem(it).toString() }
+        assertTrue("Spotify" in names)
+        assertFalse("Song Home" in names)
+        val whatsapp = names.indexOf("WhatsApp")
+        assertTrue("stored apps are ticked", d.listView.isItemChecked(whatsapp))
+        assertFalse(d.listView.isItemChecked(names.indexOf("Spotify")))
+        d.listView.performItemClick(null, names.indexOf("Spotify"), 0)
+        assertTrue("com.spotify.music" in Prefs.get(app)!!.valetApps)
+        d.listView.performItemClick(null, whatsapp, 0)
+        assertFalse("com.whatsapp" in Prefs.get(app)!!.valetApps)
     }
 }

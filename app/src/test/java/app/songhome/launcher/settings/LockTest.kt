@@ -132,4 +132,39 @@ class LockTest {
         assertEquals(PackageManager.DONT_KILL_APP, shadowOf(pm).getComponentEnabledSettingFlags(alias))
         assertFalse(io { Lock.checkResetBlocking(app) })
     }
+
+    @Test fun pinResetAlsoTurnsValetOff() {
+        setPin("1234")
+        prefs.valetOn = true
+        assertTrue(Lock.isLocked(app))
+        assertEquals(Lock.LockReason.VALET, Lock.lockedBy(app))
+        app.packageManager.setComponentEnabledSetting(alias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0)
+        assertTrue(io { Lock.checkResetBlocking(app) })
+        assertFalse(prefs.valetOn)
+        assertFalse(Lock.isLocked(app))
+        assertEquals(Lock.LockReason.NONE, Lock.lockedBy(app))
+    }
+
+    @Test fun holdToClearPathAlsoTurnsValetOff() {
+        setPin("1234")
+        prefs.valetOn = true
+        prefs.layoutLocked = true
+        Lock.clearAll(app)
+        assertFalse(prefs.valetOn)
+        assertFalse(prefs.layoutLocked)
+        assertFalse(prefs.hasPin)
+    }
+
+    @Test fun lockedByReasons() {
+        assertEquals(Lock.LockReason.NONE, Lock.lockedBy(app))
+        prefs.layoutLocked = true
+        assertEquals(Lock.LockReason.LAYOUT, Lock.lockedBy(app))
+        prefs.valetOn = true
+        assertEquals(Lock.LockReason.VALET, Lock.lockedBy(app)) // valet wins for the message
+        assertTrue(Lock.isLocked(app))
+        prefs.layoutLocked = false
+        assertTrue(Lock.isLocked(app))
+        prefs.valetOn = false
+        assertFalse(Lock.isLocked(app))
+    }
 }

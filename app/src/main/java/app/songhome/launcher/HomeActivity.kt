@@ -36,6 +36,10 @@ import app.songhome.launcher.safety.Verdict
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.settings.WallpaperFiles
 import app.songhome.launcher.apps.AppLauncher
+import app.songhome.launcher.settings.Valet
+import app.songhome.launcher.ui.dp
+import app.songhome.launcher.ui.roundRect
+import android.widget.TextView
 import app.songhome.launcher.ui.AppDrawerActivity
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.HomeGestures
@@ -254,6 +258,10 @@ class HomeActivity : Activity() {
             SystemClock::uptimeMillis,
         ).also { it.wall = { clock() } }
         setUpHome(ctx, savedInstanceState?.getInt(KEY_PAGE, 0) ?: 0)
+        findViewById<TextView>(R.id.valet_badge)?.setOnClickListener {
+            AppLauncher.start(this, Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java))
+        }
+        updateValetBadge()
         Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
         val cached = cachedDecision
@@ -448,6 +456,7 @@ class HomeActivity : Activity() {
         edit.onExit = { checkPhase(); idle?.arm() }
         edit.onEnter = { hideDim(); idle?.disarm() }
         edit.isLocked = { app.songhome.launcher.settings.Lock.isLocked(ctx) }
+        edit.hideCard = { app.songhome.launcher.settings.Valet.hidesCard(ctx, it) }
         edit.quickOptionsEnabled = { Prefs.get(ctx)?.cardQuickOptions == true }
         // Opt-in gestures, chained after the edit long-press on every grid (see EditController.newGrid).
         val gestures = HomeGestures(
@@ -487,6 +496,18 @@ class HomeActivity : Activity() {
         Prefs.get(ctx)?.let { applyDockPrefs(it) } // not loaded yet: defaults now, applied again in onPrefsLoaded
     }
 
+    private fun updateValetBadge() {
+        val badge = findViewById<TextView>(R.id.valet_badge) ?: return
+        if (Valet.active(this)) {
+            badge.text = VALET_BADGE
+            badge.background = roundRect(Palette.accent, dp(24f))
+            badge.visibility = View.VISIBLE
+        } else badge.visibility = View.GONE
+    }
+
+    /** The "Valet" badge is showing (tests). */
+    fun valetBadgeShown(): Boolean = findViewById<View>(R.id.valet_badge)?.visibility == View.VISIBLE
+
     /** Dock slot count, labels and the portrait side dock (the dock and frame re-lay themselves out). */
     private fun applyDockPrefs(prefs: Prefs) {
         val dock = findViewById<DockView>(R.id.dock) ?: return
@@ -514,6 +535,11 @@ class HomeActivity : Activity() {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
         applyDockPrefs(prefs)
+        if (prefs.valetOn) { // the cards may have been built before the prefs were known
+            editController?.rebindForValet()
+            findViewById<DockView>(R.id.dock)?.refresh()
+        }
+        updateValetBadge()
         idle?.arm()
         val hijri = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
         for (grid in allGrids()) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(hijri)
@@ -887,6 +913,7 @@ class HomeActivity : Activity() {
     private val gateHandler get() = mainHandler
 
     companion object {
+        const val VALET_BADGE = "Valet"
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
         const val KEY_PAGE = "page"
         /** How dark the double-tap dim makes the screen. */

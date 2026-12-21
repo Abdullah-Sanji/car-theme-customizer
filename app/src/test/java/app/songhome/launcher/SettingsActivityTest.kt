@@ -21,6 +21,7 @@ import app.songhome.launcher.safety.SafetyEvent
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.settings.HomeOptionsActivity
 import app.songhome.launcher.settings.Lock
+import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.settings.PersonalActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
@@ -126,6 +127,27 @@ abstract class SettingsActivityTestBase {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, aliasState())
         assertFalse(HomeSwitch.isOurHomeEnabled(app))
         assertTrue(findContaining(a, "switched off")!!.text.isNotEmpty())
+    }
+
+    @Test fun valetNeverHidesSettingsSafetyRows() {
+        io {
+            Prefs.load(app).apply {
+                valetCards = Valet.CARD_CHOICES.map { it.first.name }.toSet()
+                valetApps = setOf("com.whatsapp", "com.spotify.music", "com.android.settings", "com.android.chrome", "x.y", "z.w")
+                valetOn = true
+            }
+        }
+        Prefs.resetForTest()
+        val a = open()
+        for (t in listOf("Use BYD home screen", "Protection status", "Safety log", "Look", "Home screen options", "Style", "Personal")) {
+            val v = texts(a.window.decorView).first { it.text.toString() == t }
+            assertTrue("$t visible", visible(a, t))
+            assertTrue("$t enabled", v.isEnabled)
+        }
+        for (b in listOf("Use BYD home screen", "Clear")) assertTrue(find(a, b).isEnabled)
+        click(a, "Use BYD home screen")
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, aliasState())
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
     }
 
     @Test fun useSongHomeEnablesAndOpensHomeSettings() {

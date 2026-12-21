@@ -13,6 +13,7 @@ import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.apps.Folder
 import app.songhome.launcher.apps.Folders
+import app.songhome.launcher.settings.Valet
 
 /**
  * The small panel that opens when a folder tile is tapped: the folder's name and its apps (4 per row). Tapping an app
@@ -63,7 +64,7 @@ object FolderPanel {
             return popup
         }
         Background.run {
-            val members = folder.apps.filter { catalog.hasActivity(it) }.map { AppEntry(it, catalog.label(it)) }
+            val members = folder.apps.filter { !Valet.hidesComponent(ctx, it) && catalog.hasActivity(it) }.map { AppEntry(it, catalog.label(it)) }
             Background.post { if (popup.isShowing) fill(grid, members, catalog, onLongPress?.let { lp -> { entry: AppEntry -> safeDismiss(popup); lp(entry.component) } }) { entry -> safeDismiss(popup); onLaunch(entry.component) } }
         }
         return popup

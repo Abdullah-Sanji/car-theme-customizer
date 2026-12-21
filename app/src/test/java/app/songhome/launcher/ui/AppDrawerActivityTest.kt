@@ -281,6 +281,18 @@ abstract class AppDrawerActivityTestBase {
         a.onBackPressed()
         assertTrue(a.isFinishing)
     }
+
+    @Test fun valetFiltersListAndSearch() {
+        TestSupport.installApp(app, "com.whatsapp", "com.whatsapp.Main", "WhatsApp")
+        setPrefs { it.valetOn = true }
+        val a = drawer()
+        assertFalse("WhatsApp" in labels(a))
+        assertTrue("Beta" in labels(a))
+        search(a, "wha")
+        assertTrue(labels(a).isEmpty())
+        assertEquals("No apps found", a.emptyView.text.toString())
+        assertEquals(android.view.View.VISIBLE, a.emptyView.visibility)
+    }
 }
 
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")

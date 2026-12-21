@@ -83,6 +83,22 @@
                 android:layout_gravity="bottom"
                 android:visibility="gone" />
 
+            <!-- Valet mode (Settings → Personal): a small badge, GONE unless valet mode is on. Tap opens Personal. -->
+            <TextView
+                android:id="@+id/valet_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:minHeight="48dp"
+                android:gravity="center"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:textColor="@color/home_text"
+                android:textSize="20sp"
+                android:visibility="gone" />
+
             <!-- Edit mode only: top bar and card buttons over the grid. -->
             <app.songhome.launcher.ui.EditOverlay
                 android:id="@+id/edit_overlay"

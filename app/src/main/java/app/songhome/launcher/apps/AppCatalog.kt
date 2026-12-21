@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import app.songhome.launcher.Background
+import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.ui.FolderIcon
 import java.text.Collator
 
@@ -56,7 +57,10 @@ class AppCatalog(
     fun resolve(entries: List<String>): List<AppEntry> {
         blockingCall()
         context?.let { Folders.ensureLoaded(it) }
-        return ShortcutResolver.targets(entries, this).map { AppEntry(it.component, label(it.component)) }
+        val ctx = context
+        return ShortcutResolver.targets(entries, this)
+            .filterNot { ctx != null && (Valet.hidesComponent(ctx, it.entry) || Valet.hidesComponent(ctx, it.component)) } // valet mode
+            .map { AppEntry(it.component, label(it.component)) }
     }
 
     override fun hasActivity(component: String): Boolean {

@@ -32,6 +32,7 @@ import app.songhome.launcher.apps.Folder
 import app.songhome.launcher.apps.Folders
 import app.songhome.launcher.apps.UsageCounts
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.Valet
 
 /**
  * Every launchable app: alphabetical by default (or most used first), 6 columns in landscape, 4 in portrait. A search
@@ -146,8 +147,11 @@ class AppDrawerActivity : Activity() {
     private fun rebuild() {
         if (!loaded) return
         val p = Prefs.get(this)
+        val valet = Valet.active(this)
         val rows = buildRows(
-            allApps, Folders.current() ?: emptyList(), p?.hiddenApps ?: emptySet(), counts,
+            if (valet) allApps.filterNot { Valet.hidesComponent(this, it.component) } else allApps,
+            (Folders.current() ?: emptyList()).let { fs -> if (valet) fs.filterNot { Valet.hidesComponent(this, Folders.ref(it.id)) } else fs },
+            p?.hiddenApps ?: emptySet(), counts,
             p?.appSort ?: Prefs.SORT_AZ, search.text?.toString() ?: "",
         )
         adapter.set(rows)

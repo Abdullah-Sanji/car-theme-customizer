@@ -353,4 +353,20 @@ class DockViewTest {
         assertEquals(8, dock.childCount)
         assertEquals("App 6", dock.apps.last().label)
     }
+
+    @Test fun valetNeverHidesFixedDockButtonsOrSettings() {
+        var loaded: app.songhome.launcher.settings.Prefs? = null
+        Thread { loaded = app.songhome.launcher.settings.Prefs.load(activity) }.apply { start(); join() }
+        val prefs = loaded!!
+        prefs.valetApps = (1..8).map { "app.n$it" }.toSet()
+        prefs.valetOn = true
+        dock.setApps((1..8).map { "app.n$it" })
+        TestSupport.idleMain()
+        assertTrue(dock.apps.isEmpty())
+        assertEquals(listOf(dock.allApps, dock.settingsButton), slots())
+        assertEquals(android.view.View.VISIBLE, dock.allApps.visibility)
+        assertEquals(android.view.View.VISIBLE, dock.settingsButton.visibility)
+        dock.settingsButton.performClick()
+        assertEquals(SettingsActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
+    }
 }

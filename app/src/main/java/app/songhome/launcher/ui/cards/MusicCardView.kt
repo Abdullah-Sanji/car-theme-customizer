@@ -22,6 +22,7 @@ import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.media.MediaSource
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.media.NowPlayingState
+import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
@@ -168,6 +169,7 @@ class MusicCardView(
 
     private fun openSource() {
         val c = (state as? NowPlayingState.Track)?.source?.component ?: return
+        if (Valet.hidesComponent(context, c)) return // valet mode: the player's app is hidden
         AppLauncher.launch(context, c)
     }
 

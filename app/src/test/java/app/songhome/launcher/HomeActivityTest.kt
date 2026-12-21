@@ -11,6 +11,9 @@ import app.songhome.launcher.ui.cards.WidgetCardView
 import app.songhome.launcher.widgets.Widgets
 import app.songhome.launcher.widgets.FakeWidgetBackend
 import app.songhome.launcher.layout.HomeLayout
+import app.songhome.launcher.layout.Contact
+import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.settings.PersonalActivity
 import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.Card
 import android.Manifest
@@ -55,6 +58,7 @@ import app.songhome.launcher.ui.Corner
 import app.songhome.launcher.ui.Font
 import android.widget.ImageView
 import org.junit.After
+import app.songhome.launcher.ui.LayoutSaves
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -1160,6 +1164,97 @@ abstract class HomeActivityTestBase {
         runBackground()
         assertEquals(listOf(5, 6), fake.deleted)
         assertEquals(emptyList<String>(), fake.wrongThread)
+    }
+
+    // ---- valet mode (v0.7) ----
+
+    private fun seedLayoutFile(l: HomeLayout): File = io {
+        val dir = File(app.filesDir, "layouts")
+        LayoutStore(dir).save(
+            if (expectedOrientation == Configuration.ORIENTATION_PORTRAIT) Orientation.PORTRAIT else Orientation.LANDSCAPE, l,
+        )
+        dir.listFiles()!!.first { it.name.startsWith("layout-") && it.name.endsWith(".json") && !it.name.contains("page") }
+    }
+
+    private val personCard = Card("p", CardType.CONTACTS, 0, 0, 3, 1, contacts = listOf(Contact("Sami", "+962790000000")))
+    private val clockCard = Card("k", CardType.CLOCK, 0, 1, 2, 2)
+
+    @Test fun valetHidesCardsWithoutChangingLayout() {
+        val layout = HomeLayout(listOf(personCard, clockCard), emptyList())
+        val file = seedLayoutFile(layout)
+        val before = io { file.readBytes() }
+        val saves = java.util.concurrent.atomic.AtomicInteger()
+        val oldWriter = LayoutSaves.writer
+        LayoutSaves.writer = { _, _, _ -> saves.incrementAndGet() }
+        try {
+            prefsLoaded { it.firstRunDone = true; it.valetOn = true }
+            val a = create().start().resume().visible().get()
+            runBackground()
+            val grid = a.findViewById<CardGridView>(R.id.card_area)
+            assertNull(grid.viewFor("p"))
+            assertNotNull(grid.viewFor("k"))
+            assertEquals(1, grid.childCount)
+            assertEquals(listOf("p", "k"), a.editController!!.layout!!.cards.map { it.id }) // still in the layout
+            a.editController!!.enter()
+            assertFalse(a.editController!!.editing)
+            assertEquals(0, saves.get())
+            assertTrue(before.contentEquals(io { file.readBytes() }))
+        } finally { LayoutSaves.writer = oldWriter }
+    }
+
+    @Test fun valetFiltersShortcutsAndDock() {
+        TestSupport.installApp(app, "com.whatsapp", "com.whatsapp.Main", "WhatsApp")
+        TestSupport.installApp(app, "com.spotify.music", "com.spotify.music.Main", "Spotify")
+        HomeActivity.layoutLoader = { _, _ ->
+            HomeLayout(listOf(Card("s", CardType.SHORTCUTS, 0, 0, 3, 1, apps = listOf("com.whatsapp", "com.spotify.music"))), listOf("com.whatsapp", "com.spotify.music"))
+        }
+        prefsLoaded { it.firstRunDone = true; it.valetOn = true }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        val card = a.findViewById<CardGridView>(R.id.card_area).viewFor("s") as ShortcutsCardView
+        assertEquals(listOf("Spotify"), card.apps.map { it.label })
+        assertEquals(listOf("Spotify"), a.findViewById<DockView>(R.id.dock).apps.map { it.label })
+    }
+
+    @Test fun valetBadgeShownOnlyWhenOn() {
+        prefsLoaded { it.firstRunDone = true }
+        val off = create().start().resume().visible().get()
+        runBackground()
+        assertFalse(off.valetBadgeShown())
+        assertEquals(View.GONE, off.findViewById<View>(R.id.valet_badge).visibility)
+        TestSupport.reset()
+        prefsLoaded { it.firstRunDone = true; it.valetOn = true }
+        val on = create().start().resume().visible().get()
+        runBackground()
+        assertTrue(on.valetBadgeShown())
+        assertEquals("Valet", on.findViewById<TextView>(R.id.valet_badge).text.toString())
+    }
+
+    @Test fun badgeOpensPersonal() {
+        prefsLoaded { it.firstRunDone = true; it.valetOn = true }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        shadowOf(app).clearNextStartedActivities()
+        a.findViewById<View>(R.id.valet_badge).performClick()
+        val started = generateSequence { shadowOf(a).nextStartedActivity }.toList()
+        assertTrue(started.any { it.component?.className == PersonalActivity::class.java.name })
+    }
+
+    @Test fun valetOffRestoresEverything() {
+        HomeActivity.layoutLoader = { _, _ -> HomeLayout(listOf(personCard, clockCard), emptyList()) }
+        val p = prefsLoaded { it.firstRunDone = true; it.valetOn = true }
+        val c = create().start().resume().visible()
+        runBackground()
+        assertNull(c.get().findViewById<CardGridView>(R.id.card_area).viewFor("p"))
+        p.valetOn = false
+        c.recreate() // what onResume does when the prefs version moved (existing behaviour)
+        runBackground()
+        val a = c.get()
+        val grid = a.findViewById<CardGridView>(R.id.card_area)
+        assertNotNull(grid.viewFor("p"))
+        assertNotNull(grid.viewFor("k"))
+        assertFalse(a.valetBadgeShown())
+        assertEquals(View.GONE, a.findViewById<View>(R.id.valet_badge).visibility)
     }
 }
 

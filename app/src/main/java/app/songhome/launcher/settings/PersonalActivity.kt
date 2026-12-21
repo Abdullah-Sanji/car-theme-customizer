@@ -1,6 +1,7 @@
 package app.songhome.launcher.settings
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -11,12 +12,15 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.songhome.launcher.Background
+import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.roundRect
@@ -32,6 +36,15 @@ class PersonalActivity : Activity() {
     private val needsPrefs = ArrayList<View>()
     private val chipGroups = LinkedHashMap<String, ChipGroup>()
     private lateinit var nameField: EditText
+    private lateinit var valetSwitch: Switch
+    private val cardChecks = ArrayList<CheckBox>()
+    private lateinit var appsTitle: TextView
+    private lateinit var chooseButton: TextView
+    private lateinit var unlockButton: TextView
+    private var appsDialog: AlertDialog? = null
+
+    /** The PIN was entered on this screen (for as long as it stays open): the card list and app chooser may change. */
+    private var unlocked = false
 
     private class ChipGroup(val chips: List<Pair<TextView, String>>, val current: (Prefs) -> String)
 
@@ -65,7 +78,83 @@ class PersonalActivity : Activity() {
             }
             for ((label, sw) in switches) sw.isChecked = switchReaders[label]?.invoke(p) ?: sw.isChecked
             if (nameField.text.toString() != p.greetingName) nameField.setText(p.greetingName)
+            valetSwitch.isChecked = p.valetOn
+            val picks = p.valetCards
+            for (c in cardChecks) c.isChecked = (c.tag as String) in picks
+            appsTitle.text = hiddenAppsTitle(p.valetApps.size)
+            val listOpen = !p.hasPin || unlocked
+            for (c in cardChecks) { c.isEnabled = listOpen; c.alpha = if (listOpen) 1f else 0.4f }
+            chooseButton.isEnabled = listOpen
+            chooseButton.alpha = if (listOpen) 1f else 0.4f
+            unlockButton.visibility = if (listOpen) View.GONE else View.VISIBLE
         } finally { applying = false }
+    }
+
+    /** The valet switch (tests). */
+    fun valetSwitchForTest(): Switch = valetSwitch
+
+    /** The "Hidden cards" checkboxes, in Settings order (tests). */
+    fun cardChecksForTest(): List<CheckBox> = cardChecks
+
+    /** The "Hidden apps" chooser while it is open (tests). */
+    fun appsDialogOrNull(): AlertDialog? = appsDialog?.takeIf { it.isShowing }
+
+    override fun onDestroy() {
+        appsDialog?.dismiss()
+        super.onDestroy()
+    }
+
+    /** Valet mode on: never needs the PIN. Off: needs it when one is set. */
+    private fun onValetToggled(checked: Boolean) {
+        val p = Prefs.get(this) ?: return
+        if (checked) { p.valetOn = true; return }
+        if (!p.hasPin || unlocked) { p.valetOn = false; return }
+        applying = true
+        valetSwitch.isChecked = true // stays on until the PIN is right
+        applying = false
+        askPin { Prefs.get(this)?.valetOn = false; refresh() }
+    }
+
+    /** Asks for the PIN; runs [then] only when it was right (and unlocks the rest of the valet controls). */
+    private fun askPin(then: () -> Unit = {}) {
+        PinDialog.show(this, PinDialog.Mode.ENTER) { pin ->
+            if (pin != null && !isDestroyed) { unlocked = true; then(); refresh() }
+        }
+    }
+
+    private fun hiddenAppsTitle(n: Int) = String.format(ROW_HIDDEN_APPS, n)
+
+    /** Lists the installed apps (off the main thread) and lets the driver tick the ones valet mode hides. */
+    private fun chooseApps() {
+        val p = Prefs.get(this) ?: return
+        if (p.hasPin && !unlocked) return
+        val app = applicationContext
+        Background.run {
+            val entries = try {
+                AppCatalog.get(app).launchable().filter { it.component.substringBefore('/') != app.packageName }
+                    .distinctBy { it.component.substringBefore('/') }
+            } catch (e: RuntimeException) { emptyList() }
+            Background.post { if (!isDestroyed) showAppsDialog(entries.map { it.component.substringBefore('/') to it.label }) }
+        }
+    }
+
+    private fun showAppsDialog(apps: List<Pair<String, String>>) {
+        val p = Prefs.get(this) ?: return
+        val chosen = p.valetApps
+        val sorted = apps.sortedBy { it.second.lowercase() }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(ROW_HIDDEN_APPS_DIALOG)
+            .setMultiChoiceItems(sorted.map { it.second }.toTypedArray(), BooleanArray(sorted.size) { sorted[it].first in chosen }) { _, i, on ->
+                val prefs = Prefs.get(this) ?: return@setMultiChoiceItems
+                val pkg = sorted[i].first
+                prefs.valetApps = if (on) prefs.valetApps + pkg else prefs.valetApps - pkg
+                appsTitle.text = hiddenAppsTitle(prefs.valetApps.size)
+            }
+            .setPositiveButton(DONE, null)
+            .create()
+        appsDialog?.dismiss()
+        appsDialog = dialog
+        dialog.show()
     }
 
     /** The chips of the row [row] ("Second line" or "Quote of the day") (tests). */
@@ -142,6 +231,40 @@ class PersonalActivity : Activity() {
         col.addView(idle, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
+        col.addView(sectionTitle(SECTION_VALET), lp(top = 0, bottom = 8))
+        val valet = group()
+        valet.addView(valetRow(), rowLp().apply { topMargin = dpi(8) })
+        valet.addView(text(VALET_CAPTION, 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(4); bottomMargin = dpi(8) })
+        valet.addView(text(ROW_HIDDEN_CARDS, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        for ((type, label) in Valet.CARD_CHOICES) {
+            val box = CheckBox(this).apply {
+                text = label
+                textSize = 20f
+                setTextColor(Palette.textPrimary)
+                tag = type.name
+                minimumHeight = dpi(56)
+                setOnCheckedChangeListener { _, on ->
+                    if (applying) return@setOnCheckedChangeListener
+                    val p = Prefs.get(this@PersonalActivity) ?: return@setOnCheckedChangeListener
+                    p.valetCards = if (on) p.valetCards + type.name else p.valetCards - type.name
+                }
+            }
+            cardChecks.add(box)
+            needsPrefs.add(box)
+            valet.addView(box, rowLp())
+        }
+        val appsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dpi(64) }
+        appsTitle = text(hiddenAppsTitle(2), 22f, Palette.textPrimary)
+        appsRow.addView(appsTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        chooseButton = pillButton(BTN_CHOOSE) { chooseApps() }
+        appsRow.addView(chooseButton)
+        valet.addView(appsRow, rowLp().apply { topMargin = dpi(12) })
+        unlockButton = pillButton(BTN_UNLOCK) { askPin() }
+        unlockButton.visibility = View.GONE
+        valet.addView(unlockButton, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
+        col.addView(valet, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
         val holder = FrameLayout(this)
         holder.addView(col, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         holder.setPadding(0, dpi(24), 0, 0)
@@ -180,6 +303,30 @@ class PersonalActivity : Activity() {
         }
         chipGroups[key] = ChipGroup(chips, current)
         return row
+    }
+
+    private fun valetRow(): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dpi(64) }
+        row.addView(text(ROW_VALET, 22f, Palette.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        valetSwitch = Switch(this).apply { setOnCheckedChangeListener { _, checked -> if (!applying) onValetToggled(checked) } }
+        switches[ROW_VALET] = valetSwitch
+        needsPrefs.add(valetSwitch)
+        row.addView(valetSwitch)
+        return row
+    }
+
+    private fun pillButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 20f
+        gravity = Gravity.CENTER
+        minWidth = dpi(96)
+        minHeight = dpi(64)
+        setPadding(dpi(24), 0, dpi(24), 0)
+        setTextColor(Palette.textPrimary)
+        background = roundRect(Palette.placeholder, dpi(20).toFloat())
+        isClickable = true
+        setOnClickListener { if (isEnabled) onClick() }
+        needsPrefs.add(this)
     }
 
     /** A label with a switch at the end; a change writes at once. */
@@ -249,5 +396,14 @@ class PersonalActivity : Activity() {
         const val CHIP_10 = "10 min"
         const val CHIP_30 = "30 min"
         const val IDLE_CAPTION = "Only while Song Home is on screen. Touch to wake."
+        const val SECTION_VALET = "Valet mode"
+        const val ROW_VALET = "Valet mode"
+        const val VALET_CAPTION = "Hides the apps and cards you choose, and locks the layout. Set a PIN in Home screen options so only you can turn it off."
+        const val ROW_HIDDEN_CARDS = "Hidden cards"
+        const val ROW_HIDDEN_APPS = "Hidden apps (%d)"
+        const val ROW_HIDDEN_APPS_DIALOG = "Hidden apps"
+        const val BTN_CHOOSE = "Choose"
+        const val BTN_UNLOCK = "Unlock settings"
+        const val DONE = "Done"
     }
 }
