@@ -3,7 +3,7 @@
 Package `app.songhome.launcher`, versionName 0.7.0, versionCode 8. Android 10 (minSdk 29, targetSdk 29). Signed with the same project key as v0.1 to v0.6 (certificate SHA-256 `a29b8d3c…12d5`), so it installs over v0.6 with `pm install -r` (or `adb install -r`), keeping all data.
 Build: `./gradlew clean testDebugUnitTest lintRelease assembleRelease && scripts/sign-release.sh` writes `dist/SongHome-v0.7.apk` (the script drops the trailing ".0", as for v0.3 to v0.6) and adds its line to `dist/SHA256SUMS.txt` (older lines kept).
 Install guide: `docs/INSTALL-v0.7.md` (replaces the v0.6 guide).
-Checksum: `c71618371c19238a2e515e90a541624801f8e0662a8ea8373387ef9eac860abe  SongHome-v0.7.apk`
+Checksum: `8b01a169ad25a6aace88c38dd96b623d358f3b5c18bdfd9c40f1d60a1da0fc9d  SongHome-v0.7.apk`
 
 ## What's new: personal
 1. **Favourite people.** Up to six people with a photo; one tap opens the phone app with the number ready (you press call) or WhatsApp.
