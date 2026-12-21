@@ -313,4 +313,19 @@ class DockViewTest {
             assertTrue(b.top <= ic.top && b.right >= ic.right - b.width / 2)
         }
     }
+
+    @Test fun shrinkingShownAppsDetachesDroppedLabels() {
+        dock.showLabels = true
+        dock.setApps((1..6).map { "app.n$it" })
+        TestSupport.idleMain()
+        assertEquals(8, kids(dock).count { it is android.widget.TextView })
+        dock.maxApps = 4
+        TestSupport.idleMain()
+        assertEquals(6, kids(dock).count { it is android.widget.TextView })
+        assertEquals(6, dock.labels.size)
+        assertTrue(kids(dock).filterIsInstance<android.widget.TextView>().all { it in dock.labels })
+        dock.setApps(listOf("app.n1"))
+        TestSupport.idleMain()
+        assertEquals(3, kids(dock).count { it is android.widget.TextView })
+    }
 }

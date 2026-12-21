@@ -3,11 +3,11 @@ package app.songhome.launcher.ui
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.text.TextUtils
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.text.TextUtils
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
@@ -97,7 +97,8 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     }
 
     private fun syncLabels() {
-        labels.forEach { removeView(it) }
+        // Every label child goes (including ones just trimmed from itemLabels), then the current ones return.
+        for (i in childCount - 1 downTo 0) if (getChildAt(i) is TextView) removeViewAt(i)
         if (showLabels) labels.forEach { addView(it) }
     }
 
