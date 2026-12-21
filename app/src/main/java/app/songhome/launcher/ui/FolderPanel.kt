@@ -17,13 +17,13 @@ import app.songhome.launcher.apps.Folders
 /**
  * The small panel that opens when a folder tile is tapped: the folder's name and its apps (4 per row). Tapping an app
  * closes the panel and calls `onLaunch`; a tap outside, the anchor leaving the screen or [dismissAll] (activity stop)
- * closes it too. One panel at a time. Member names are looked up off the main thread, so the apps appear a moment later.
+ * closes it too. With `onLongPress` (the app list only) holding a member calls it after closing the panel. One panel at a time. Member names are looked up off the main thread, so the apps appear a moment later.
  */
 object FolderPanel {
     private const val COLUMNS = 4
     private var current: PopupWindow? = null
 
-    fun show(anchor: View, folder: Folder, catalog: AppCatalog, onLaunch: (String) -> Unit): PopupWindow {
+    fun show(anchor: View, folder: Folder, catalog: AppCatalog, onLongPress: ((String) -> Unit)? = null, onLaunch: (String) -> Unit): PopupWindow {
         dismissAll()
         val ctx = anchor.context
         val rows = maxOf(1, (folder.apps.size + COLUMNS - 1) / COLUMNS)
@@ -64,7 +64,7 @@ object FolderPanel {
         }
         Background.run {
             val members = folder.apps.filter { catalog.hasActivity(it) }.map { AppEntry(it, catalog.label(it)) }
-            Background.post { if (popup.isShowing) fill(grid, members, catalog) { entry -> safeDismiss(popup); onLaunch(entry.component) } }
+            Background.post { if (popup.isShowing) fill(grid, members, catalog, onLongPress?.let { lp -> { entry: AppEntry -> safeDismiss(popup); lp(entry.component) } }) { entry -> safeDismiss(popup); onLaunch(entry.component) } }
         }
         return popup
     }
@@ -80,7 +80,7 @@ object FolderPanel {
         return true
     }
 
-    private fun fill(grid: LinearLayout, members: List<AppEntry>, catalog: AppCatalog, onTap: (AppEntry) -> Unit) {
+    private fun fill(grid: LinearLayout, members: List<AppEntry>, catalog: AppCatalog, onHold: ((AppEntry) -> Unit)?, onTap: (AppEntry) -> Unit) {
         val ctx = grid.context
         members.chunked(COLUMNS).forEach { chunk ->
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -88,6 +88,7 @@ object FolderPanel {
                 val tile = AppTileView(ctx).apply {
                     bind(e, catalog)
                     setOnClickListener { onTap(e) }
+                    if (onHold != null) setOnLongClickListener { onHold(e); true }
                 }
                 row.addView(tile, LinearLayout.LayoutParams(ctx.dpi(120), ctx.dpi(136)))
             }

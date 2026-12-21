@@ -31,7 +31,7 @@ object PinDialog {
     const val MISMATCH = "PINs don't match"
     const val WAIT = "Too many tries — wait 30 seconds"
     const val FORGOT = "Forgot PIN?"
-    const val FORGOT_TEXT = "Connect with Remote ADB Shell and run this command, then open this screen again:"
+    const val FORGOT_TEXT = "Works only if your ADB shell has root (it is often refused). Run this command, then open this screen again:"
     const val COPY = "Copy"
     const val HOLD_CLEAR = "Hold for 10 seconds to clear the PIN"
     const val HOLD_MS = 10_000L
@@ -43,7 +43,7 @@ object PinDialog {
     private fun holdToClear(activity: Activity, onConfirmed: () -> Unit): TextView {
         val handler = Handler(Looper.getMainLooper())
         val fire = Runnable {
-            if (activity.isDestroyed) return@Runnable
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
             AlertDialog.Builder(activity).setMessage(CONFIRM_CLEAR)
                 .setPositiveButton("Clear") { _, _ -> onConfirmed() }
                 .setNegativeButton("Cancel", null)
@@ -57,7 +57,7 @@ object PinDialog {
             isClickable = true
             setOnTouchListener { _, ev ->
                 when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> handler.postDelayed(fire, HOLD_MS)
+                    MotionEvent.ACTION_DOWN -> { handler.removeCallbacks(fire); handler.postDelayed(fire, HOLD_MS) }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(fire)
                 }
                 true
@@ -102,7 +102,15 @@ object PinDialog {
                 isClickable = true
                 setOnClickListener {
                     visibility = View.GONE
-                    extra.addView(TextView(activity).apply { text = FORGOT_TEXT; textSize = 16f })
+                    // The main recovery (works without root): hold, then confirm.
+                    extra.addView(holdToClear(activity) {
+                        dialog.dismiss()
+                        Lock.clearAll(activity)
+                        Toast.makeText(activity, CLEARED, Toast.LENGTH_LONG).show()
+                        done(null)
+                    })
+                    // Secondary: only works when the shell may enable the alias (needs root).
+                    extra.addView(TextView(activity).apply { text = FORGOT_TEXT; textSize = 16f; setPadding(0, dpi(16), 0, 0) })
                     extra.addView(TextView(activity).apply { text = Lock.RESET_COMMAND; textSize = 16f; setTextIsSelectable(true) })
                     extra.addView(TextView(activity).apply {
                         text = COPY
@@ -111,13 +119,6 @@ object PinDialog {
                         setPadding(0, dpi(8), 0, dpi(8))
                         isClickable = true
                         setOnClickListener { CopyText.copy(activity, Lock.RESET_COMMAND) }
-                    })
-                    // Fallback for when the shell cannot enable the alias (Android 10's shell is refused): hold, then confirm.
-                    extra.addView(holdToClear(activity) {
-                        dialog.dismiss()
-                        Lock.clearAll(activity)
-                        Toast.makeText(activity, CLEARED, Toast.LENGTH_LONG).show()
-                        done(null)
                     })
                 }
             }

@@ -37,6 +37,7 @@ class ClockCardViewTest {
     }.timeInMillis
 
     @Before fun setUp() {
+        Style.resetForTest() // no Style state left over from an earlier test
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         Locale.setDefault(Locale.US)
         activity = TestSupport.setUp(Activity::class.java).get()

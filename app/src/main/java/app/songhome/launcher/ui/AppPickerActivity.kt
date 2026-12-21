@@ -121,7 +121,7 @@ class AppPickerActivity : Activity() {
 
         Background.run(onError = { if (!isDestroyed) showError() }) {
             val apps = catalog.launchable()
-            val folders = try { Folders.loadBlocking(applicationContext) } catch (e: RuntimeException) { emptyList() }
+            val folders = try { Folders.ensureLoaded(applicationContext) } catch (e: RuntimeException) { emptyList() }
             Background.post { if (!isDestroyed) show(apps, folders, initial, restored != null) }
         }
     }

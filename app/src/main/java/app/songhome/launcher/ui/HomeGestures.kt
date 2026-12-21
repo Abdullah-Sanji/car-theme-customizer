@@ -66,6 +66,7 @@ class HomeGestures(
                 tap = false
             }
             MotionEvent.ACTION_MOVE -> {
+                if (isEditing()) { swipe = false; tap = false; return false }
                 if (swipe && swiped(ev)) {
                     swipe = false
                     tap = false
@@ -78,6 +79,7 @@ class HomeGestures(
                 }
             }
             MotionEvent.ACTION_UP -> {
+                if (isEditing()) { swipe = false; tap = false; return false }
                 if (swipe && swiped(ev)) {
                     swipe = false
                     tap = false

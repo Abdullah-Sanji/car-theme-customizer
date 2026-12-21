@@ -226,6 +226,55 @@ abstract class AppDrawerActivityTestBase {
         assertFalse(a.isFinishing)
     }
 
+    private fun openPanelTile(a: AppDrawerActivity): android.view.View {
+        a.grid.measure(0, 0)
+        a.grid.performItemClick(null, 0, 0)
+        TestSupport.idleMain()
+        val panel = FolderPanel.currentForTest()!!
+        fun tiles(v: android.view.View, out: MutableList<AppTileView>) {
+            if (v is AppTileView) out.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) tiles(v.getChildAt(i), out)
+        }
+        val out = ArrayList<AppTileView>()
+        tiles(panel.contentView, out)
+        return out.single()
+    }
+
+    @Test fun folderPanelTileLongPressRemovesFromFolder() {
+        TestSupport.writeFolders(app, listOf(Folder("abcd1234", "Car", listOf("b.app/b.app.Main"))))
+        val a = drawer()
+        val tile = openPanelTile(a)
+        assertTrue(tile.performLongClick())
+        TestSupport.idleMain()
+        val menu = a.longPressMenuForTest()!!
+        assertEquals(listOf("Remove from folder"), menuItems(menu).map { it.text.toString() })
+        menuItems(menu).single().performClick()
+        TestSupport.idleMain()
+        assertEquals(emptyList<String>(), Folders.current()!!.single().apps)
+        assertTrue("Beta is back in the list", "Beta" in labels(a))
+    }
+
+    @Test fun folderPanelTileLongPressBlockedWhenLocked() {
+        TestSupport.writeFolders(app, listOf(Folder("abcd1234", "Car", listOf("b.app/b.app.Main"))))
+        val a = drawer()
+        val tile = openPanelTile(a)
+        AppDrawerActivity.lockedCheck = { true }
+        tile.performLongClick()
+        TestSupport.idleMain()
+        assertEquals(null, a.longPressMenuForTest())
+        assertEquals(listOf("b.app/b.app.Main"), Folders.current()!!.single().apps)
+        assertEquals(EditController.LOCKED, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun reopeningListKeepsNewerInMemoryFolders() {
+        TestSupport.writeFolders(app, listOf(Folder("abcd1234", "Car", listOf("b.app/b.app.Main"))))
+        drawer()
+        Folders.setForTest(listOf(Folder("abcd1234", "Car", emptyList()))) // an edit whose write is still queued
+        val a2 = drawer()
+        assertEquals(emptyList<String>(), Folders.current()!!.single().apps)
+        assertTrue("Beta listed again", "Beta" in labels(a2))
+    }
+
     @Suppress("DEPRECATION")
     @Test fun backCloses() {
         val a = drawer()

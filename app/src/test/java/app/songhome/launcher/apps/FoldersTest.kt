@@ -152,4 +152,12 @@ class FoldersTest {
         assertFalse(io { File(app.filesDir, "folders.json.tmp").exists() })
         assertEquals(listOf("One", "Two"), io { Folders.loadBlocking(app) }.map { it.name }) // ordered: last save wins
     }
+
+    @Test fun ensureLoadedKeepsInMemoryFoldersOverTheFile() {
+        io { Folders.loadBlocking(app) }
+        Folders.setForTest(listOf(Folder("abcd1234", "Newer", listOf("a/a.Main")))) // an edit whose write is still queued
+        val got = io { Folders.ensureLoaded(app) }
+        assertEquals("Newer", got.single().name)
+        assertEquals("Newer", Folders.current()!!.single().name)
+    }
 }

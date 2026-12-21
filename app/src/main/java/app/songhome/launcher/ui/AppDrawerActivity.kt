@@ -129,7 +129,7 @@ class AppDrawerActivity : Activity() {
         Background.run {
             val apps = try { catalog.launchable() } catch (e: RuntimeException) { emptyList() }
             val used = try { UsageCounts.countsBlocking(applicationContext) } catch (e: RuntimeException) { emptyMap() }
-            try { Folders.loadBlocking(applicationContext) } catch (e: RuntimeException) { /* none */ }
+            try { Folders.ensureLoaded(applicationContext) } catch (e: RuntimeException) { /* none */ }
             Background.post {
                 if (isDestroyed) return@post
                 allApps = apps
@@ -161,7 +161,7 @@ class AppDrawerActivity : Activity() {
 
     private fun onRowClick(view: View?, row: Any) {
         when (row) {
-            is Folder -> FolderPanel.show(view ?: grid, row, catalog) { c -> if (AppLauncher.launch(this, c)) finish() }
+            is Folder -> FolderPanel.show(view ?: grid, row, catalog, onLongPress = { c -> removeFromFolder(row.id, c) }) { c -> if (AppLauncher.launch(this, c)) finish() }
             is AppEntry -> if (AppLauncher.launch(this, row.component)) finish()
         }
     }
@@ -184,6 +184,15 @@ class AppDrawerActivity : Activity() {
         }
         showMenu(view ?: grid, items)
         return true
+    }
+
+    /** Long-press on a folder panel tile: the one-item "Remove from folder" menu (blocked while the layout is locked). */
+    private fun removeFromFolder(folderId: String, component: String) {
+        if (lockedCheck() || app.songhome.launcher.settings.Lock.isLocked(this)) {
+            Toast.makeText(this, EditController.LOCKED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        showMenu(grid, listOf(REMOVE_FROM_FOLDER to { Folders.removeApp(folderId, component); persist() }))
     }
 
     private fun showMenu(anchor: View, items: List<Pair<String, () -> Unit>>) {

@@ -51,6 +51,9 @@ class HomeOptionsActivity : Activity() {
         for (v in needsPrefs) { v.isEnabled = enabled; v.alpha = if (enabled) 1f else 0.4f }
     }
 
+    /** True while [refresh] sets the switches, so their listeners don't write the same values back. */
+    private var applying = false
+
     /** Shows the stored values on the switches. */
     private fun refresh() {
         val p = Prefs.get(this) ?: return
@@ -62,12 +65,17 @@ class HomeOptionsActivity : Activity() {
             hiddenTitle.text = hiddenTitleText(p.hiddenApps.size)
             if (hiddenOpen) loadHiddenLabels()
         }
-        for ((row, sw) in switches) {
-            val want = switchValue.getValue(row)(p)
-            if (sw.isChecked != want) sw.isChecked = want
-        }
+        applying = true
+        try {
+            for ((row, sw) in switches) {
+                val want = switchValue.getValue(row)(p)
+                if (sw.isChecked != want) sw.isChecked = want
+            }
+        } finally { applying = false }
         applyLockState()
     }
+
+    internal fun refreshForTest() = refresh()
 
     /** The chip labelled [label] under the "App slots" / "Dock position (portrait)" rows (tests). */
     fun chipForTest(label: String): TextView? = chipGroups.flatMap { it.chips }.firstOrNull { it.first.text == label }?.first
@@ -222,7 +230,7 @@ class HomeOptionsActivity : Activity() {
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
             )
             // Not a click listener: a thumb drag calls setChecked and never performs a click.
-            setOnCheckedChangeListener { _, checked -> Prefs.get(this@HomeOptionsActivity)?.let { write(it, checked) } }
+            setOnCheckedChangeListener { _, checked -> if (!applying) Prefs.get(this@HomeOptionsActivity)?.let { write(it, checked) } }
             layoutParams = rowLp()
         }
         switches[row] = sw

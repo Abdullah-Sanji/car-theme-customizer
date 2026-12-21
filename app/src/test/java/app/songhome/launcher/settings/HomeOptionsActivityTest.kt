@@ -72,6 +72,19 @@ class HomeOptionsActivityTest {
         )) assertTrue("missing '$t'", t in all)
     }
 
+    @Test fun openingAndRefreshingWritesNothing() {
+        val v0 = Prefs.version
+        val a = open()
+        TestSupport.idleMain()
+        assertEquals("no pref write, so Home isn't rebuilt", v0, Prefs.version)
+        Prefs.get(app)!!.swipeUpApps = true
+        val v1 = Prefs.version
+        a.refreshForTest() // switches change without their listener writing back
+        TestSupport.idleMain()
+        assertTrue(a.switchForTest("Swipe up for all apps")!!.isChecked)
+        assertEquals(v1, Prefs.version)
+    }
+
     @Test fun gestureSwitchesWritePrefs() {
         val a = open()
         val p = Prefs.get(app)!!
@@ -292,8 +305,11 @@ class HomeOptionsActivityTest {
             val forgot = texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }
             forgot.performClick()
             val all = texts(d.window!!.decorView).map { it.text.toString() }
-            assertTrue("Connect with Remote ADB Shell and run this command, then open this screen again:" in all)
+            assertTrue(PinDialog.FORGOT_TEXT in all)
+            assertTrue("root", "root" in PinDialog.FORGOT_TEXT)
             assertTrue("pm enable app.songhome.launcher/.PinReset" in all)
+            assertTrue("hold button comes first, command after",
+                all.indexOf("Hold for 10 seconds to clear the PIN") in 0 until all.indexOf(PinDialog.FORGOT_TEXT))
             assertEquals(Lock.RESET_COMMAND, "pm enable app.songhome.launcher/.PinReset")
             texts(d.window!!.decorView).first { it.text.toString() == "Copy" }.performClick()
             TestSupport.idleMain()
@@ -332,6 +348,23 @@ class HomeOptionsActivityTest {
         assertFalse(Prefs.get(app)!!.layoutLocked)
         assertTrue(a.switchForTest("Lock layout")!!.isEnabled)
         assertEquals("PIN cleared — layout unlocked", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun holdingTwiceDownPostsOnlyOneConfirm() {
+        setPinDirect("1234")
+        val a = open()
+        click(a, "Unlock settings")
+        val d = dialog()
+        texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }.performClick()
+        val hold = texts(d.window!!.decorView).first { it.text.toString() == "Hold for 10 seconds to clear the PIN" }
+        fun touch(action: Int) { val e = android.view.MotionEvent.obtain(0, 0, action, 1f, 1f, 0); hold.dispatchTouchEvent(e); e.recycle() }
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        val confirms = org.robolectric.shadows.ShadowAlertDialog.getShownDialogs().filter { dlg ->
+            dlg.isShowing && texts(dlg.window!!.decorView).any { it.text.toString() == "Clear the PIN and unlock the layout?" }
+        }
+        assertEquals(1, confirms.size)
     }
 
     @Test fun resetShowsToastOnResume() {

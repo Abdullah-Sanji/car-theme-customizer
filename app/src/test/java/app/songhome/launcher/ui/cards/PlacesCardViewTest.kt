@@ -27,6 +27,7 @@ class PlacesCardViewTest {
     private lateinit var activity: Activity
 
     @Before fun setUp() {
+        Style.resetForTest() // no Style state left over from an earlier test
         TestSupport.syncBackground()
         activity = TestSupport.setUp(Activity::class.java).get()
     }

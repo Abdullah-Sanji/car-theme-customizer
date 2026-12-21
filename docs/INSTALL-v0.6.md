@@ -55,7 +55,7 @@ In Song Home Settings, under Home screen, tap **Open** next to **Home screen opt
 ### The app list: search, hide, folders
 Open the app list with the grid button in the dock (or the swipe-up gesture).
 - **Search apps** at the top: tap it and type. It only opens the keyboard when you tap it. "No apps found" appears if nothing matches.
-- **Press and hold an app** for a menu: **Hide from list**, **Add to folder…**, and (inside a folder) **Remove from folder**.
+- **Press and hold an app** for a menu: **Hide from list** and **Add to folder…**. To take an app out of a folder, open the folder (tap it) and press and hold the app there → **Remove from folder**. (An app that is in a folder is not in the main list; it still shows when you search for it.)
 - **Hidden apps** are hidden from the app list only. Cards, the dock and the app picker can still use them. To bring one back: Settings → Home screen options → App list → **Hidden apps → Manage → Show**.
 - **Folders:** **Add to folder…** then **New folder…** (name it, or keep "Folder") or pick an existing folder. A folder shows a small picture of its apps. Tap it to open a panel with its apps. Press and hold a folder for **Rename** or **Delete folder** ("Delete this folder? Its apps go back to the list."). You can have up to 20 folders with up to 12 apps each, one level only.
 - **Folders on cards and in the dock:** when you choose apps for a shortcuts card (**Edit apps**) or the dock (**+**), folders are listed first under **Folders**. A folder you pick shows as a folder tile and opens its panel when tapped.
@@ -72,7 +72,7 @@ Handy so that nobody (and no accidental long-press) changes your home screen.
 1. Open Song Home Settings, then Home screen options, scroll down to **Lock** and tap **Unlock settings**.
 2. In the box, tap **Forgot PIN?**.
 3. **Press and hold "Hold for 10 seconds to clear the PIN"** for ten seconds without lifting your finger. A box asks "Clear the PIN and unlock the layout?" Tap **Clear**. It says "PIN cleared — layout unlocked". The PIN is gone and the layout is unlocked.
-That is the way to recover a forgotten PIN. (The box also shows the command `pm enable app.songhome.launcher/.PinReset`, which asks Song Home to clear the PIN the next time it starts. It only works if the shell you use is allowed to turn that switch on. It is refused on a plain Android 10 shell, and the car's Remote ADB Shell may or may not allow it, so do not rely on it.)
+That is the way to recover a forgotten PIN, and it needs no root. (Below the hold button the box also shows, labelled "works only with root", the command `pm enable app.songhome.launcher/.PinReset`, which asks Song Home to clear the PIN the next time it starts. It only works if the shell you use is allowed to turn that switch on. It is refused on a plain Android 10 shell, and the car's Remote ADB Shell may or may not allow it, so do not rely on it.)
 - **Very last resort:** `pm clear app.songhome.launcher` in Remote ADB Shell erases **all** Song Home settings, layouts, folders and the wallpaper setting, and the PIN with them. Use it only if nothing else works.
 
 ### Installing over v0.5

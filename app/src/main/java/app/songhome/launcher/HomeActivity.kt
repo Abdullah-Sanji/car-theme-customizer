@@ -369,15 +369,15 @@ class HomeActivity : Activity() {
         get() = if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) Orientation.PORTRAIT
         else Orientation.LANDSCAPE
 
+    /** Page 1 and the extra pages as loaded at start-up (only page 1 is shown until the pager arrives). */
+    internal var pageSet: PageSet? = null
+        private set
+
     /**
      * Cards and dock show without waiting for the startup verdict (they are light). The layout file is
      * read off the main thread; the grid stays empty for those few ms. A layout committed earlier in this
      * process wins over the file (its write may still be queued).
      */
-    /** Page 1 and the extra pages as loaded at start-up (only page 1 is shown until the pager arrives). */
-    internal var pageSet: PageSet? = null
-        private set
-
     private fun setUpHome(ctx: Context, startPage: Int) {
         val pager = findViewById<HomePager>(R.id.home_pager)
         val dots = findViewById<PageDots>(R.id.page_dots)
@@ -392,7 +392,7 @@ class HomeActivity : Activity() {
         edit.quickOptionsEnabled = { Prefs.get(ctx)?.cardQuickOptions == true }
         // Opt-in gestures, chained after the edit long-press on every grid (see EditController.newGrid).
         val gestures = HomeGestures(
-            this, pager, { Prefs.get(ctx) }, { edit.editing },
+            this, pager, { Prefs.get(ctx) }, { edit.editing || edit.quickMenu != null },
             onSwipeUp = { AppLauncher.start(this, Intent(this, AppDrawerActivity::class.java)) },
             onDim = { showDim() },
         )

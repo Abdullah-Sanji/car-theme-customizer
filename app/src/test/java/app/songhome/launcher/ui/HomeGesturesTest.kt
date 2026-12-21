@@ -206,6 +206,19 @@ class HomeGesturesTest {
 
     // ---- swipe up -----------------------------------------------------------------------------------
 
+    @Test fun swipeDoesNotFireAfterEditModeStartedMidGesture() {
+        start()
+        on(swipe = true)
+        val (x, y) = emptySpot
+        val s = t
+        ev(MotionEvent.ACTION_DOWN, s, s, x, y + 100)
+        edit.enter() // a long-press started edit mode
+        for (i in 1..8) ev(MotionEvent.ACTION_MOVE, s, s + 25L * i, x, y + 100 - 20f * dp * i)
+        ev(MotionEvent.ACTION_UP, s, s + 200, x, y + 100 - 160f * dp)
+        TestSupport.idleMain()
+        assertFalse("no app list while editing", startedAppDrawer())
+    }
+
     @Test fun swipeUpOpensAppList() {
         start()
         on(swipe = true)

@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.TestSupport
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +16,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
 class StyleTest {
     private val ctx = ApplicationProvider.getApplicationContext<Application>()
+
+    @Before fun resetStyle() = Style.resetForTest() // no Style state left over from an earlier test
 
     @After fun tearDown() = TestSupport.reset()
 
