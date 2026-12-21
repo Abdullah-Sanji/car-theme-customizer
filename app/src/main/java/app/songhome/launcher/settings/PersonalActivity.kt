@@ -31,6 +31,8 @@ import app.songhome.launcher.ui.roundRect
  * disabled until the prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
 class PersonalActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private val switches = HashMap<String, Switch>()
     private val switchReaders = HashMap<String, (Prefs) -> Boolean>()
     private val needsPrefs = ArrayList<View>()
@@ -125,7 +127,7 @@ class PersonalActivity : Activity() {
         }
     }
 
-    private fun hiddenAppsTitle(n: Int) = String.format(ROW_HIDDEN_APPS, n)
+    private fun hiddenAppsTitle(n: Int) = String.format(java.util.Locale.ROOT, ROW_HIDDEN_APPS, n)
 
     /** Lists the installed apps (off the main thread) and lets the driver tick the ones valet mode hides. */
     private fun chooseApps() {
@@ -302,7 +304,7 @@ class PersonalActivity : Activity() {
             paintChip(chip, false)
             chips.add(chip to value)
             needsPrefs.add(chip)
-            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(8) })
+            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(8) })
         }
         chipGroups[key] = ChipGroup(chips, current)
         return row
@@ -360,7 +362,7 @@ class PersonalActivity : Activity() {
 
     private fun rowLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+            .apply { marginStart = dpi(20); marginEnd = dpi(20) }
 
     private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = s

@@ -14,6 +14,8 @@ import app.songhome.launcher.safety.HomeSwitch
  * on, it opens Home exactly as v0.3.0 did; off, or if anything fails, it opens Settings. Then it finishes.
  */
 class EntryActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private var routed = false
     private val timeout = Runnable { route(false) }
 

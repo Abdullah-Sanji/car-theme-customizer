@@ -28,6 +28,8 @@ import kotlinx.serialization.json.Json
  * of [Place]), [EXTRA_CARD_ID], [EXTRA_ORIENTATION]. Save returns the cleaned list; Cancel/back returns nothing.
  */
 class PlacesEditActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
 
     /** One editable row, exposed for tests. */
     inner class Row {

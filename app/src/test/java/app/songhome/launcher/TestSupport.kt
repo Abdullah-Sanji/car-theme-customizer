@@ -89,6 +89,7 @@ object TestSupport {
         app.songhome.launcher.apps.UsageCounts.resetForTest()
         app.songhome.launcher.ui.AppDrawerActivity.resetForTest()
         app.songhome.launcher.settings.Lock.resetForTest()
+        app.songhome.launcher.util.Lang.resetForTest()
     }
 
     /** Writes folders.json as the app would (test setup; the folders load from it). */

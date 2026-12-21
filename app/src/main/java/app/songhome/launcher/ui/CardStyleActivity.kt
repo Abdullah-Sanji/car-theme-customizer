@@ -32,6 +32,8 @@ import kotlinx.serialization.json.Json
  * id and orientation echoed, so Home can drop a result that arrives for another layout). Does no disk work.
  */
 class CardStyleActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private lateinit var card: Card
     private var color = ""
     private var same = true
@@ -158,7 +160,7 @@ class CardStyleActivity : Activity() {
                 setOnClickListener { color = c.key; refresh() }
             }
             swatches.add(v)
-            swRow.addView(v, LinearLayout.LayoutParams(dpi(56), dpi(56)).apply { rightMargin = dpi(8) })
+            swRow.addView(v, LinearLayout.LayoutParams(dpi(56), dpi(56)).apply { marginEnd = dpi(8) })
         }
         box.addView(swRow, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(8) })
 
@@ -208,7 +210,7 @@ class CardStyleActivity : Activity() {
         col.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(16) })
+            addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(16) })
             addView(saveButton)
         }, lp(top = 24, bottom = 32))
 
@@ -230,7 +232,7 @@ class CardStyleActivity : Activity() {
         if (seek.progress != progress) seek.progress = progress
         seek.isEnabled = !same
         seek.alpha = if (same) 0.4f else 1f
-        seekLabel.text = String.format("See-through  %d%%", if (same) globalProgress() * 10 else progress * 10)
+        seekLabel.text = String.format(java.util.Locale.ROOT, "See-through  %d%%", if (same) globalProgress() * 10 else progress * 10)
         faceChips.forEachIndexed { i, v -> styleChip(v, FACES[i] == face) }
         zoneChips.forEachIndexed { i, v -> styleChip(v, if (i == 0) zone2.isEmpty() else ClockZones.LIST[i - 1].id == zone2) }
         // The preview is the card as it will be: the real surface over the Home background.
@@ -266,7 +268,7 @@ class CardStyleActivity : Activity() {
                 setOnClickListener { onPick(i) }
             }
             into.add(c)
-            line.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(8) })
+            line.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(8) })
         }
         return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(line) }
     }
@@ -325,7 +327,7 @@ class CardStyleActivity : Activity() {
 
     private fun rowLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+            .apply { marginStart = dpi(20); marginEnd = dpi(20) }
 
     companion object {
         const val EXTRA_CARD = "app.songhome.launcher.extra.CARD"

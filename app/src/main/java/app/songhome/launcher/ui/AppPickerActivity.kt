@@ -37,6 +37,8 @@ import app.songhome.launcher.apps.ShortcutResolver
  * "package/activity" strings.
  */
 class AppPickerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
 
     val adapter = Adapter()
     lateinit var list: ListView

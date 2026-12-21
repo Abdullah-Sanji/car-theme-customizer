@@ -74,6 +74,10 @@ class ManifestTest {
         assertEquals("Song Home Settings", info.loadLabel(pm).toString())
     }
 
+    @Test fun supportsRtlIsOn() {
+        assertTrue(app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL != 0)
+    }
+
     @Test fun homeActivityHasNoHomeFilterOfItsOwnAndIsSingleTask() {
         val info = pm.getActivityInfo(ComponentName(app, HomeActivity::class.java), 0)
         assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, info.launchMode)

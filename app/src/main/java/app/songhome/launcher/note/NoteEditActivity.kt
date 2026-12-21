@@ -27,6 +27,8 @@ import app.songhome.launcher.ui.roundRect
  * The keyboard opens only when the field is tapped.
  */
 class NoteEditActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     lateinit var editText: EditText
         private set
     lateinit var counter: TextView

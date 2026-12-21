@@ -4,4 +4,13 @@
     <string name="settings_title">Song Home Settings</string>
     <string name="safe_mode_banner">Safe mode: Song Home recovered from a problem. Tap to return to normal.</string>
     <string name="music_access_label">Song Home music card</string>
+
+    <string name="lang_section">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_english">English</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_digits">Digits</string>
+    <string name="digits_western">123</string>
+    <string name="digits_arabic">١٢٣</string>
+    <string name="lang_digits_caption">Used when Song Home is in Arabic.</string>
 </resources>

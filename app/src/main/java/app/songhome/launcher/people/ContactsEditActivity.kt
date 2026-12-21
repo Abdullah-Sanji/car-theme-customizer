@@ -40,6 +40,8 @@ import kotlinx.serialization.json.Json
  * wallpaper picker's "pickPicture" mode and copied (192 x 192) off the main thread.
  */
 class ContactsEditActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
 
     /** One editable row, exposed for tests. */
     inner class Row {

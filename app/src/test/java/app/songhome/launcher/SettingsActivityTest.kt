@@ -25,6 +25,7 @@ import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.settings.PersonalActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.util.Lang
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -674,6 +675,38 @@ abstract class SettingsActivityTestBase {
         assertFalse(HomeSwitch.isOurHomeEnabled(app))
         click(a, "Clear")
         assertNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+    }
+
+    @Test fun languageChipsShown() {
+        val a = open()
+        assertNotNull(find(a, "System"))
+        assertNotNull(find(a, "English"))
+        assertNotNull(find(a, "العربية"))
+        assertNotNull(find(a, "123"))
+        assertNotNull(find(a, "١٢٣"))
+    }
+
+    @Test fun choosingArabicRecreatesInArabic() {
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).also { TestSupport.track(it) }.setup()
+        TestSupport.idleMain()
+        click(c.get(), "العربية") // Lang.save runs on Background (synchronous here), then recreate() posts to main
+        TestSupport.idleMain()
+        assertEquals(Lang.Choice.AR, Lang.choice())
+        val a = c.get() // Robolectric recreate() builds a new instance inside the controller
+        assertNotNull(find(a, "إعدادات Song Home"))
+        assertEquals(android.view.View.LAYOUT_DIRECTION_RTL, a.window.decorView.layoutDirection)
+    }
+
+    @Test fun languageSectionVisibleWhenLockedAndInValet() {
+        io { Prefs.load(app) }
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        io { Prefs.load(app) }
+        Prefs.get(app)!!.layoutLocked = true
+        Prefs.get(app)!!.valetOn = true
+        val a = open()
+        assertTrue(find(a, "العربية").isShown || find(a, "العربية").visibility == android.view.View.VISIBLE)
+        assertTrue(find(a, "English").isEnabled)
     }
 
     @Test fun homeOptionsRowOpensScreen() {

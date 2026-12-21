@@ -526,6 +526,9 @@ class Prefs private constructor(
 
         private fun changed() { synchronized(lock) { version++ } }
 
+        /** A look-level change made outside Prefs (the language): Home recreates on its next resume. */
+        fun bumpVersion() = changed()
+
         private val flagThread: Executor = Executors.newSingleThreadExecutor { r ->
             Thread(r, "songhome-flag").apply { isDaemon = true }
         }

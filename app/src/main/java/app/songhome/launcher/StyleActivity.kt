@@ -39,6 +39,8 @@ import app.songhome.launcher.ui.roundRect
  * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
 class StyleActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private class Chips(val row: String, val views: List<TextView>, val select: (Prefs) -> Int)
 
     private val chipRows = ArrayList<Chips>()
@@ -111,7 +113,7 @@ class StyleActivity : Activity() {
                 val fmt = android.text.format.DateFormat.getTimeFormat(this).apply {
                     timeZone = java.util.TimeZone.getTimeZone("GMT+03:00") // Amman, as the prayer times are
                 }
-                String.format(SUN_LINE, fmt.format(java.util.Date(sun.first)), fmt.format(java.util.Date(sun.second)))
+                String.format(java.util.Locale.ROOT, SUN_LINE, fmt.format(java.util.Date(sun.first)), fmt.format(java.util.Date(sun.second)))
             }
             Background.post { if (!isDestroyed) sunLine?.text = line }
         }
@@ -260,7 +262,7 @@ class StyleActivity : Activity() {
                 addView(text(ROW_NIGHT_PICTURE, 22f, Palette.textPrimary))
                 addView(nightStatusView)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(nightChoose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(12) })
+            addView(nightChoose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(12) })
             addView(nightRemove)
             layoutParams = rowLp().apply { topMargin = dpi(12) }
         })
@@ -269,7 +271,7 @@ class StyleActivity : Activity() {
         val same = chip(SAME_AS_DAY).apply { contentDescription = SAME_AS_DAY; setOnClickListener { pick { p -> p.nightAccent = 0 } } }
         nightSwatches.add(0 to same)
         needsPrefs.add(same)
-        sw.addView(same, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(16) })
+        sw.addView(same, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(16) })
         for (a in Prefs.ACCENTS) {
             val v = View(this).apply {
                 contentDescription = a.name
@@ -279,7 +281,7 @@ class StyleActivity : Activity() {
             }
             nightSwatches.add(a.color to v)
             needsPrefs.add(v)
-            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
+            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { marginEnd = dpi(16) })
         }
         dn.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
         col.addView(dn, lp())
@@ -319,7 +321,7 @@ class StyleActivity : Activity() {
         chips.forEach { c ->
             needsPrefs.add(c)
             line.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { rightMargin = dpi(8) })
+                .apply { marginEnd = dpi(8) })
         }
         chipRows.add(Chips(row, chips, selected))
         val box = LinearLayout(this).apply {
@@ -393,7 +395,7 @@ class StyleActivity : Activity() {
 
     private fun rowLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+            .apply { marginStart = dpi(20); marginEnd = dpi(20) }
 
     private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = s

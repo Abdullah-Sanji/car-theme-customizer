@@ -27,6 +27,8 @@ import app.songhome.launcher.ui.roundRect
  * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
 class HomeOptionsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private val switches = HashMap<String, Switch>()
     private val switchValue = HashMap<String, (Prefs) -> Boolean>()
     private val needsPrefs = ArrayList<View>()
@@ -89,7 +91,7 @@ class HomeOptionsActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val width = minOf(resources.displayMetrics.widthPixels - dpi(32), dpi(760))
         col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
-        col.addView(text(PAGES_CAPTION, 16f, Palette.textSecondary), lp(top = 0, bottom = 8).apply { leftMargin = dpi(8) })
+        col.addView(text(PAGES_CAPTION, 16f, Palette.textSecondary), lp(top = 0, bottom = 8).apply { marginStart = dpi(8) })
 
         col.addView(sectionTitle(SECTION_GESTURES), lp(top = 24, bottom = 8))
         val gestures = group()
@@ -195,7 +197,7 @@ class HomeOptionsActivity : Activity() {
             hiddenList.addView(buttonRow(text(labelCache[c] ?: c, 20f, Palette.textPrimary), BTN_SHOW) {
                 Prefs.get(this)?.let { p -> p.hiddenApps = p.hiddenApps - c }
                 showHidden()
-            }, rowLp().apply { leftMargin = 0; rightMargin = 0; topMargin = dpi(4) })
+            }, rowLp().apply { marginStart = 0; marginEnd = 0; topMargin = dpi(4) })
         }
     }
 
@@ -261,7 +263,7 @@ class HomeOptionsActivity : Activity() {
             paintChip(chip, false)
             chips.add(chip to value)
             needsPrefs.add(chip)
-            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(8) })
+            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(8) })
         }
         chipGroups.add(ChipGroup(chips, current))
         return row
@@ -279,7 +281,7 @@ class HomeOptionsActivity : Activity() {
 
     private fun rowLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+            .apply { marginStart = dpi(20); marginEnd = dpi(20) }
 
     private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = s

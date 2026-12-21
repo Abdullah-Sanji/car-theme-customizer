@@ -38,6 +38,8 @@ import java.util.concurrent.Executors
  * Save returns the same keys (the new id if a folder was chosen, else the old one).
  */
 class PhotoFrameEditActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private lateinit var status: TextView
     private lateinit var folderBox: LinearLayout
     private val chips = ArrayList<Pair<Int, TextView>>()

@@ -188,7 +188,7 @@ class PrayerCardView(
         /** "in 1 h 05 min" from 60 minutes up, else "in 7 min"; rounded up, at least 1 minute. */
         fun countdownText(nowMs: Long, atMs: Long): String {
             val mins = maxOf(1, ceil((atMs - nowMs) / 60000.0).toInt())
-            return if (mins >= 60) "in %d h %02d min".format(mins / 60, mins % 60) else "in %d min".format(mins)
+            return if (mins >= 60) "in %d h %02d min".format(java.util.Locale.ROOT, mins / 60, mins % 60) else "in %d min".format(java.util.Locale.ROOT, mins)
         }
     }
 }

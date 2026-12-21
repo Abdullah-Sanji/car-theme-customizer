@@ -35,6 +35,7 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
 import app.songhome.launcher.ui.roundRect
+import app.songhome.launcher.util.Lang
 
 /**
  * Settings: switch between BYD's home screen and Song Home, check the freeze protections, and
@@ -42,6 +43,8 @@ import app.songhome.launcher.ui.roundRect
  * Nothing here touches the disk on the main thread.
  */
 class SettingsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private lateinit var homeStatus: TextView
     private lateinit var homeMessage: TextView
     private lateinit var storageStatus: TextView
@@ -340,7 +343,7 @@ class SettingsActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val dm = resources.displayMetrics
         val width = minOf(dm.widthPixels - dpi(32), dpi(760))
-        col.addView(text("Song Home Settings", 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+        col.addView(text(getString(R.string.settings_title), 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
 
         // 1. Home screen
         col.addView(sectionTitle("Home screen"), lp(top = 24, bottom = 8))
@@ -367,6 +370,10 @@ class SettingsActivity : Activity() {
             button("Open") { startActivity(Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java)) }
         ))
         col.addView(home, lp())
+
+        // 1b. Language (not behind the prefs load, the lock or valet: it never touches layouts or the safety controls)
+        col.addView(sectionTitle(getString(R.string.lang_section)), lp(top = 24, bottom = 8))
+        col.addView(languageGroup(), lp())
 
         // 2. Protection status
         col.addView(sectionTitle("Protection status"), lp(top = 24, bottom = 8))
@@ -427,7 +434,7 @@ class SettingsActivity : Activity() {
             }
             swatches.add(p.color to v)
             needsPrefs.add(v)
-            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { rightMargin = dpi(16) })
+            sw.addView(v, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { marginEnd = dpi(16) })
         }
         look.addView(sw, rowLp().apply { topMargin = dpi(8) })
         transparencyLabel = text("", 22f, Palette.textPrimary)
@@ -471,7 +478,7 @@ class SettingsActivity : Activity() {
             hijriButtons.add(value to b)
             needsPrefs.add(b)
             adjButtons.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { leftMargin = dpi(12) })
+                .apply { marginStart = dpi(12) })
         }
         look.addView(row(HIJRI_ADJUST, null, adjButtons))
         look.addView(text(HIJRI_CAPTION, 16f, Palette.textSecondary),
@@ -499,6 +506,44 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun languageGroup(): View {
+        val g = group()
+        val choiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chosen = Lang.choice()
+        for ((c, label) in listOf(
+            Lang.Choice.SYSTEM to R.string.lang_system, Lang.Choice.EN to R.string.lang_english, Lang.Choice.AR to R.string.lang_arabic,
+        )) {
+            choiceRow.addView(langChip(getString(label), c == chosen) { chooseLanguage(c, Lang.digits()) }, chipLp())
+        }
+        g.addView(choiceRow, rowLp().apply { topMargin = dpi(16) })
+        val digitsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        digitsRow.addView(text(getString(R.string.lang_digits), 22f, Palette.textPrimary),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val d = Lang.digits()
+        for ((dg, label) in listOf(Lang.Digits.WESTERN to R.string.digits_western, Lang.Digits.ARABIC to R.string.digits_arabic)) {
+            digitsRow.addView(langChip(getString(label), dg == d) { chooseLanguage(Lang.choice(), dg) }, chipLp())
+        }
+        g.addView(digitsRow, rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(4) })
+        g.addView(text(getString(R.string.lang_digits_caption), 16f, Palette.textSecondary),
+            rowLp().apply { bottomMargin = dpi(16) })
+        return g
+    }
+
+    private fun chipLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        .apply { marginEnd = dpi(8) }
+
+    private fun langChip(label: String, selected: Boolean, onClick: () -> Unit) = button(label, onClick).apply {
+        textSize = 18f
+        minimumWidth = 0
+        setPadding(dpi(20), 0, dpi(20), 0)
+        styleHijriButton(this, selected)
+    }
+
+    private fun chooseLanguage(c: Lang.Choice, d: Lang.Digits) {
+        if (c == Lang.choice() && d == Lang.digits()) return
+        Lang.save(applicationContext, c, d) { if (!isDestroyed) recreate() }
+    }
+
     private fun versionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
     } catch (t: Exception) {
@@ -511,7 +556,7 @@ class SettingsActivity : Activity() {
 
     private fun rowLp() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+            .apply { marginStart = dpi(20); marginEnd = dpi(20) }
 
     private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = s
@@ -547,7 +592,7 @@ class SettingsActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(cmd, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(button("Copy") { copy(command) }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dpi(16) })
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dpi(16) })
         }
         addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dpi(8) })
@@ -566,7 +611,7 @@ class SettingsActivity : Activity() {
             addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         for (v in right) addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            .apply { leftMargin = dpi(16) })
+            .apply { marginStart = dpi(16) })
     }
 
     private fun row(label: String?, vararg right: View): View = row(label, null, *right)

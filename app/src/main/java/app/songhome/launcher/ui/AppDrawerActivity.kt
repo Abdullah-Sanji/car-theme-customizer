@@ -40,6 +40,8 @@ import app.songhome.launcher.settings.Valet
  * left out. Tap launches (a folder opens its panel), long-press opens a small menu (hide, folders, rename), Back closes.
  */
 class AppDrawerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
 
     lateinit var grid: GridView
         private set

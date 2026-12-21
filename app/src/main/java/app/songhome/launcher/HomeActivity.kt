@@ -77,6 +77,8 @@ enum class StartupState { PENDING, NORMAL, SAFE_MODE }
  * disabled (start, resume, our own package changed, hand-back verdict) this activity leaves at once.
  */
 class HomeActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     var startupState: StartupState = StartupState.PENDING
         private set
 

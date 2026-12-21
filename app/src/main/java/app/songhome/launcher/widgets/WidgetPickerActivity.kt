@@ -25,6 +25,8 @@ import app.songhome.launcher.ui.roundRect
  * never applied to the other orientation.
  */
 class WidgetPickerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     private lateinit var list: LinearLayout
     private lateinit var empty: TextView
     private val rows = ArrayList<View>()
@@ -123,7 +125,7 @@ class WidgetPickerActivity : Activity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
-        addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dpi(24) })
+        addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dpi(24) })
         setOnClickListener { choose(p) }
     }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Song Home</string>
+    <string name="settings_title">إعدادات Song Home</string>
+    <string name="safe_mode_banner">الوضع الآمن: تعافى Song Home من مشكلة. اضغط للعودة إلى الوضع العادي.</string>
+    <string name="music_access_label">بطاقة الموسيقى في Song Home</string>
+
+    <string name="lang_section">اللغة</string>
+    <string name="lang_system">لغة النظام</string>
+    <string name="lang_english">English</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_digits">الأرقام</string>
+    <string name="digits_western">123</string>
+    <string name="digits_arabic">١٢٣</string>
+    <string name="lang_digits_caption">تُستخدم عندما تكون واجهة Song Home باللغة العربية.</string>
+</resources>

@@ -34,7 +34,7 @@ object SlideImporter {
         for ((i, src) in candidates.withIndex()) {
             if (!isCurrent()) throw WallpaperCancelledException()
             if (saved >= maxCount) break
-            if (convert(src, File(destTmp, "slide-%02d.jpg".format(saved)), maxSide)) saved++
+            if (convert(src, File(destTmp, "slide-%02d.jpg".format(java.util.Locale.ROOT, saved)), maxSide)) saved++
             progress(i + 1, candidates.size)
         }
         return saved

@@ -26,6 +26,8 @@ import java.io.File
  * supersedes it. The wallpaper is recorded only by the install itself, once its choice is still current.
  */
 class WallpaperPickerActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(app.songhome.launcher.util.Lang.wrap(base))
+
     lateinit var list: ListView
         private set
     private lateinit var status: TextView
