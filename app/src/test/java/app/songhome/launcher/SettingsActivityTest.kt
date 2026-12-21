@@ -1,6 +1,9 @@
 package app.songhome.launcher
 
 import app.songhome.launcher.widgets.Widgets
+import app.songhome.launcher.home.Conditions
+import app.songhome.launcher.home.HomeButtonGate
+import app.songhome.launcher.home.HomeTarget
 import android.Manifest
 import android.app.Application
 import android.content.ComponentName
@@ -63,6 +66,7 @@ abstract class SettingsActivityTestBase {
         RescueScanner.factory = { RescueScanner() }
         SettingsActivity.homeResolver = realResolver
         SettingsActivity.clipboardWriter = realWriter
+        HomeButtonGate.resetForTest()
         io { SafetyLog.forContext(app).clear() }
     }
 
@@ -599,6 +603,149 @@ abstract class SettingsActivityTestBase {
         click(a, "Clear")
         assertNotNull(find(a, "0 in the last 10 minutes, 0 in total"))
         assertEquals(emptyList<SafetyEvent>(), io { SafetyLog.forContext(app).events() })
+    }
+
+    // ---- v0.9 Home button ---------------------------------------------------------------------
+    private val hbGate = HomeButtonGate
+    private fun secureA11y(): String? = Settings.Secure.getString(app.contentResolver, "enabled_accessibility_services")
+
+    private fun addHome(pkg: String, cls: String) {
+        val cn = ComponentName(pkg, cls)
+        val info = android.content.pm.ActivityInfo().apply {
+            packageName = pkg; name = cls; enabled = true
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg; enabled = true }
+        }
+        val spm = shadowOf(app.packageManager)
+        spm.addOrUpdateActivity(info)
+        spm.addIntentFilterForActivity(cn, android.content.IntentFilter(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT)
+        })
+    }
+
+    private fun hbStatus(a: SettingsActivity): String = a.getString(R.string.hb_status_no_access).let { _ ->
+        val ids = listOf(R.string.hb_status_no_access, R.string.hb_status_paused, R.string.hb_status_not_home,
+            R.string.hb_status_safe_mode, R.string.hb_status_no_byd)
+        val all = texts(a.window.decorView).map { it.text.toString() }
+        all.firstOrNull { t -> ids.any { t == a.getString(it) } || t.startsWith("Ready.") } ?: "<none> $all"
+    }
+
+    @Test fun homeButtonRowShownAndOffByDefault() {
+        val a = open()
+        val title = find(a, "Home button opens Song Home")
+        assertNotNull(title)
+        val sw = texts(a.window.decorView).filterIsInstance<android.widget.Switch>().first { it.text.toString() == "Home button opens Song Home" }
+        assertFalse(sw.isChecked)
+        assertNotNull(findContaining(a, "Needs accessibility access"))
+    }
+
+    @Test fun toggleStoresPref() {
+        val a = open()
+        val sw = texts(a.window.decorView).filterIsInstance<android.widget.Switch>().first { it.text.toString() == "Home button opens Song Home" }
+        val v0 = Prefs.version
+        sw.performClick(); TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.homeButtonRedirect)
+        sw.performClick(); TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.homeButtonRedirect)
+        assertEquals(v0, Prefs.version)
+    }
+
+    @Test fun statusNoAccessWhenServiceNotConnected() {
+        hbGate.connected = false
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_no_access), hbStatus(a))
+    }
+
+    @Test fun statusReadyShowsDetectedLauncher() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        addHome("com.android.launcher3", "com.android.launcher3.Launcher")
+        val a = open()
+        assertTrue(hbStatus(a), hbStatus(a).contains("com.android.launcher3"))
+        assertTrue(hbStatus(a).startsWith("Ready."))
+    }
+
+    @Test fun statusNoBydWhenNoTarget() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_no_byd), hbStatus(a))
+    }
+
+    @Test fun statusNotHomeAfterHandBack() {
+        hbGate.connected = true
+        HomeSwitch.handBackToByd(app, "x")
+        SettingsActivity.homeResolver = { "com.byd.launcher" }
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_not_home), hbStatus(a))
+    }
+
+    @Test fun statusSafeModeWithOneEvent() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        io { SafetyLog.forContext(app).record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000)) }
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_safe_mode), hbStatus(a))
+    }
+
+    @Test fun statusPausedWhileBackedOff() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        var now = 1_000_000L
+        hbGate.clock = { now }
+        val p = hbGate.policy
+        p.targets = setOf(HomeTarget("com.byd.l", setOf("com.byd.l.Main")))
+        p.onWindowStateChanged("com.maps", "com.maps.Main", now - 10)
+        val g = p.onWindowStateChanged("com.byd.l", "com.byd.l.Main", now)
+        assertTrue(p.shouldRedirect(g, now + 400, Conditions(true, true, true, true)))
+        p.onWindowStateChanged("com.maps", "com.maps.Main", now + 500)
+        p.onWindowStateChanged("com.byd.l", "com.byd.l.Main", now + 1000) // fights back within FIGHT_MS
+        assertTrue(p.backedOff(now + 1100))
+        now += 1100
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_paused), hbStatus(a))
+    }
+
+    @Test fun openAccessibilitySettingsStartsIntent() {
+        val a = open()
+        click(a, "Open accessibility settings")
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(a).nextStartedActivity.action)
+        assertNull(secureA11y())
+    }
+
+    @Test fun openAccessibilityBlockedShowsHint() {
+        val a = open()
+        val hint = a.getString(R.string.hb_blocked)
+        assertFalse(shown(find(a, hint)))
+        shadowOf(app).checkActivities(true)
+        click(a, "Open accessibility settings")
+        assertTrue(shown(find(a, hint)))
+    }
+
+    @Test fun adbCommandsShownWithCopy() {
+        val a = open()
+        val h = HomeButtonGate
+        for (c in listOf(h.ADB_A11Y_CHECK, h.ADB_A11Y_ON, h.ADB_A11Y_ENABLE, h.ADB_A11Y_OFF)) {
+            assertTrue(c, shown(find(a, c)))
+        }
+        assertNotNull(findContaining(a, "keep it"))
+        for (c in listOf(h.ADB_A11Y_ON, h.ADB_A11Y_CHECK, h.ADB_A11Y_OFF)) {
+            copyNextTo(a, c).performClick()
+            TestSupport.idleMain()
+            assertEquals(c, clip().toString())
+            assertEquals("Copied", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        }
+        assertNull(secureA11y())
+    }
+
+    @Test fun settingsNeverTouchesSecureSettings() {
+        Settings.Secure.putString(app.contentResolver, "enabled_accessibility_services", "x/y")
+        val a = open()
+        val sw = texts(a.window.decorView).filterIsInstance<android.widget.Switch>().first { it.text.toString() == "Home button opens Song Home" }
+        sw.performClick(); TestSupport.idleMain()
+        click(a, "Open accessibility settings")
+        copyNextTo(a, HomeButtonGate.ADB_A11Y_ON).performClick()
+        TestSupport.idleMain()
+        assertEquals("x/y", secureA11y())
     }
 
     @Test fun versionIsShown() {

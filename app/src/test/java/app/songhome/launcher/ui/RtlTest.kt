@@ -299,7 +299,7 @@ class RtlTest : RtlBase() {
         }
         val all = texts(a.window.decorView).filter { it.text.isNotEmpty() && it.width > 0 }
         val t0 = abs(all[0]).top
-        val got = all.take(18).associate {
+        val got = all.take(40).associate {
             val r = abs(it); it.text.toString().take(30).replace("\n", " ") to listOf(r.left, r.top - t0, r.right, r.bottom - t0)
         }
         for ((k, v) in GOLDEN) assertEquals(k, v, got[k])
@@ -314,10 +314,10 @@ class RtlTest : RtlBase() {
             "Pages, gestures, dock, app lis" to listOf(420, 430, 1332, 471),
             "Personal" to listOf(420, 497, 1332, 538),
             "Themes and backup" to listOf(420, 605, 1332, 646),
-            "Language" to listOf(390, 736, 1530, 777),
-            "System" to listOf(420, 813, 486, 897),
-            "English" to listOf(498, 813, 565, 897),
-            "العربية" to listOf(577, 813, 644, 897),
+            "Language" to listOf(390, 1619, 1530, 1660),
+            "System" to listOf(420, 1696, 486, 1780),
+            "English" to listOf(498, 1696, 565, 1780),
+            "العربية" to listOf(577, 1696, 644, 1780),
         )
     }
 }

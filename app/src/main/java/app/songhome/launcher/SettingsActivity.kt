@@ -24,10 +24,13 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
+import app.songhome.launcher.home.HomeButtonGate
+import app.songhome.launcher.home.OtherHomes
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
+import app.songhome.launcher.safety.Verdict
 import app.songhome.launcher.settings.HomeOptionsActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.settings.WallpaperFiles
@@ -60,6 +63,9 @@ class SettingsActivity : Activity() {
     private lateinit var transparencyLabel: TextView
     private lateinit var transparencyBar: SeekBar
     private lateinit var smootherSwitch: Switch
+    private lateinit var homeButtonSwitch: Switch
+    private lateinit var homeButtonStatus: TextView
+    private lateinit var homeButtonBlocked: TextView
     private lateinit var hijriSwitch: Switch
     private val hijriButtons = ArrayList<Pair<Int, TextView>>()
     private val swatches = ArrayList<Pair<Int, View>>()
@@ -94,6 +100,7 @@ class SettingsActivity : Activity() {
             }
             setPrefsControls(true)
             refreshLook()
+            refreshHomeButton()
         }
     }
 
@@ -149,6 +156,7 @@ class SettingsActivity : Activity() {
         refreshMusic()
         refreshLog()
         refreshLook()
+        refreshHomeButton()
     }
 
     private enum class HomeState { CHECKING, FAILED, IS_HOME, OFF, NOT_CHOSEN }
@@ -163,6 +171,30 @@ class SettingsActivity : Activity() {
                 else -> HomeState.NOT_CHOSEN
             }
             Background.post { if (!isDestroyed) showHomeState(state) }
+        }
+    }
+
+    /** Switch from the pref (main thread, memory only); status line computed off the main thread. */
+    private fun refreshHomeButton() {
+        homeButtonSwitch.isChecked = Prefs.get(this)?.homeButtonRedirect == true
+        val ctx = applicationContext
+        Background.run(onError = { if (!isDestroyed) homeButtonStatus.text = "" }) {
+            val (res, pkg) = homeButtonStatus(ctx)
+            Background.post {
+                if (isDestroyed) return@post
+                homeButtonStatus.text = if (pkg == null) getString(res) else getString(res, Lang.ltr(this, pkg))
+            }
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            homeButtonBlocked.visibility = View.GONE
+        } catch (e: ActivityNotFoundException) {
+            homeButtonBlocked.visibility = View.VISIBLE
+        } catch (e: SecurityException) {
+            homeButtonBlocked.visibility = View.VISIBLE
         }
     }
 
@@ -371,6 +403,18 @@ class SettingsActivity : Activity() {
             getString(R.string.set_share_row), getString(R.string.set_share_sub),
             button(getString(R.string.btn_open)) { startActivity(Intent(this, app.songhome.launcher.share.ShareActivity::class.java)) }
         ))
+        home.addView(homeButtonSwitch(), rowLp().apply { topMargin = dpi(12) })
+        home.addView(text(getString(R.string.hb_sub), 16f, Palette.textSecondary), rowLp())
+        homeButtonStatus = text("", 18f, Palette.textPrimary)
+        home.addView(homeButtonStatus, rowLp().apply { topMargin = dpi(8) })
+        home.addView(row(null, button(getString(R.string.hb_open_access)) { openAccessibilitySettings() }), rowLp())
+        homeButtonBlocked = text(getString(R.string.hb_blocked), 16f, Palette.textPrimary).apply { visibility = View.GONE }
+        home.addView(homeButtonBlocked, rowLp())
+        home.addView(adbHint(getString(R.string.hb_adb_check), HomeButtonGate.ADB_A11Y_CHECK), rowLp().apply { topMargin = dpi(8) })
+        home.addView(adbHint("", HomeButtonGate.ADB_A11Y_ON), rowLp())
+        home.addView(adbHint("", HomeButtonGate.ADB_A11Y_ENABLE), rowLp())
+        home.addView(text(getString(R.string.hb_adb_append, Lang.ltr(this, HB_SERVICE)), 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(8) })
+        home.addView(adbHint(getString(R.string.hb_adb_off), HomeButtonGate.ADB_A11Y_OFF), rowLp().apply { bottomMargin = dpi(16) })
         col.addView(home, lp())
 
         // 1b. Language (not behind the prefs load, the lock or valet: it never touches layouts or the safety controls)
@@ -506,6 +550,22 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun homeButtonSwitch(): View {
+        homeButtonSwitch = Switch(this).apply {
+            text = getString(R.string.hb_title)
+            textSize = 22f
+            setTextColor(Palette.textPrimary)
+            minHeight = dpi(72)
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
+            )
+            // A pref write only (no version bump, no look rebuild); refreshHomeButton sets isChecked (a no-op when unchanged).
+            setOnCheckedChangeListener { _, on -> Prefs.get(this@SettingsActivity)?.homeButtonRedirect = on; refreshHomeButton() }
+        }
+        needsPrefs.add(homeButtonSwitch)
+        return homeButtonSwitch
+    }
+
     private fun languageGroup(): View {
         val g = group()
         val choiceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -594,7 +654,7 @@ class SettingsActivity : Activity() {
     /** Caption, then the command (selectable, monospace) with a Copy button beside it. */
     private fun adbHint(caption: String, command: String): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(caption, 16f, Palette.textSecondary))
+        if (caption.isNotEmpty()) addView(text(caption, 16f, Palette.textSecondary))
         val cmd = ltrCommand(command)
         val line = LinearLayout(this@SettingsActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -687,6 +747,24 @@ class SettingsActivity : Activity() {
         val COPIED = R.string.copied
         val COPY_FAILED = R.string.copy_failed
         private val PROBLEM = 0xFFFF5A5F.toInt()
+
+        private const val HB_SERVICE = "app.songhome.launcher/app.songhome.launcher.home.HomeButtonService"
+
+        /**
+         * Status line for the Home button (Background only: binder and disk). No Settings.Secure: the service reports itself
+         * through [HomeButtonGate.connected]. Pair of string id and the detected BYD package for `hb_status_ready`.
+         */
+        internal fun homeButtonStatus(ctx: Context): Pair<Int, String?> {
+            val gate = HomeButtonGate
+            return when {
+                !gate.connected -> R.string.hb_status_no_access to null
+                gate.policy.backedOff(gate.clock()) -> R.string.hb_status_paused to null
+                !HomeSwitch.isOurHomeEnabled(ctx) || homeResolver(ctx) != ctx.packageName -> R.string.hb_status_not_home to null
+                SafetyPolicy.verdict(SafetyLog.forContext(ctx).events(), System.currentTimeMillis()) != Verdict.NORMAL ->
+                    R.string.hb_status_safe_mode to null
+                else -> OtherHomes.find(ctx).firstOrNull()?.let { R.string.hb_status_ready to it.pkg } ?: (R.string.hb_status_no_byd to null)
+            }
+        }
 
         /** Writes the clipboard (runs off the main thread). Test seam. */
         @Volatile

@@ -2,6 +2,7 @@ package app.songhome.launcher
 
 import android.app.Activity
 import android.app.Application
+import app.songhome.launcher.home.HomeButtonGate
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -106,6 +107,22 @@ class ArabicScreensTest {
         TestSupport.idleMain()
         val all = texts(a.window.decorView).map { it.text.toString() }
         for (s in listOf("المظهر", "الخلفية", "حالة الحماية", "الشاشة الرئيسية", "اختيار خلفية")) assertTrue("$s in $all", s in all)
+        TestSupport.reset()
+    }
+
+    @Test fun homeButtonSectionInArabic() {
+        setLanguage("ar")
+        val a = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        TestSupport.idleMain()
+        val all = texts(a.window.decorView)
+        val strs = all.map { it.text.toString() }
+        for (s in listOf("زر الرئيسية يفتح Song Home", "فتح إعدادات تسهيلات الاستخدام")) assertTrue("$s in $strs", s in strs)
+        val h = HomeButtonGate
+        for (c in listOf(h.ADB_A11Y_CHECK, h.ADB_A11Y_ON, h.ADB_A11Y_ENABLE, h.ADB_A11Y_OFF)) {
+            val v = all.first { it.text.toString() == c }
+            assertEquals(View.LAYOUT_DIRECTION_LTR, v.layoutDirection)
+            assertEquals(View.TEXT_DIRECTION_LTR, v.textDirection)
+        }
         TestSupport.reset()
     }
 
