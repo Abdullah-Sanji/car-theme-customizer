@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
 import org.junit.Test
@@ -187,5 +188,15 @@ class ManifestTest {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.settings.HomeOptionsActivity"), 0)
         assertFalse(info.exported)
         assertEquals("app.songhome.launcher.settings", info.taskAffinity)
+    }
+
+    @Test fun pinResetAliasDisabledNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.PinReset"), PackageManager.MATCH_DISABLED_COMPONENTS)
+        assertFalse(info.enabled)
+        assertFalse(info.exported)
+        assertEquals("app.songhome.launcher.SettingsActivity", info.targetActivity)
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        val block = Regex("<activity-alias[^>]*PinReset[^>]*?(/>|>.*?</activity-alias>)", RegexOption.DOT_MATCHES_ALL).find(xml)!!.value
+        assertFalse(block.contains("intent-filter"))
     }
 }

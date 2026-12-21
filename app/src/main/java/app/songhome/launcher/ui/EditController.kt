@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import android.os.SystemClock
 import android.widget.Toast
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.ui.cards.CardView
@@ -101,6 +102,19 @@ class EditController(
 
     /** Quick options (long-press a card, no edit mode) are on; Home sets this from the prefs. */
     var quickOptionsEnabled: () -> Boolean = { false }
+
+    /** The layout lock is on (Home sets this from [app.songhome.launcher.settings.Lock]): no edit mode, no quick options. */
+    var isLocked: () -> Boolean = { false }
+
+    private var lockedToastAt = Long.MIN_VALUE
+
+    /** "Layout is locked" — at most once per [LOCKED_TOAST_GAP_MS]. */
+    private fun toastLocked() {
+        val t = SystemClock.uptimeMillis()
+        if (lockedToastAt != Long.MIN_VALUE && t - lockedToastAt < LOCKED_TOAST_GAP_MS) return
+        lockedToastAt = t
+        Toast.makeText(activity, LOCKED, Toast.LENGTH_SHORT).show()
+    }
 
     /** Called when edit mode is entered (Home clears the dim layer). */
     var onEnter: (() -> Unit)? = null
@@ -191,6 +205,7 @@ class EditController(
 
     fun enter() {
         if (editing || layout == null) return
+        if (isLocked()) { toastLocked(); return }
         dismissQuick()
         editing = true
         onEnter?.invoke()
@@ -242,6 +257,7 @@ class EditController(
     /** Any picker result has been delivered by now (it comes before onResume); never stay locked out of it. */
     fun onResume() {
         pickerOpen = false
+        if (editing && isLocked()) exit() // locked from Settings while we were away
     }
 
     fun onStop() {
@@ -1007,6 +1023,7 @@ class EditController(
         private val fire = Runnable {
             if (!editing && layout != null) {
                 fired = true
+                if (isLocked()) { toastLocked(); return@Runnable }
                 val card = if (quickOptionsEnabled()) cardAt(x, y) else null
                 if (card != null) showQuick(card, x, y) else enter()
             }
@@ -1202,6 +1219,8 @@ class EditController(
 
     companion object {
         const val LONG_PRESS_MS = 600L
+        const val LOCKED = "Layout is locked — unlock it in Song Home settings"
+        private const val LOCKED_TOAST_GAP_MS = 10_000L
         const val SNAP_MS = 150L
         const val REQ_SHORTCUTS = 0x5401
         const val REQ_DOCK = 0x5402

@@ -212,6 +212,9 @@ class HomeActivity : Activity() {
             return
         }
 
+        // PIN recovery: `pm enable …/.PinReset` from Remote ADB Shell clears the lock (off the main thread).
+        Background.run { app.songhome.launcher.settings.Lock.checkResetBlocking(ctx) }
+
         setContentView(R.layout.activity_home)
         banner = findViewById(R.id.safe_banner)
         videoView = findViewById(R.id.video_wallpaper)
@@ -385,6 +388,7 @@ class HomeActivity : Activity() {
         editController = edit
         edit.onExit = { checkPhase() }
         edit.onEnter = { hideDim() }
+        edit.isLocked = { app.songhome.launcher.settings.Lock.isLocked(ctx) }
         edit.quickOptionsEnabled = { Prefs.get(ctx)?.cardQuickOptions == true }
         // Opt-in gestures, chained after the edit long-press on every grid (see EditController.newGrid).
         val gestures = HomeGestures(

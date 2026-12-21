@@ -592,4 +592,19 @@ class PrefsTest {
         io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("hiddenApps", "x").commit() }
         assertTrue(io { Prefs.load(app) }.hiddenApps.isEmpty())
     }
+
+    @Test fun lockDefaultsUnlocked() {
+        val p = io { Prefs.load(app) }
+        assertFalse(p.layoutLocked)
+        assertEquals("", p.lockPinHash)
+        assertEquals("", p.lockPinSalt)
+        assertFalse(p.hasPin)
+        val v0 = Prefs.version
+        p.layoutLocked = true
+        assertTrue(Prefs.version > v0)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("layoutLocked", "yes").putInt("lockPinHash", 1).commit() }
+        val q = io { Prefs.load(app) }
+        assertFalse(q.layoutLocked)
+        assertEquals("", q.lockPinHash)
+    }
 }

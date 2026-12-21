@@ -108,6 +108,14 @@
             android:taskAffinity="${applicationId}.settings"
             android:theme="@style/Theme.SongHome.Drawer" />
 
+        <!-- PIN recovery: disabled; `pm enable app.songhome.launcher/.PinReset` from Remote ADB Shell makes Song Home
+             clear the lock and the PIN, then disable this again. Not exported, no intent filter. -->
+        <activity-alias
+            android:name=".PinReset"
+            android:enabled="false"
+            android:exported="false"
+            android:targetActivity=".SettingsActivity" />
+
         <activity
             android:name=".ui.CardStyleActivity"
             android:exported="false"

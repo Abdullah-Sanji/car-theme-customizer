@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import app.songhome.launcher.Background
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.UsageCounts
@@ -21,7 +22,7 @@ import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.roundRect
 
 /**
- * Settings → Home screen options: gestures, dock and the app list (sort, hidden apps, launch counts); lock arrives in a later task. Every control
+ * Settings → Home screen options: gestures, dock and the app list (sort, hidden apps, launch counts) and the lock (with an optional PIN that guards only that section). Every control
  * writes its [Prefs] value at once; Home picks the change up when it resumes. Controls stay disabled until the
  * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
@@ -41,6 +42,7 @@ class HomeOptionsActivity : Activity() {
         Prefs.whenLoaded(this) {
             if (isDestroyed) return@whenLoaded
             setPrefsControls(true)
+            prefsReady = true
             refresh()
         }
     }
@@ -64,6 +66,7 @@ class HomeOptionsActivity : Activity() {
             val want = switchValue.getValue(row)(p)
             if (sw.isChecked != want) sw.isChecked = want
         }
+        applyLockState()
     }
 
     /** The chip labelled [label] under the "App slots" / "Dock position (portrait)" rows (tests). */
@@ -121,6 +124,21 @@ class HomeOptionsActivity : Activity() {
         appList.addView(buttonRow(text(ROW_CLEAR, 22f, Palette.textPrimary), BTN_CLEAR) { UsageCounts.clear(this) }, rowLp().apply { topMargin = dpi(8) })
         appList.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
         col.addView(appList, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
+        col.addView(sectionTitle(SECTION_LOCK), lp(top = 0, bottom = 8))
+        val lockGroup = group()
+        lockGroup.addView(switchRow(ROW_LOCK, { it.layoutLocked }) { p, on -> p.layoutLocked = on })
+        needsPrefs.remove(switches.getValue(ROW_LOCK)) // enabled by applyLockState instead
+        lockGroup.addView(text(LOCK_CAPTION, 16f, Palette.textSecondary), rowLp())
+        lockGroup.addView(lockButton(BTN_SET_PIN) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
+        lockGroup.addView(lockButton(BTN_CHANGE_PIN) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
+        lockGroup.addView(lockButton(BTN_REMOVE_PIN) { Lock.clearPin(this); pinUnlocked = false; refresh() })
+        lockGroup.addView(lockButton(BTN_UNLOCK) {
+            PinDialog.show(this, PinDialog.Mode.ENTER) { pin -> if (pin != null) pinUnlocked = true; refresh() }
+        })
+        lockGroup.addView(View(this), LinearLayout.LayoutParams(1, dpi(12)))
+        col.addView(lockGroup, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
         val holder = FrameLayout(this)
@@ -262,6 +280,64 @@ class HomeOptionsActivity : Activity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
+    // ---- lock ----------------------------------------------------------------------------------------------
+
+    private val lockButtons = LinkedHashMap<String, TextView>()
+    private var prefsReady = false
+    private var pinUnlocked = false
+
+    private fun lockButton(label: String, onClick: () -> Unit): View {
+        val b = TextView(this).apply {
+            text = label
+            textSize = 20f
+            gravity = Gravity.CENTER
+            minHeight = dpi(64)
+            setPadding(dpi(20), 0, dpi(20), 0)
+            isClickable = true
+            setTextColor(Palette.textPrimary)
+            background = roundRect(Palette.placeholder, dpi(20).toFloat())
+            setOnClickListener { onClick() }
+        }
+        lockButtons[label] = b
+        return b.also { it.layoutParams = rowLp().apply { topMargin = dpi(8) } }
+    }
+
+    /** With a PIN set, the Lock rows stay disabled until "Unlock settings" has been answered. Only this section is behind the PIN. */
+    private fun applyLockState() {
+        val p = Prefs.get(this)
+        val hasPin = p?.hasPin == true
+        val open = prefsReady && (!hasPin || pinUnlocked)
+        switches[ROW_LOCK]?.let { it.isEnabled = open; it.alpha = if (open) 1f else 0.4f }
+        fun show(label: String, visible: Boolean, enabled: Boolean) {
+            val b = lockButtons[label] ?: return
+            b.visibility = if (visible) View.VISIBLE else View.GONE
+            b.isEnabled = enabled
+            b.alpha = if (enabled) 1f else 0.4f
+        }
+        show(BTN_SET_PIN, !hasPin, prefsReady)
+        show(BTN_CHANGE_PIN, hasPin, open)
+        show(BTN_REMOVE_PIN, hasPin, open)
+        show(BTN_UNLOCK, hasPin && !pinUnlocked, prefsReady)
+    }
+
+    /** `.PinReset` enabled from Remote ADB Shell: Lock clears the lock and the PIN (off main); say so. */
+    private fun checkPinReset() {
+        val app = applicationContext
+        Background.run {
+            if (Lock.checkResetBlocking(app)) Background.post {
+                if (isDestroyed) return@post
+                pinUnlocked = false
+                Toast.makeText(this, PinDialog.CLEARED, Toast.LENGTH_LONG).show()
+                refresh()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkPinReset()
+    }
+
     private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
 
     private fun group() = LinearLayout(this).apply {
@@ -291,5 +367,12 @@ class HomeOptionsActivity : Activity() {
         const val BTN_SHOW = "Show"
         const val ROW_CLEAR = "Clear launch counts"
         const val BTN_CLEAR = "Clear"
+        const val SECTION_LOCK = "Lock"
+        const val ROW_LOCK = "Lock layout"
+        const val LOCK_CAPTION = "Stops edit mode and long-press menus. Settings and \"Use BYD home screen\" always work."
+        const val BTN_SET_PIN = "Set PIN…"
+        const val BTN_CHANGE_PIN = "Change PIN…"
+        const val BTN_REMOVE_PIN = "Remove PIN"
+        const val BTN_UNLOCK = "Unlock settings"
     }
 }

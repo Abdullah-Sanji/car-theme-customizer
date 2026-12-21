@@ -322,6 +322,24 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         get() = HashSet(sp.safeStringSet(KEY_HIDDEN_APPS))
         set(v) = putOption { putStringSet(KEY_HIDDEN_APPS, HashSet(v)) }
 
+    // ---- lock (v0.6) ----
+
+    /** Layout lock: no edit mode, no long-press menus. Never gates Settings safety controls or hand-back. */
+    var layoutLocked: Boolean
+        get() = sp.safeBoolean(KEY_LAYOUT_LOCKED, false)
+        set(v) = putOption { putBoolean(KEY_LAYOUT_LOCKED, v) }
+
+    /** Base64 PBKDF2 hash of the PIN, or "" (see [Lock]). */
+    internal var lockPinHash: String
+        get() = sp.safeString(KEY_LOCK_PIN_HASH, "") ?: ""
+        set(v) = putOption { putString(KEY_LOCK_PIN_HASH, v) }
+
+    internal var lockPinSalt: String
+        get() = sp.safeString(KEY_LOCK_PIN_SALT, "") ?: ""
+        set(v) = putOption { putString(KEY_LOCK_PIN_SALT, v) }
+
+    val hasPin: Boolean get() = lockPinHash.isNotEmpty() && lockPinSalt.isNotEmpty()
+
     private inline fun putOption(block: SharedPreferences.Editor.() -> Unit) {
         sp.edit().apply(block).apply()
         changed()
@@ -380,6 +398,9 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val DEFAULT_DOCK_SLOTS = 6
         private const val KEY_APP_SORT = "appSort"
         private const val KEY_HIDDEN_APPS = "hiddenApps"
+        private const val KEY_LAYOUT_LOCKED = "layoutLocked"
+        private const val KEY_LOCK_PIN_HASH = "lockPinHash"
+        private const val KEY_LOCK_PIN_SALT = "lockPinSalt"
         const val SORT_AZ = "az"
         const val SORT_USED = "used"
         const val DOCK_BOTTOM = "bottom"

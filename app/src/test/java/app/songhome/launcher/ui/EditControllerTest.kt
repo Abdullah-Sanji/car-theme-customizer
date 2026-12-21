@@ -1628,6 +1628,47 @@ class EditControllerTest {
         assertNull(edit.quickMenu)
     }
 
+    // ---- layout lock ----------------------------------------------------------------------------------
+
+    private fun lockOn() { Prefs.get(app)!!.layoutLocked = true }
+
+    @Test fun lockedBlocksEditModeAndQuickOptions() {
+        start()
+        quickOn()
+        lockOn()
+        press(grid.viewFor("music")!!, 700)
+        assertFalse(edit.editing)
+        assertNull(edit.quickMenu)
+        assertEquals(EditController.LOCKED, ShadowToast.getTextOfLatestToast())
+        assertEquals(1, ShadowToast.shownToastCount())
+        press(dock, 700)
+        assertFalse(edit.editing)
+        assertEquals(1, ShadowToast.shownToastCount()) // once within 10 s
+        idleFor(10_500)
+        press(dock, 700)
+        assertFalse(edit.editing)
+        assertEquals(2, ShadowToast.shownToastCount())
+        edit.enter()
+        assertFalse(edit.editing)
+    }
+
+    @Test fun lockTurnedOnLeavesEditOnResume() {
+        start()
+        enterEdit()
+        lockOn()
+        edit.onResume()
+        assertFalse(edit.editing)
+    }
+
+    @Test fun lockedStillSwipesPages() {
+        seedPages("p2aaaaaa" to seeded)
+        start()
+        lockOn()
+        edit.goToPage(1)
+        idleFor(400)
+        assertEquals(1, edit.currentPage)
+    }
+
     @Test fun longPressDockStillEntersEditWithQuickOptions() {
         start()
         quickOn()
@@ -1758,5 +1799,4 @@ class EditControllerPortraitTest {
         assertEquals(edit.layout, saved)
         assertFalse(landscapeExists)
     }
-
 }

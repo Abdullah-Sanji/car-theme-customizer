@@ -167,7 +167,7 @@ class AppDrawerActivity : Activity() {
     }
 
     private fun onRowLongClick(view: View?, row: Any): Boolean {
-        if (lockedCheck()) return false
+        if (lockedCheck() || app.songhome.launcher.settings.Lock.isLocked(this)) return false
         val items = ArrayList<Pair<String, () -> Unit>>()
         when (row) {
             is Folder -> {

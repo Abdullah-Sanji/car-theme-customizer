@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.Background
+import app.songhome.launcher.SettingsActivity
 import app.songhome.launcher.TestSupport
 import app.songhome.launcher.apps.UsageCounts
 import org.junit.After
@@ -48,8 +49,11 @@ class HomeOptionsActivityTest {
         if (v is TextView) listOf(v)
         else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
 
+    private var ctl: org.robolectric.android.controller.ActivityController<HomeOptionsActivity>? = null
+
     private fun open(): HomeOptionsActivity {
         val c = Robolectric.buildActivity(HomeOptionsActivity::class.java)
+        ctl = c
         TestSupport.track(c)
         c.setup()
         TestSupport.idleMain()
@@ -190,5 +194,161 @@ class HomeOptionsActivityTest {
         find(a, "Clear")[0].performClick()
         TestSupport.idleMain()
         assertTrue(io { UsageCounts.countsBlocking(app) }.isEmpty())
+    }
+
+    // ---- lock ---------------------------------------------------------------------------------------
+
+    private fun button(a: HomeOptionsActivity, label: String): TextView? =
+        texts(a.window.decorView).firstOrNull { it.text.toString() == label && it !is android.widget.Switch }
+
+    private fun visibleButton(a: HomeOptionsActivity, label: String) = button(a, label)?.takeIf { it.visibility == View.VISIBLE }
+
+    private fun click(a: HomeOptionsActivity, label: String) {
+        visibleButton(a, label)!!.performClick()
+        TestSupport.idleMain()
+    }
+
+    private fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+
+    private fun enterPin(pin: String) {
+        val d = dialog()
+        texts(d.window!!.decorView) // dialog is showing
+        fun edit(v: View): android.widget.EditText? =
+            if (v is android.widget.EditText) v
+            else if (v is ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { edit(v.getChildAt(it)) } else null
+        edit(d.window!!.decorView)!!.setText(pin)
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+    }
+
+    private fun setPinDirect(pin: String) {
+        io { Prefs.load(app) }
+        Lock.setPin(app, pin) {}
+        TestSupport.idleMain()
+    }
+
+    @Test fun lockWithoutPinIsDirect() {
+        val a = open()
+        assertTrue("Lock" in texts(a.window.decorView).map { it.text.toString() })
+        assertTrue(visibleButton(a, "Set PIN…") != null)
+        assertTrue(visibleButton(a, "Unlock settings") == null)
+        val sw = a.switchForTest("Lock layout")!!
+        assertTrue(sw.isEnabled)
+        sw.performClick()
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.layoutLocked)
+        sw.performClick()
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.layoutLocked)
+        assertTrue(texts(a.window.decorView).any { it.text.toString().startsWith("Stops edit mode and long-press menus.") })
+    }
+
+    @Test fun setPinThenSectionNeedsPin() {
+        val a = open()
+        click(a, "Set PIN…")
+        enterPin("1234")
+        assertTrue(texts(dialog().window!!.decorView).isNotEmpty() && dialog().isShowing) // asks again
+        enterPin("1234") // repeat
+        assertTrue(Prefs.get(app)!!.hasPin)
+        assertTrue(visibleButton(a, "Change PIN…") != null)
+        assertTrue(visibleButton(a, "Remove PIN") != null)
+    }
+
+    @Test fun lockSectionNeedsPinWhenSet() {
+        setPinDirect("1234")
+        val a = open()
+        assertFalse(a.switchForTest("Lock layout")!!.isEnabled)
+        assertFalse(visibleButton(a, "Change PIN…")!!.isEnabled)
+        assertFalse(visibleButton(a, "Remove PIN")!!.isEnabled)
+        assertTrue(visibleButton(a, "Unlock settings") != null)
+        // the rest of the screen is not behind the PIN
+        assertTrue(a.chipForTest("8")!!.isEnabled)
+        assertTrue(a.switchForTest("Double-tap to dim")!!.isEnabled)
+
+        click(a, "Unlock settings")
+        enterPin("4321")
+        assertTrue(texts(dialog().window!!.decorView).any { it.text.toString() == "Wrong PIN" })
+        assertFalse(a.switchForTest("Lock layout")!!.isEnabled)
+        enterPin("1234")
+        assertTrue(a.switchForTest("Lock layout")!!.isEnabled)
+        assertTrue(visibleButton(a, "Change PIN…")!!.isEnabled)
+        assertTrue(visibleButton(a, "Remove PIN")!!.isEnabled)
+        assertTrue(visibleButton(a, "Unlock settings") == null)
+
+        click(a, "Remove PIN")
+        assertFalse(Prefs.get(app)!!.hasPin)
+        assertTrue(visibleButton(a, "Set PIN…") != null)
+    }
+
+    @Test fun forgotPinShowsCommandAndCopy() {
+        setPinDirect("1234")
+        val copied = ArrayList<String>()
+        val real = SettingsActivity.clipboardWriter
+        SettingsActivity.clipboardWriter = { _, t -> copied.add(t) }
+        try {
+            val a = open()
+            click(a, "Unlock settings")
+            val d = dialog()
+            val forgot = texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }
+            forgot.performClick()
+            val all = texts(d.window!!.decorView).map { it.text.toString() }
+            assertTrue("Connect with Remote ADB Shell and run this command, then open this screen again:" in all)
+            assertTrue("pm enable app.songhome.launcher/.PinReset" in all)
+            assertEquals(Lock.RESET_COMMAND, "pm enable app.songhome.launcher/.PinReset")
+            texts(d.window!!.decorView).first { it.text.toString() == "Copy" }.performClick()
+            TestSupport.idleMain()
+            assertEquals(listOf(Lock.RESET_COMMAND), copied)
+        } finally {
+            SettingsActivity.clipboardWriter = real
+        }
+    }
+
+    @Test fun holdToClearFallbackClearsPinAfterHoldAndConfirm() {
+        setPinDirect("1234")
+        Prefs.get(app)!!.layoutLocked = true
+        val a = open()
+        click(a, "Unlock settings")
+        val d = dialog()
+        texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }.performClick()
+        val hold = texts(d.window!!.decorView).first { it.text.toString() == "Hold for 10 seconds to clear the PIN" }
+        fun touch(action: Int) {
+            val e = android.view.MotionEvent.obtain(0, 0, action, 1f, 1f, 0)
+            hold.dispatchTouchEvent(e); e.recycle()
+        }
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        looper.idleFor(java.time.Duration.ofSeconds(5))
+        touch(android.view.MotionEvent.ACTION_UP) // released early: nothing
+        looper.idleFor(java.time.Duration.ofSeconds(10))
+        assertTrue(Prefs.get(app)!!.hasPin)
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        looper.idleFor(java.time.Duration.ofSeconds(10))
+        val confirm = dialog()
+        assertTrue(texts(confirm.window!!.decorView).any { it.text.toString() == "Clear the PIN and unlock the layout?" })
+        assertTrue(Prefs.get(app)!!.hasPin) // not yet
+        confirm.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.hasPin)
+        assertFalse(Prefs.get(app)!!.layoutLocked)
+        assertTrue(a.switchForTest("Lock layout")!!.isEnabled)
+        assertEquals("PIN cleared — layout unlocked", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun resetShowsToastOnResume() {
+        setPinDirect("1234")
+        Prefs.get(app)!!.layoutLocked = true
+        val a = open()
+        assertFalse(a.switchForTest("Lock layout")!!.isEnabled)
+        app.packageManager.setComponentEnabledSetting(
+            android.content.ComponentName(app, Lock.RESET_ALIAS), android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, 0,
+        )
+        val c = ctl!!
+        c.pause().resume()
+        TestSupport.idleMain()
+        assertEquals("PIN cleared — layout unlocked", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertFalse(Prefs.get(app)!!.layoutLocked)
+        assertFalse(Prefs.get(app)!!.hasPin)
+        assertTrue(a.switchForTest("Lock layout")!!.isEnabled)
+        assertFalse(a.switchForTest("Lock layout")!!.isChecked)
     }
 }

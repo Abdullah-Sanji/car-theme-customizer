@@ -20,6 +20,7 @@ import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyEvent
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.settings.HomeOptionsActivity
+import app.songhome.launcher.settings.Lock
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
 import org.junit.After
@@ -619,6 +620,26 @@ abstract class SettingsActivityTestBase {
         open.performClick()
         TestSupport.idleMain()
         assertEquals(StyleActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+    }
+
+    @Test fun lockedSettingsSafetyControlsStillWork() {
+        io { Prefs.load(app) }
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        io { Prefs.load(app) }
+        Prefs.get(app)!!.layoutLocked = true
+        Lock.setPin(app, "1234") {}
+        TestSupport.idleMain()
+        assertTrue(Prefs.get(app)!!.hasPin)
+        val a = open()
+        assertTrue(find(a, "Use BYD home screen").isEnabled)
+        assertTrue(find(a, "Home screen options").isEnabled)
+        assertTrue(find(a, "Style").isEnabled)
+        click(a, "Use BYD home screen")
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, aliasState())
+        assertFalse(HomeSwitch.isOurHomeEnabled(app))
+        click(a, "Clear")
+        assertNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
     }
 
     @Test fun homeOptionsRowOpensScreen() {
