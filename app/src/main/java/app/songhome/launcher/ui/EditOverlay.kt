@@ -22,7 +22,7 @@ import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 
 /**
- * Edit-mode layer over the [CardGridView] (same bounds): the top bar ("+ Add card", "Done"), and for every
+ * Edit-mode layer over the [CardGridView] (same bounds): the top bar ("Pages", "Layouts", "+ Add card", "Done"), and for every
  * card a "Style" pill (top-left), a remove button (top-right), a resize handle (bottom-right) and, on shortcuts cards, "Edit apps".
  * It swallows every touch over the grid, so card content cannot be used while editing; touches that miss
  * its buttons go to [touchHandler] (card dragging). Positions come from [CardGridView.cardRect].
@@ -38,6 +38,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     val barHeight: Int = dpi(BAR_DP)
     private val touch = dpi(TOUCH_DP)
 
+    val pagesButton: TextView = pill("Pages", filled = false)
     val layoutsButton: TextView = pill("Layouts", filled = false)
     val addButton: TextView = pill("+ Add card", filled = false)
     val doneButton: TextView = pill("Done", filled = true)
@@ -52,6 +53,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(pagesButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch).apply { marginEnd = dpi(12) })
         addView(layoutsButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch).apply { marginEnd = dpi(12) })
         addView(addButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch).apply { marginEnd = dpi(12) })
         addView(doneButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, touch))

@@ -2,7 +2,7 @@ package app.songhome.launcher.widgets
 
 import app.songhome.launcher.HomeActivity
 import app.songhome.launcher.StartupState
-import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.HomePager
 import app.songhome.launcher.ui.cards.WidgetCardView
 
 /**
@@ -12,7 +12,7 @@ import app.songhome.launcher.ui.cards.WidgetCardView
  */
 class HomeWidgets(
     private val activity: HomeActivity,
-    private val grid: CardGridView,
+    private val pager: HomePager,
     private val backend: () -> WidgetBackend,
 ) {
     private var started = false
@@ -29,7 +29,7 @@ class HomeWidgets(
     }
 
     fun onDecision(state: StartupState) {
-        for (i in 0 until grid.childCount) (grid.getChildAt(i) as? WidgetCardView)?.setState(state)
+        for (grid in pager.grids) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? WidgetCardView)?.setState(state)
         if (state == StartupState.NORMAL) {
             if (started && !listening) startListening()
             WidgetCleanup.runOnce(activity, backend())
@@ -41,7 +41,7 @@ class HomeWidgets(
     /** The package [pkg] was installed, removed or updated: its widget cards ask again. */
     fun onPackageChanged(pkg: String?) {
         if (pkg == null) return
-        for (i in 0 until grid.childCount) {
+        for (grid in pager.grids) for (i in 0 until grid.childCount) {
             val v = grid.getChildAt(i) as? WidgetCardView ?: continue
             if (v.card.provider.substringBefore('/') == pkg) v.reload()
         }

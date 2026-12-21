@@ -114,8 +114,14 @@ class MusicCardView(
         updateRunning(windowVisibility = visibility)
     }
 
+    // A card on a hidden home page (INVISIBLE) stops its source and ticker.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        updateRunning()
+    }
+
     private fun updateRunning(detaching: Boolean = false, windowVisibility: Int = getWindowVisibility()) {
-        val want = !detaching && isAttachedToWindow && windowVisibility == View.VISIBLE
+        val want = !detaching && isAttachedToWindow && windowVisibility == View.VISIBLE && isShown
         if (want == running) return
         running = want
         if (want) source.start(::render) else source.stop()

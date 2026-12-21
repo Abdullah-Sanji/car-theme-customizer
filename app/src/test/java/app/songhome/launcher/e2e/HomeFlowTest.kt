@@ -475,6 +475,29 @@ abstract class HomeFlowTestBase {
     }
 
     /** Destinations + Prayer times + a (fake backend) widget in landscape: saved, restored, widget id freed. */
+
+    @Test fun pagesFlow() {
+        val a = launch()
+        val before = stored(orientation)
+        enterEdit()
+        overlay.pagesButton.performClick()
+        a.editController!!.pagesMenuItem("Add page")!!.performClick()
+        idle()
+        overlay.addButton.performClick()
+        a.editController!!.addMenuItem(CardType.CLOCK)!!.performClick()
+        idle()
+        overlay.doneButton.performClick()
+        idle()
+        ctl.recreate()
+        idle()
+        val pager = home.findViewById<app.songhome.launcher.ui.HomePager>(R.id.home_pager)
+        assertEquals(2, pager.grids.size)
+        assertEquals(View.VISIBLE, home.findViewById<View>(R.id.page_dots).visibility)
+        assertEquals(1, pager.grids[1].childCount)
+        assertTrue(pager.grids[1].getChildAt(0) is app.songhome.launcher.ui.cards.ClockCardView)
+        assertEquals(before, stored(orientation))
+    }
+
     @Test fun liveCardsFlow() {
         if (orientation == Orientation.PORTRAIT) return
         val fake = FakeWidgetBackend()

@@ -35,6 +35,8 @@ import app.songhome.launcher.settings.WallpaperFiles
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.DockView
 import app.songhome.launcher.ui.EditController
+import app.songhome.launcher.ui.HomePager
+import app.songhome.launcher.ui.PageDots
 import app.songhome.launcher.ui.EditOverlay
 import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.ui.Palette
@@ -223,7 +225,7 @@ class HomeActivity : Activity() {
         appliedAccent = Palette.accent
         appliedCardAlpha = Palette.cardAlpha
         appliedStyle = Style.signature()
-        setUpHome(ctx)
+        setUpHome(ctx, savedInstanceState?.getInt(KEY_PAGE, 0) ?: 0)
         Prefs.whenLoaded(ctx) { onPrefsLoaded(ctx) }
 
         val cached = cachedDecision
@@ -247,6 +249,7 @@ class HomeActivity : Activity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         editController?.onNewIntent() // HOME while already home
+        findViewById<HomePager>(R.id.home_pager)?.goTo(0, true) // HOME always lands on page 1
     }
 
     override fun onResume() {
@@ -342,26 +345,51 @@ class HomeActivity : Activity() {
     internal var pageSet: PageSet? = null
         private set
 
-    private fun setUpHome(ctx: Context) {
-        val grid = findViewById<CardGridView>(R.id.card_area)
+    private fun setUpHome(ctx: Context, startPage: Int) {
+        val pager = findViewById<HomePager>(R.id.home_pager)
+        val dots = findViewById<PageDots>(R.id.page_dots)
         val dock = findViewById<DockView>(R.id.dock)
         val o = orientation
-        grid.grid = GridSpec.forOrientation(o)
-        val edit = EditController(this, grid, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
+        pager.grids[0].grid = GridSpec.forOrientation(o)
+        val edit = EditController(this, pager, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
         editController = edit
         edit.onExit = { checkPhase() }
-        homeWidgets = app.songhome.launcher.widgets.HomeWidgets(this, grid) { app.songhome.launcher.widgets.Widgets.get(this) }
+        edit.onPagesChanged = { dots.set(pager.grids.size, pager.currentPage) }
+        dots.onDot = { edit.goToPage(it) }
+        // A page swipe never starts on a widget: those views keep every touch of their gesture.
+        pager.blockSwipeAt = { x, y ->
+            val g = pager.grids.getOrNull(pager.currentPage)
+            g != null && (0 until g.childCount).any {
+                val v = g.getChildAt(it)
+                v is app.songhome.launcher.ui.cards.WidgetCardView && x >= v.left && x < v.right && y >= v.top && y < v.bottom
+            }
+        }
+        homeWidgets = app.songhome.launcher.widgets.HomeWidgets(this, pager) { app.songhome.launcher.widgets.Widgets.get(this) }
         Background.run {
             val layout = LayoutSaves.latest(o)
                 ?: try { layoutLoader(ctx, o) } catch (t: Throwable) { DefaultLayouts.forOrientation(o) }
             val extras = try { pageLoader(ctx, o) } catch (t: Throwable) { PageSet(emptyList(), false) }
+            // What this process committed wins over the files (their writes may still be queued).
+            val listed = LayoutSaves.latestPages(o)
+            val onDisk = extras.pages.associate { it.id to it.layout }
+            val pages = (listed ?: extras.pages.map { it.id }).map { id ->
+                PageRef(id, LayoutSaves.latest(o, id) ?: onDisk[id] ?: HomeLayout(emptyList(), emptyList()))
+            }
             Background.post {
                 if (isFinishing || isDestroyed) return@post
-                pageSet = PageSet(listOf(PageRef(PageStore.MAIN, layout)) + extras.pages, extras.manifestOk)
-                edit.bind(layout)
+                pageSet = PageSet(listOf(PageRef(PageStore.MAIN, layout)) + pages, extras.manifestOk || listed != null)
+                edit.bindPages(pageSet!!, startPage)
             }
         }
-        registerPackageReceiver(grid, dock)
+        registerPackageReceiver(dock)
+    }
+
+    /** Every home page's grid (page 1 first). */
+    private fun allGrids(): List<CardGridView> = findViewById<HomePager>(R.id.home_pager)?.grids.orEmpty()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        findViewById<HomePager>(R.id.home_pager)?.let { outState.putInt(KEY_PAGE, it.currentPage) }
     }
 
     /**
@@ -371,10 +399,8 @@ class HomeActivity : Activity() {
     private fun onPrefsLoaded(ctx: Context) {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
-        findViewById<CardGridView>(R.id.card_area)?.let { grid ->
-            val s = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
-            for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(s)
-        }
+        val hijri = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
+        for (grid in allGrids()) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(hijri)
         if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {
             recreate()
             return
@@ -600,9 +626,7 @@ class HomeActivity : Activity() {
     private fun refreshIcons() {
         AppCatalog.get(this).invalidate(null)
         findViewById<DockView>(R.id.dock)?.refresh()
-        findViewById<CardGridView>(R.id.card_area)?.let { grid ->
-            for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
-        }
+        for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
     }
 
     // ---- day and night ------------------------------------------------------------------------------------
@@ -659,7 +683,7 @@ class HomeActivity : Activity() {
     /** Install/uninstall/update: re-resolve the dock and shortcut cards so a removed app's tile disappears. */
     // Export flags don't exist on API 29; package broadcasts come from the system.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    private fun registerPackageReceiver(grid: CardGridView, dock: DockView) {
+    private fun registerPackageReceiver(dock: DockView) {
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val pkg = i.data?.schemeSpecificPart
@@ -669,7 +693,7 @@ class HomeActivity : Activity() {
                 if (packChanged) IconPacks.drop(pkg!!) // before the refresh, so no pack icon is reused
                 AppCatalog.get(c).invalidate(if (packChanged) null else pkg)
                 dock.refresh()
-                for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+                for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
                 homeWidgets?.onPackageChanged(pkg)
                 if (packChanged && !safeMode) IconPacks.ensureLoaded(c, pkg!!) { if (!isFinishing && !isDestroyed) refreshIcons() }
             }
@@ -724,6 +748,7 @@ class HomeActivity : Activity() {
 
     companion object {
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
+        const val KEY_PAGE = "page"
         /** The day/night check runs this long after sunrise or sunset. */
         private const val PHASE_SLACK_MS = 1_000L
 

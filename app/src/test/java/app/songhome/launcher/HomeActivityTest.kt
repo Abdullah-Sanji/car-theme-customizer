@@ -23,10 +23,12 @@ import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.layout.DefaultLayouts
 import app.songhome.launcher.layout.GridSpec
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.ui.AppDrawerActivity
 import app.songhome.launcher.ui.CardGridView
 import app.songhome.launcher.ui.DockView
+import app.songhome.launcher.ui.HomePager
 import app.songhome.launcher.ui.cards.ClockCardView
 import app.songhome.launcher.ui.cards.MusicCardView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
@@ -61,6 +63,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -426,6 +429,71 @@ abstract class HomeActivityTestBase {
             assertTrue("card $i inside grid", c.left >= 24 && c.top >= 24 && c.right <= grid.width - 24 && c.bottom <= grid.height - 24)
             assertTrue(c.width > 0 && c.height > 0)
         }
+    }
+
+
+    // ---- pages --------------------------------------------------------------------------------------
+
+    private val pageIds = listOf("pagetwo1", "pagethr1")
+    private fun seedPages(o: Orientation, n: Int) = io {
+        val ps = PageStore(File(app.filesDir, "layouts"))
+        val ids = pageIds.take(n)
+        for (id in ids) ps.savePage(o, id, HomeLayout(listOf(Card("m$id", CardType.MUSIC, 0, 0, 2, 2)), emptyList()))
+        ps.saveManifest(o, ids)
+    }
+
+    private fun pagerOf(a: HomeActivity) = a.findViewById<HomePager>(R.id.home_pager)
+
+    @Test fun homeIntentReturnsToPageOne() {
+        seedPages(o, 2)
+        val c = create().start().resume().visible()
+        runBackground()
+        val pager = pagerOf(c.get())
+        assertEquals(3, pager.grids.size)
+        pager.goTo(2, false)
+        assertEquals(2, pager.currentPage)
+        c.newIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals(0, pager.currentPage)
+    }
+
+    @Test fun rotationKeepsPageIndex() {
+        val other = if (o == Orientation.LANDSCAPE) Orientation.PORTRAIT else Orientation.LANDSCAPE
+        seedPages(o, 2)
+        seedPages(other, 1)
+        val own = if (o == Orientation.LANDSCAPE) "w1280dp-h720dp-land-hdpi" else "w720dp-h1280dp-port-hdpi"
+        val rotated = if (o == Orientation.LANDSCAPE) "w720dp-h1280dp-port-hdpi" else "w1280dp-h720dp-land-hdpi"
+        val c = create().start().resume().visible()
+        runBackground()
+        pagerOf(c.get()).goTo(1, false)
+        c.recreate() // same orientation: the index survives
+        runBackground()
+        assertEquals(1, pagerOf(c.get()).currentPage)
+        pagerOf(c.get()).goTo(2, false)
+        try {
+            RuntimeEnvironment.setQualifiers(rotated)
+            c.recreate()
+            runBackground()
+            val pager = pagerOf(c.get())
+            assertEquals(2, pager.grids.size)
+            assertEquals(1, pager.currentPage) // 2 -> clamped to the last page of the other orientation
+        } finally {
+            RuntimeEnvironment.setQualifiers(own)
+        }
+    }
+
+    @Test fun musicProgressStopsOnHiddenPage() {
+        seedPages(o, 1) // page 2 holds a music card
+        val c = create().start().resume().visible()
+        runBackground()
+        val pager = pagerOf(c.get())
+        val music = pager.grids[1].viewFor("m" + pageIds[0]) as MusicCardView
+        assertEquals(android.view.View.INVISIBLE, pager.grids[1].visibility)
+        assertFalse("hidden page: not running", music.running)
+        pager.goTo(1, false)
+        assertTrue("shown: running", music.running)
+        pager.goTo(0, false)
+        assertFalse("hidden again: stopped", music.running)
     }
 
     @Test fun defaultDockDropsAppsThatAreNotInstalled() {

@@ -29,6 +29,8 @@ import app.songhome.launcher.layout.LayoutPreset
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutEngine
 import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.layout.PageRef
+import app.songhome.launcher.layout.PageSet
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
@@ -50,20 +52,41 @@ import kotlin.math.abs
 
 /**
  * Edit mode for one HomeActivity instance (one orientation). Long-press (600 ms) on the grid or dock
- * enters it; Done, Back, HOME, onStop and rotation leave it. The in-memory [layout] is the source of truth
- * on the main thread; every committed change is handed to [LayoutSaves] (one background thread, in order)
- * for this orientation only. All layout math is [LayoutEngine]'s; this class only maps touches to it.
+ * enters it; Done, Back, HOME, onStop and rotation leave it. The in-memory page layouts are the source of truth
+ * on the main thread ([layout] is the current page's); every committed change is handed to [LayoutSaves]
+ * (one background thread, in order) for this orientation only, saved with the id of the page it belongs to.
+ * The dock belongs to page 1's layout whichever page is showing. All layout math is [LayoutEngine]'s; this
+ * class only maps touches to it.
  */
 class EditController(
     private val activity: Activity,
-    private val grid: CardGridView,
+    private val pager: HomePager,
     private val overlay: EditOverlay,
     private val dock: DockView,
     private val orientation: Orientation,
     private val factory: (Card) -> View,
     private val widgets: () -> WidgetBackend = { Widgets.get(activity) },
 ) {
-    var layout: HomeLayout? = null
+    /** Page 1 first (id [PageStore.MAIN]), then the extra pages in manifest order. */
+    private val ids = ArrayList<String>()
+    private val layouts = ArrayList<HomeLayout>()
+    private var manifestOk = true
+
+    /** The current page's layout; null until bound. */
+    val layout: HomeLayout? get() = layouts.getOrNull(currentPage)
+
+    /** The extra pages' ids, in order (page 1 is not listed). */
+    val pageIds: List<String> get() = ids.drop(1)
+
+    val currentPage: Int get() = pager.currentPage
+
+    private val grid: CardGridView get() = pager.grids[currentPage.coerceIn(0, pager.grids.size - 1)]
+
+    /** Called when the page count or the current page changed (Home refreshes the dots). */
+    var onPagesChanged: (() -> Unit)? = null
+
+    /** The "Pages" popup while it is open. */
+    var pagesMenu: PopupWindow? = null
         private set
 
     var editing = false
@@ -104,19 +127,43 @@ class EditController(
         overlay.touchHandler = ::onOverlayTouch
         overlay.addButton.setOnClickListener { showAddMenu() }
         overlay.layoutsButton.setOnClickListener { showLayoutsMenu() }
+        overlay.pagesButton.setOnClickListener { showPagesMenu() }
         overlay.doneButton.setOnClickListener { exit() }
-        grid.touchInterceptor = gridPress
+        for (g in pager.grids) g.touchInterceptor = gridPress
+        pager.onPageChanged = { pageChanged() }
         dock.touchInterceptor = dockPress
-        dock.onRemove = { entry -> layout?.let { l -> commit(l.copy(dock = dockBase(l).filter { normalize(it) != entry })) } }
+        dock.onRemove = { entry -> layouts.firstOrNull()?.let { l -> commitAt(0, l.copy(dock = dockBase(l).filter { normalize(it) != entry })) } }
         dock.onAdd = { openPicker(REQ_DOCK, null, emptyList(), multi = false) }
     }
 
-    /** Shows the loaded [l]; a picker result that arrived first is applied now. */
-    fun bind(l: HomeLayout) {
-        layout = l
-        grid.bind(l, factory)
-        dock.setApps(l.dock)
+    private fun newGrid() = CardGridView(activity).also {
+        it.grid = spec
+        it.touchInterceptor = gridPress
+        it.editMode = editing
+    }
+
+    /** Shows page 1 alone (the loaded [l]); see [bindPages]. */
+    fun bind(l: HomeLayout) = bindPages(PageSet(listOf(PageRef(PageStore.MAIN, l)), true))
+
+    /**
+     * Shows every page of [set] (page 1 first) and goes to [page] (clamped). A picker result that arrived first is
+     * applied now. With an unreadable manifest only page 1 is shown and pages cannot be added (the manifest is kept).
+     */
+    fun bindPages(set: PageSet, page: Int = 0) {
+        ids.clear()
+        layouts.clear()
+        for (p in set.pages) {
+            ids.add(p.id)
+            layouts.add(p.layout)
+        }
+        manifestOk = set.manifestOk
+        pager.setPageCount(ids.size, ::newGrid)
+        pager.grids.forEachIndexed { i, g -> g.bind(layouts[i], factory) }
+        dock.setApps(layouts[0].dock)
+        pager.goTo(page, false)
+        overlay.grid = grid
         if (editing) decorate()
+        onPagesChanged?.invoke()
         pendingResult?.let { (req, res, data) ->
             pendingResult = null
             onActivityResult(req, res, data)
@@ -126,10 +173,11 @@ class EditController(
     fun enter() {
         if (editing || layout == null) return
         editing = true
-        grid.editMode = true
+        for (g in pager.grids) g.editMode = true
         dock.editMode = true
+        pager.swipeEnabled = false
         // The bar takes the top strip, so no card or button sits under it.
-        grid.setPadding(0, overlay.barHeight, 0, 0)
+        pager.setTopInset(overlay.barHeight)
         overlay.visibility = View.VISIBLE
         decorate()
         grid.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -143,15 +191,17 @@ class EditController(
         cancelGesture()
         dismissMenu()
         dismissLayoutsMenu()
+        dismissPagesMenu()
         dismissConfirm()
         editing = false
-        grid.editMode = false
+        for (g in pager.grids) g.editMode = false
         dock.editMode = false
-        grid.setPadding(0, 0, 0, 0)
+        pager.swipeEnabled = true
+        pager.setTopInset(0)
         overlay.clearCards()
         overlay.visibility = View.GONE
-        for (i in 0 until grid.childCount) {
-            val v = grid.getChildAt(i)
+        for (g in pager.grids) for (i in 0 until g.childCount) {
+            val v = g.getChildAt(i)
             v.foreground = null
             (v as? CardView)?.onEditModeChanged(false)
         }
@@ -187,16 +237,19 @@ class EditController(
         dismissBindDialog()
         dismissMenu()
         dismissLayoutsMenu()
+        dismissPagesMenu()
         dismissConfirm()
     }
 
     // ---- committing -------------------------------------------------------------------------------
 
-    private fun commit(new: HomeLayout) {
-        val old = layout ?: return
+    private fun commit(new: HomeLayout) = commitAt(currentPage, new)
+
+    private fun commitAt(page: Int, new: HomeLayout) {
+        val old = layouts.getOrNull(page) ?: return
         if (new == old) return
-        layout = new
-        grid.bind(new, factory)
+        layouts[page] = new
+        pager.grids[page].bind(new, factory)
         // Widget cards that went away (remove, preset) give their ids back.
         val kept = new.cards.filter { it.type == CardType.WIDGET }.map { it.widgetId }.toSet()
         val gone = old.cards.filter { it.type == CardType.WIDGET && it.widgetId != 0 && it.widgetId !in kept }.map { it.widgetId }
@@ -204,17 +257,18 @@ class EditController(
             val backend = widgets()
             Background.run { gone.forEach { backend.delete(it) } }
         }
-        if (new.dock != old.dock) dock.setApps(new.dock)
-        LayoutSaves.save(activity, orientation, new)
-        if (editing) decorate()
+        if (page == 0 && new.dock != old.dock) dock.setApps(new.dock)
+        if (page == 0) LayoutSaves.save(activity, orientation, new)
+        else LayoutSaves.save(activity, orientation, new.copy(dock = emptyList()), ids[page])
+        if (editing && page == currentPage) decorate()
     }
 
     // The handle is dragged, never clicked.
     @SuppressLint("ClickableViewAccessibility")
     private fun decorate() {
         val l = layout ?: return
-        for (i in 0 until grid.childCount) {
-            val v = grid.getChildAt(i)
+        for (g in pager.grids) for (i in 0 until g.childCount) {
+            val v = g.getChildAt(i)
             v.foreground = EditOverlay.outline(activity)
             (v as? CardView)?.onEditModeChanged(true)
         }
@@ -237,6 +291,7 @@ class EditController(
     private fun showAddMenu() {
         if (addMenu != null) return
         dismissLayoutsMenu()
+        dismissPagesMenu()
         val rowH = activity.dpi(72)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -292,7 +347,7 @@ class EditController(
             Toast.makeText(activity, Widgets.WIDGETS_PAUSED, Toast.LENGTH_SHORT).show()
             return
         }
-        if (l.cards.count { it.type == CardType.WIDGET } >= Widgets.MAX_WIDGETS) {
+        if (layouts.sumOf { p -> p.cards.count { it.type == CardType.WIDGET } } >= Widgets.MAX_WIDGETS) {
             Toast.makeText(activity, Widgets.MAX_WIDGETS_MSG, Toast.LENGTH_SHORT).show()
             return
         }
@@ -503,11 +558,161 @@ class EditController(
         }
     }
 
+    // ---- pages ------------------------------------------------------------------------------------
+
+    /** The page showing [cardId] (the current page if no page has it). */
+    private fun pageOf(cardId: String?): Int =
+        layouts.indexOfFirst { l -> l.cards.any { it.id == cardId } }.takeIf { it >= 0 } ?: currentPage
+
+    private fun canAddPage() = manifestOk && layouts.isNotEmpty() && layouts.size < PageStore.MAX_PAGES
+
+    /** The pager changed page (swipe, dot, menu, HOME): repoint the overlay and drop gestures of the page left. */
+    private fun pageChanged() {
+        cancelLongPress()
+        cancelGesture()
+        dismissMenu()
+        dismissLayoutsMenu()
+        dismissPagesMenu()
+        overlay.grid = grid
+        if (editing) decorate()
+        onPagesChanged?.invoke()
+    }
+
+    /** Shows page [i] (0-based); cancels any drag or resize and closes menus. No slide in edit mode. */
+    fun goToPage(i: Int) {
+        cancelLongPress()
+        cancelGesture()
+        dismissMenu()
+        dismissLayoutsMenu()
+        dismissPagesMenu()
+        pager.goTo(i.coerceIn(0, (layouts.size - 1).coerceAtLeast(0)), !editing)
+    }
+
+    /** Appends an empty page and shows it. The page file is queued before the manifest that lists it. */
+    fun addPage(): Boolean {
+        if (!canAddPage()) return false
+        cancelGesture()
+        var id = PageStore.newId()
+        while (id in ids) id = PageStore.newId()
+        val empty = HomeLayout(emptyList(), emptyList())
+        ids.add(id)
+        layouts.add(empty)
+        LayoutSaves.save(activity, orientation, empty, id)
+        LayoutSaves.saveManifest(activity, orientation, pageIds)
+        pager.setPageCount(ids.size, ::newGrid)
+        pager.grids.last().bind(empty, factory)
+        goToPage(ids.size - 1)
+        onPagesChanged?.invoke()
+        return true
+    }
+
+    /**
+     * Deletes the current page (never page 1): manifest without it, then its file, then its widget ids, in that
+     * order on the save thread. Callers confirm first.
+     */
+    fun removeCurrentPage() {
+        val i = currentPage
+        if (i <= 0 || i >= layouts.size) return
+        cancelGesture()
+        val id = ids[i]
+        val widgetIds = layouts[i].cards.filter { it.type == CardType.WIDGET && it.widgetId != 0 }.map { it.widgetId }
+        ids.removeAt(i)
+        layouts.removeAt(i)
+        LayoutSaves.saveManifest(activity, orientation, pageIds)
+        LayoutSaves.deletePage(activity, orientation, id, widgetIds)
+        pager.removePage(i)
+        overlay.grid = grid
+        if (editing) decorate()
+        onPagesChanged?.invoke()
+    }
+
+    private fun showPagesMenu() {
+        if (pagesMenu != null) return
+        dismissMenu()
+        dismissLayoutsMenu()
+        val content = LinearLayout(activity).apply {
+            this.orientation = LinearLayout.VERTICAL
+            background = roundRect(Palette.placeholder, activity.dp(16f))
+            setPadding(0, activity.dpi(8), 0, activity.dpi(8))
+        }
+        fun row(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+            content.addView(TextView(activity).apply {
+                text = label
+                setTextColor(Palette.textPrimary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(activity.dpi(32), 0, activity.dpi(32), 0)
+                background = ripple(0f)
+                isEnabled = enabled
+                alpha = if (enabled) 1f else 0.4f
+                setOnClickListener { if (isEnabled) onClick() }
+            }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(72)))
+        }
+        for (i in layouts.indices) {
+            row("Page ${i + 1}" + if (i == currentPage) " ✓" else "") { goToPage(i) }
+        }
+        row("Add page", enabled = canAddPage()) { addPage() }
+        if (currentPage > 0) row("Remove this page") { confirmRemovePage() }
+        val popup = PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setOnDismissListener { if (pagesMenu === popup) pagesMenu = null }
+        popup.elevation = activity.dp(8f)
+        pagesMenu = popup
+        try {
+            popup.showAsDropDown(overlay.pagesButton, 0, activity.dpi(8))
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "pages menu failed", e)
+            pagesMenu = null
+        }
+    }
+
+    /** The "Pages" popup row with exactly [label], while the popup is open. */
+    fun pagesMenuItem(label: String): View? {
+        val content = pagesMenu?.contentView as? ViewGroup ?: return null
+        return (0 until content.childCount).map { content.getChildAt(it) }
+            .firstOrNull { (it as? TextView)?.text?.toString() == label }
+    }
+
+    private fun confirmRemovePage() {
+        dismissPagesMenu()
+        dismissConfirm()
+        val cards = layout?.cards?.size ?: 0
+        val dialog = try {
+            android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Remove this page and its $cards cards?")
+                .setPositiveButton("Remove") { _, _ -> removeCurrentPage() }
+                .setNegativeButton("Cancel", null)
+                .create()
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "confirm dialog failed", e)
+            return
+        }
+        dialog.setOnShowListener {
+            for (which in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE)) {
+                dialog.getButton(which)?.apply {
+                    isAllCaps = false
+                    minHeight = activity.dpi(64)
+                    minWidth = activity.dpi(120)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                }
+            }
+        }
+        dialog.setOnDismissListener { if (confirmDialog === dialog) confirmDialog = null }
+        confirmDialog = dialog
+        try { dialog.show() } catch (e: RuntimeException) { confirmDialog = null }
+    }
+
+    private fun dismissPagesMenu() {
+        val m = pagesMenu ?: return
+        pagesMenu = null
+        try { m.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
+    }
+
     // ---- layouts ----------------------------------------------------------------------------------
 
     private fun showLayoutsMenu() {
         if (layoutsMenu != null) return
         dismissMenu()
+        dismissPagesMenu()
         val content = LinearLayout(activity).apply {
             this.orientation = LinearLayout.VERTICAL
             background = roundRect(Palette.placeholder, activity.dp(16f))
@@ -658,12 +863,14 @@ class EditController(
             Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
             return
         }
-        val l = layout ?: run {
+        if (layout == null) {
             pendingResult = Triple(requestCode, resultCode, data)
             return
         }
+        val at = pageOf(r.id)
+        val l = layouts[at]
         if (l.cards.none { it.id == r.id && it.type == r.type }) return
-        commit(l.copy(cards = l.cards.map {
+        commitAt(at, l.copy(cards = l.cards.map {
             if (it.id == r.id && it.type == r.type) it.copy(color = r.color, transparency = r.transparency.coerceIn(-1, 90), face = r.face, zone2 = r.zone2) else it
         }))
     }
@@ -683,11 +890,13 @@ class EditController(
             Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
             return
         }
-        val l = layout ?: run {
+        if (layout == null) {
             pendingResult = Triple(requestCode, resultCode, data)
             return
         }
-        commit(l.copy(cards = l.cards.map {
+        val at = pageOf(cardId)
+        val l = layouts[at]
+        commitAt(at, l.copy(cards = l.cards.map {
             if (it.id == cardId && it.type == CardType.PLACES) it.copy(places = places.take(Place.MAX)) else it
         }))
     }
@@ -730,7 +939,9 @@ class EditController(
             return true
         }
         if (requestCode == REQ_SHORTCUTS) {
-            commit(l.copy(cards = l.cards.map { if (it.id == cardId && it.type == CardType.SHORTCUTS) it.copy(apps = picked) else it }))
+            val at = pageOf(cardId)
+            val cur = layouts[at]
+            commitAt(at, cur.copy(cards = cur.cards.map { if (it.id == cardId && it.type == CardType.SHORTCUTS) it.copy(apps = picked) else it }))
             return true
         }
         val app = picked.firstOrNull() ?: return true
@@ -738,7 +949,8 @@ class EditController(
             Toast.makeText(activity, ALREADY_IN_DOCK, Toast.LENGTH_SHORT).show()
             return true
         }
-        commit(l.copy(dock = dockBase(l) + app))
+        val first = layouts[0]
+        commitAt(0, first.copy(dock = dockBase(first) + app))
         return true
     }
 

@@ -26,6 +26,7 @@ import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.NavApp
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
+import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.places.PlacesEditActivity
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.safety.RescueScanner
@@ -977,6 +978,196 @@ class EditControllerTest {
         assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
         assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
         assertEquals(placesSeed, stored(Orientation.LANDSCAPE))
+    }
+
+
+    // ---- Pages ------------------------------------------------------------------------------------
+
+    private val p2 = "pagetwo1"
+    private val p3 = "pagethr1"
+    private val pager get() = home.findViewById<HomePager>(R.id.home_pager)
+    private fun pages() = PageStore(File(app.filesDir, "layouts"))
+    private fun seedPages(vararg pages: Pair<String, HomeLayout>) = io {
+        pages().let { ps ->
+            pages.forEach { (id, l) -> ps.savePage(Orientation.LANDSCAPE, id, l) }
+            ps.saveManifest(Orientation.LANDSCAPE, pages.map { it.first })
+        }
+    }
+
+    private val events = CopyOnWriteArrayList<String>()
+    private fun recordSaves() {
+        LayoutSaves.writer = { _, _, _ -> events.add("page1") }
+        LayoutSaves.pageWriter = { _, _, id, _ -> events.add("page:$id") }
+        LayoutSaves.manifestWriter = { _, _, ids -> events.add("manifest:$ids") }
+        LayoutSaves.pageDeleter = { _, _, id -> events.add("delete:$id") }
+        LayoutSaves.idDeleter = { _, ids -> events.add("ids:$ids") }
+    }
+
+    private val secondPage = HomeLayout(listOf(Card("c2", CardType.CLOCK, 0, 0, 2, 2)), emptyList())
+
+    private fun openPagesMenu() {
+        overlay.pagesButton.performClick()
+        assertNotNull(edit.pagesMenu)
+    }
+
+    @Test fun pagesMenuListsPagesAndActions() {
+        seed(seeded)
+        seedPages(p2 to secondPage)
+        start()
+        enterEdit()
+        openPagesMenu()
+        assertEquals(listOf("Page 1 ✓", "Page 2", "Add page"), texts(edit.pagesMenu!!.contentView))
+        edit.pagesMenuItem("Page 2")!!.performClick()
+        assertEquals(1, edit.currentPage)
+        openPagesMenu()
+        assertEquals(listOf("Page 1", "Page 2 ✓", "Add page", "Remove this page"), texts(edit.pagesMenu!!.contentView))
+        assertNotNull(edit.pagesMenuItem("Page 1"))
+        edit.pagesMenuItem("Page 1")!!.performClick()
+        assertEquals(0, edit.currentPage)
+        assertEquals(0, pager.currentPage)
+    }
+
+    @Test fun addPageAppendsEmptyAndShowsIt() {
+        seed(seeded)
+        start()
+        recordSaves()
+        enterEdit()
+        assertTrue(edit.addPage())
+        assertEquals(1, edit.pageIds.size)
+        val id = edit.pageIds[0]
+        assertEquals(1, edit.currentPage)
+        assertEquals(2, pager.grids.size)
+        assertEquals(listOf("page:$id", "manifest:[$id]"), events.toList())
+        assertTrue(edit.layout!!.cards.isEmpty())
+        assertEquals(View.VISIBLE, home.findViewById<PageDots>(R.id.page_dots).visibility)
+    }
+
+    @Test fun addPageDisabledAtFive() {
+        seed(seeded)
+        seedPages(*(1..4).map { "page000$it" to secondPage }.toTypedArray())
+        start()
+        enterEdit()
+        assertEquals(5, pager.grids.size)
+        assertFalse(edit.addPage())
+        openPagesMenu()
+        assertFalse(edit.pagesMenuItem("Add page")!!.isEnabled)
+    }
+
+    @Test fun removePageConfirmsThenDeletesWidgets() {
+        seed(seeded)
+        val withWidget = HomeLayout(listOf(Card("w7", CardType.WIDGET, 0, 0, 2, 2, widgetId = 7, provider = "a/a.B")), emptyList())
+        seedPages(p2 to withWidget)
+        start()
+        recordSaves()
+        enterEdit()
+        edit.goToPage(1)
+        openPagesMenu()
+        edit.pagesMenuItem("Remove this page")!!.performClick()
+        val dialog = edit.confirmDialogOrNull()!!
+        assertEquals("Remove this page and its 1 cards?", shadowOf(dialog).title.toString())
+        // Cancel: nothing happens.
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(emptyList<String>(), events.toList())
+        assertEquals(1, edit.pageIds.size)
+        // Remove: manifest first, then the file, then the widget ids.
+        openPagesMenu()
+        edit.pagesMenuItem("Remove this page")!!.performClick()
+        edit.confirmDialogOrNull()!!.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(listOf("manifest:[]", "delete:$p2", "ids:[7]"), events.toList())
+        assertEquals(0, edit.pageIds.size)
+        assertEquals(0, edit.currentPage)
+        assertEquals(1, pager.grids.size)
+    }
+
+    @Test fun removeOnPageOneIsNotOffered() {
+        seed(seeded)
+        seedPages(p2 to secondPage)
+        start()
+        enterEdit()
+        openPagesMenu()
+        assertNull(edit.pagesMenuItem("Remove this page"))
+    }
+
+    @Test fun swipeOffInEditMode() {
+        seed(seeded)
+        start()
+        assertTrue(pager.swipeEnabled)
+        enterEdit()
+        assertFalse(pager.swipeEnabled)
+        edit.exit()
+        assertTrue(pager.swipeEnabled)
+    }
+
+    @Test fun addCardGoesToCurrentPage() {
+        seed(seeded)
+        seedPages(p2 to HomeLayout(emptyList(), emptyList()))
+        start()
+        recordSaves()
+        enterEdit()
+        edit.goToPage(1)
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.CLOCK)!!.performClick()
+        idle()
+        assertEquals(listOf("page:$p2"), events.toList())
+        assertEquals(1, LayoutSaves.latest(Orientation.LANDSCAPE, p2)!!.cards.size)
+        assertEquals(1, pager.grids[1].childCount)
+        assertEquals(3, pager.grids[0].childCount)
+    }
+
+    @Test fun presetOnPage2KeepsEmptyDock() {
+        seed(seeded.copy(dock = listOf("com.x/com.x.Main")))
+        seedPages(p2 to secondPage)
+        start()
+        recordSaves()
+        enterEdit()
+        edit.goToPage(1)
+        edit.applyPreset(LayoutPreset.CLASSIC)
+        assertEquals(listOf("page:$p2"), events.toList())
+        assertTrue(LayoutSaves.latest(Orientation.LANDSCAPE, p2)!!.dock.isEmpty())
+    }
+
+    @Test fun widgetLimitCountsAllPages() {
+        seed(HomeLayout((0 until 3).map { Card("w$it", CardType.WIDGET, it * 2, 0, 2, 2, widgetId = 10 + it, provider = "a/a.B") }, emptyList()))
+        seedPages(p2 to HomeLayout(listOf(Card("w9", CardType.WIDGET, 0, 0, 2, 2, widgetId = 19, provider = "a/a.B")), emptyList()))
+        start()
+        press(grid.viewFor("w0")!!, 700)
+        assertTrue(edit.editing)
+        edit.goToPage(1)
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.WIDGET)!!.performClick()
+        idle()
+        assertEquals(Widgets.MAX_WIDGETS_MSG, ShadowToast.getTextOfLatestToast())
+        assertNull(shadowOf(home).nextStartedActivityForResult)
+        assertTrue(widgetFake.allocated.isEmpty())
+    }
+
+    @Test fun goToPageCancelsDrag() {
+        seed(seeded)
+        seedPages(p2 to secondPage)
+        start()
+        recordSaves()
+        enterEdit()
+        val from = rectOf(card("clock"))
+        send(overlay, MotionEvent.ACTION_DOWN, from.exactCenterX(), from.exactCenterY())
+        send(overlay, MotionEvent.ACTION_MOVE, from.exactCenterX() + 300f, from.exactCenterY() + 100f)
+        edit.goToPage(1)
+        assertNull(overlay.preview)
+        send(overlay, MotionEvent.ACTION_UP, from.exactCenterX() + 300f, from.exactCenterY() + 100f)
+        idle()
+        assertEquals(emptyList<String>(), events.toList())
+        assertEquals(1, edit.currentPage)
+    }
+
+    @Test fun editingPageTwoRepointsOverlayToItsGrid() {
+        seed(seeded)
+        seedPages(p2 to secondPage)
+        start()
+        enterEdit()
+        edit.goToPage(1)
+        assertNotNull(overlay.decorFor("c2"))
+        assertNull(overlay.decorFor("clock"))
     }
 
     // ---- Widgets ----------------------------------------------------------------------------------
