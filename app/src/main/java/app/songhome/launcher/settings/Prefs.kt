@@ -276,6 +276,28 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             changed()
         }
 
+    // ---- home screen options (v0.6): all opt-in, off by default ----
+
+    /** Swipe up on the home screen opens the app list. */
+    var swipeUpApps: Boolean
+        get() = sp.safeBoolean(KEY_SWIPE_UP_APPS, false)
+        set(v) = putOption { putBoolean(KEY_SWIPE_UP_APPS, v) }
+
+    /** Double-tap an empty spot to dim the screen. */
+    var doubleTapDim: Boolean
+        get() = sp.safeBoolean(KEY_DOUBLE_TAP_DIM, false)
+        set(v) = putOption { putBoolean(KEY_DOUBLE_TAP_DIM, v) }
+
+    /** Long-press a card for a small menu instead of entering edit mode. */
+    var cardQuickOptions: Boolean
+        get() = sp.safeBoolean(KEY_CARD_QUICK_OPTIONS, false)
+        set(v) = putOption { putBoolean(KEY_CARD_QUICK_OPTIONS, v) }
+
+    private inline fun putOption(block: SharedPreferences.Editor.() -> Unit) {
+        sp.edit().apply(block).apply()
+        changed()
+    }
+
     var firstRunDone: Boolean
         get() = sp.safeBoolean(KEY_FIRST_RUN_DONE, false)
         set(v) { sp.edit().putBoolean(KEY_FIRST_RUN_DONE, v).apply() }
@@ -320,6 +342,9 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_SHOW_HIJRI = "showHijri"
         private const val KEY_HIJRI_ADJUST = "hijriAdjust"
         private const val KEY_FIRST_RUN_DONE = "firstRunDone"
+        private const val KEY_SWIPE_UP_APPS = "swipeUpApps"
+        private const val KEY_DOUBLE_TAP_DIM = "doubleTapDim"
+        private const val KEY_CARD_QUICK_OPTIONS = "cardQuickOptions"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
 
         class AccentPreset(val name: String, val color: Int)

@@ -27,6 +27,7 @@ import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.safety.SafetyPolicy
+import app.songhome.launcher.settings.HomeOptionsActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.settings.WallpaperFiles
 import app.songhome.launcher.settings.WallpaperPickerActivity
@@ -357,6 +358,10 @@ class SettingsActivity : Activity() {
         homeMessage = text("", 18f, Palette.textPrimary).apply { setTextIsSelectable(true) }
         homeMessage.visibility = View.GONE
         home.addView(homeMessage, rowLp().apply { bottomMargin = dpi(16) })
+        home.addView(row(
+            HOME_OPTIONS_ROW, HOME_OPTIONS_SUB,
+            button("Open") { app.songhome.launcher.apps.AppLauncher.start(this, Intent(this, HomeOptionsActivity::class.java)) }
+        ))
         col.addView(home, lp())
 
         // 2. Protection status
@@ -607,6 +612,8 @@ class SettingsActivity : Activity() {
         const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
         /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
         const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
+        const val HOME_OPTIONS_ROW = "Home screen options"
+        const val HOME_OPTIONS_SUB = "Pages, gestures, dock, app list, lock"
         const val STYLE_ROW = "Style"
         const val STYLE_SUB = "Card corners, glow, shadow, fonts, icons, day and night"
         const val HIJRI_SWITCH = "Hijri date on the clock"

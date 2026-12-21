@@ -99,6 +99,16 @@ class EditController(
     var addMenu: PopupWindow? = null
         private set
 
+    /** Quick options (long-press a card, no edit mode) are on; Home sets this from the prefs. */
+    var quickOptionsEnabled: () -> Boolean = { false }
+
+    /** Called when edit mode is entered (Home clears the dim layer). */
+    var onEnter: (() -> Unit)? = null
+
+    /** The quick-options popup while it is open. */
+    var quickMenu: PopupWindow? = null
+        private set
+
     /** The "Layouts" popup while it is open. */
     var layoutsMenu: PopupWindow? = null
         private set
@@ -114,8 +124,17 @@ class EditController(
     private val slop = ViewConfiguration.get(activity).scaledTouchSlop
     private val lift = activity.dp(8f)
 
-    private val gridPress = LongPress()
-    private val dockPress = LongPress()
+    private val gridPress = LongPress { x, y -> grid.cardAt(x, y) }
+    private val dockPress = LongPress { _, _ -> null }
+
+    /** Another touch handler (the home gestures) chained after the long-press on every grid; it sees every event. */
+    var extraTouch: ((MotionEvent) -> Boolean)? = null
+
+    private val gridTouch: (MotionEvent) -> Boolean = { ev ->
+        val pressed = gridPress(ev)
+        val extra = extraTouch?.invoke(ev) ?: false
+        pressed || extra
+    }
 
     /** True between starting the app picker and its result: its onStop must not end edit mode. */
     private var pickerOpen = false
@@ -129,7 +148,7 @@ class EditController(
         overlay.layoutsButton.setOnClickListener { showLayoutsMenu() }
         overlay.pagesButton.setOnClickListener { showPagesMenu() }
         overlay.doneButton.setOnClickListener { exit() }
-        for (g in pager.grids) g.touchInterceptor = gridPress
+        for (g in pager.grids) g.touchInterceptor = gridTouch
         pager.onPageChanged = { pageChanged() }
         dock.touchInterceptor = dockPress
         dock.onRemove = { entry -> layouts.firstOrNull()?.let { l -> commitAt(0, l.copy(dock = dockBase(l).filter { normalize(it) != entry })) } }
@@ -138,7 +157,7 @@ class EditController(
 
     private fun newGrid() = CardGridView(activity).also {
         it.grid = spec
-        it.touchInterceptor = gridPress
+        it.touchInterceptor = gridTouch
         it.editMode = editing
     }
 
@@ -172,7 +191,9 @@ class EditController(
 
     fun enter() {
         if (editing || layout == null) return
+        dismissQuick()
         editing = true
+        onEnter?.invoke()
         for (g in pager.grids) g.editMode = true
         dock.editMode = true
         pager.swipeEnabled = false
@@ -185,6 +206,7 @@ class EditController(
 
     fun exit() {
         cancelLongPress()
+        dismissQuick()
         dismissBindDialog() // cancels the widget add
         if (!pickerOpen && WidgetAdds.pending != null) WidgetAdds.cancel(widgets())
         if (!editing) return
@@ -224,6 +246,8 @@ class EditController(
 
     fun onStop() {
         cancelLongPress()
+        dismissQuick()
+        if (!editing) dismissConfirm()
         if (pickerOpen) cancelGesture() else exit()
     }
 
@@ -234,6 +258,7 @@ class EditController(
 
     fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        dismissQuick()
         dismissBindDialog()
         dismissMenu()
         dismissLayoutsMenu()
@@ -674,31 +699,8 @@ class EditController(
 
     private fun confirmRemovePage() {
         dismissPagesMenu()
-        dismissConfirm()
         val cards = layout?.cards?.size ?: 0
-        val dialog = try {
-            android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Remove this page and its $cards cards?")
-                .setPositiveButton("Remove") { _, _ -> removeCurrentPage() }
-                .setNegativeButton("Cancel", null)
-                .create()
-        } catch (e: RuntimeException) {
-            Log.w("SongHome", "confirm dialog failed", e)
-            return
-        }
-        dialog.setOnShowListener {
-            for (which in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE)) {
-                dialog.getButton(which)?.apply {
-                    isAllCaps = false
-                    minHeight = activity.dpi(64)
-                    minWidth = activity.dpi(120)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                }
-            }
-        }
-        dialog.setOnDismissListener { if (confirmDialog === dialog) confirmDialog = null }
-        confirmDialog = dialog
-        try { dialog.show() } catch (e: RuntimeException) { confirmDialog = null }
+        showConfirm("Remove this page and its $cards cards?", "Remove") { removeCurrentPage() }
     }
 
     private fun dismissPagesMenu() {
@@ -750,18 +752,22 @@ class EditController(
 
     private fun confirmPreset(p: LayoutPreset) {
         dismissLayoutsMenu()
+        showConfirm("Replace this screen's layout?", "Replace") { applyPreset(p) }
+    }
+
+    /** A two-button confirmation with car-sized buttons; replaces any open one. */
+    private fun showConfirm(title: String, yes: String, onYes: () -> Unit) {
         dismissConfirm()
         val dialog = try {
             android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Replace this screen's layout?")
-                .setPositiveButton("Replace") { _, _ -> applyPreset(p) }
+                .setTitle(title)
+                .setPositiveButton(yes) { _, _ -> onYes() }
                 .setNegativeButton("Cancel", null)
                 .create()
         } catch (e: RuntimeException) {
             Log.w("SongHome", "confirm dialog failed", e)
             return
         }
-        // Car-sized touch targets for the dialog buttons.
         dialog.setOnShowListener {
             for (which in intArrayOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE)) {
                 dialog.getButton(which)?.apply {
@@ -777,6 +783,16 @@ class EditController(
         try { dialog.show() } catch (e: RuntimeException) { confirmDialog = null }
     }
 
+    /** Asks "Remove this card?" and, on Remove, deletes card [id] (and gives back its widget id). Works outside edit mode. */
+    fun removeCardWithConfirm(id: String) {
+        if (pageOf(id) !in layouts.indices || layouts[pageOf(id)].cards.none { it.id == id }) return
+        showConfirm("Remove this card?", "Remove") {
+            val at = pageOf(id)
+            val l = layouts.getOrNull(at) ?: return@showConfirm
+            if (l.cards.any { it.id == id }) commitAt(at, LayoutEngine.remove(l, id))
+        }
+    }
+
     /** The open confirmation dialog, if any (tests). */
     fun confirmDialogOrNull(): android.app.AlertDialog? = confirmDialog
 
@@ -790,6 +806,33 @@ class EditController(
         val m = layoutsMenu ?: return
         layoutsMenu = null
         try { m.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
+    }
+
+    private fun dismissQuick() {
+        val m = quickMenu ?: return
+        quickMenu = null
+        try { m.dismiss() } catch (e: RuntimeException) { /* window already gone */ }
+    }
+
+    private fun showQuick(card: Card, x: Float, y: Float) {
+        dismissQuick()
+        val actions = object : QuickOptions.Actions {
+            override fun edit() = enter()
+            override fun style(card: Card) = openStyle(card)
+            override fun editApps(card: Card) =
+                if (card.type == CardType.PLACES) openPlaces(card) else openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
+            override fun remove(card: Card) = removeCardWithConfirm(card.id)
+        }
+        try {
+            val popup = QuickOptions.show(grid, card, actions, x.toInt(), y.toInt())
+            popup.setOnDismissListener { if (quickMenu === popup) quickMenu = null }
+            quickMenu = popup
+            grid.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        } catch (e: RuntimeException) {
+            Log.w("SongHome", "quick options failed", e)
+            quickMenu = null
+            enter()
+        }
     }
 
     private fun dismissConfirm() {
@@ -957,14 +1000,15 @@ class EditController(
     // ---- long-press -------------------------------------------------------------------------------
 
     /** Fires [enter] after [LONG_PRESS_MS] without moving; then swallows the rest of that gesture. */
-    private inner class LongPress : (MotionEvent) -> Boolean {
+    private inner class LongPress(private val cardAt: (Float, Float) -> Card?) : (MotionEvent) -> Boolean {
         private var x = 0f
         private var y = 0f
         private var fired = false
         private val fire = Runnable {
             if (!editing && layout != null) {
                 fired = true
-                enter()
+                val card = if (quickOptionsEnabled()) cardAt(x, y) else null
+                if (card != null) showQuick(card, x, y) else enter()
             }
         }
 

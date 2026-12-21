@@ -504,4 +504,32 @@ class PrefsTest {
         assertFalse(Style.shadow)
         assertNotNull(p)
     }
+
+    @Test fun gestureDefaultsOff() {
+        val p = io { Prefs.load(app) }
+        assertFalse(p.swipeUpApps)
+        assertFalse(p.doubleTapDim)
+        assertFalse(p.cardQuickOptions)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("swipeUpApps", "x").putInt("doubleTapDim", 3).commit() }
+        val q = io { Prefs.load(app) }
+        assertFalse(q.swipeUpApps)
+        assertFalse(q.doubleTapDim)
+    }
+
+    @Test fun gestureSettersBumpVersion() {
+        val p = io { Prefs.load(app) }
+        val v0 = Prefs.version
+        p.swipeUpApps = true
+        assertTrue(p.swipeUpApps)
+        assertTrue(Prefs.version > v0)
+        val v1 = Prefs.version
+        p.doubleTapDim = true
+        assertTrue(p.doubleTapDim)
+        assertTrue(Prefs.version > v1)
+        val v2 = Prefs.version
+        p.cardQuickOptions = true
+        assertTrue(p.cardQuickOptions)
+        assertTrue(Prefs.version > v2)
+        assertTrue(io { app.getSharedPreferences(Prefs.NAME, 0).getBoolean("swipeUpApps", false) })
+    }
 }

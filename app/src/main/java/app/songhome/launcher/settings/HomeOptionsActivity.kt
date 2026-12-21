@@ -1,0 +1,135 @@
+package app.songhome.launcher.settings
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import app.songhome.launcher.ui.Palette
+import app.songhome.launcher.ui.dpi
+import app.songhome.launcher.ui.roundRect
+
+/**
+ * Settings → Home screen options: gestures now; dock, app list and lock arrive in later tasks. Every control
+ * writes its [Prefs] value at once; Home picks the change up when it resumes. Controls stay disabled until the
+ * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
+ */
+class HomeOptionsActivity : Activity() {
+    private val switches = HashMap<String, Switch>()
+    private val switchValue = HashMap<String, (Prefs) -> Boolean>()
+    private val needsPrefs = ArrayList<View>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.ensureLoading(this)
+        setContentView(buildUi())
+        setPrefsControls(false)
+        Prefs.whenLoaded(this) {
+            if (isDestroyed) return@whenLoaded
+            setPrefsControls(true)
+            refresh()
+        }
+    }
+
+    private fun setPrefsControls(enabled: Boolean) {
+        for (v in needsPrefs) { v.isEnabled = enabled; v.alpha = if (enabled) 1f else 0.4f }
+    }
+
+    /** Shows the stored values on the switches. */
+    private fun refresh() {
+        val p = Prefs.get(this) ?: return
+        for ((row, sw) in switches) {
+            val want = switchValue.getValue(row)(p)
+            if (sw.isChecked != want) sw.isChecked = want
+        }
+    }
+
+    /** The switch whose label is [label] (tests). */
+    fun switchForTest(label: String): Switch? = switches[label]
+
+    // ---- UI -----------------------------------------------------------------------------------
+
+    private fun buildUi(): View {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val width = minOf(resources.displayMetrics.widthPixels - dpi(32), dpi(760))
+        col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+        col.addView(text(PAGES_CAPTION, 16f, Palette.textSecondary), lp(top = 0, bottom = 8).apply { leftMargin = dpi(8) })
+
+        col.addView(sectionTitle(SECTION_GESTURES), lp(top = 24, bottom = 8))
+        val gestures = group()
+        gestures.addView(switchRow(ROW_SWIPE_UP, { it.swipeUpApps }) { p, on -> p.swipeUpApps = on })
+        gestures.addView(switchRow(ROW_DOUBLE_TAP, { it.doubleTapDim }) { p, on -> p.doubleTapDim = on })
+        gestures.addView(text(DOUBLE_TAP_CAPTION, 16f, Palette.textSecondary), rowLp())
+        gestures.addView(switchRow(ROW_QUICK, { it.cardQuickOptions }) { p, on -> p.cardQuickOptions = on })
+        gestures.addView(View(this), LinearLayout.LayoutParams(1, dpi(12)))
+        col.addView(gestures, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
+        val holder = FrameLayout(this)
+        holder.addView(col, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        holder.setPadding(0, dpi(24), 0, 0)
+        return ScrollView(this).apply {
+            setBackgroundColor(Palette.background)
+            isFillViewport = true
+            addView(holder)
+        }
+    }
+
+    private fun switchRow(row: String, value: (Prefs) -> Boolean, write: (Prefs, Boolean) -> Unit): View {
+        val sw = Switch(this).apply {
+            text = row
+            textSize = 22f
+            setTextColor(Palette.textPrimary)
+            minHeight = dpi(72)
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.accent, 0xFFBDBDBD.toInt())
+            )
+            // Not a click listener: a thumb drag calls setChecked and never performs a click.
+            setOnCheckedChangeListener { _, checked -> Prefs.get(this@HomeOptionsActivity)?.let { write(it, checked) } }
+            layoutParams = rowLp()
+        }
+        switches[row] = sw
+        switchValue[row] = value
+        needsPrefs.add(sw)
+        return sw
+    }
+
+    private fun lp(top: Int = 0, bottom: Int = 0) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dpi(top); bottomMargin = dpi(bottom) }
+
+    private fun rowLp() =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { leftMargin = dpi(20); rightMargin = dpi(20) }
+
+    private fun text(s: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s
+        textSize = sp
+        setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+
+    private fun group() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundRect(Palette.card, dpi(24).toFloat())
+    }
+
+    companion object {
+        const val TITLE = "Home screen options"
+        const val PAGES_CAPTION = "Add or remove pages from edit mode: long-press the home screen, then Pages."
+        const val SECTION_GESTURES = "Gestures"
+        const val ROW_SWIPE_UP = "Swipe up for all apps"
+        const val ROW_DOUBLE_TAP = "Double-tap to dim"
+        const val DOUBLE_TAP_CAPTION = "Double-tap an empty spot to darken Song Home. Tap again to undo."
+        const val ROW_QUICK = "Long-press a card for quick options"
+    }
+}

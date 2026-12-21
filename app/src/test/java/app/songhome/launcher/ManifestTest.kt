@@ -182,4 +182,10 @@ class ManifestTest {
         assertFalse(info.exported)
         assertEquals("Card style", info.loadLabel(pm).toString())
     }
+
+    @Test fun homeOptionsActivityNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.settings.HomeOptionsActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("app.songhome.launcher.settings", info.taskAffinity)
+    }
 }

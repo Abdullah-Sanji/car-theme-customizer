@@ -1542,6 +1542,136 @@ class EditControllerTest {
         assertSame(shortcutsView, grid.viewFor("shortcuts"))
         assertFalse(musicView === grid.viewFor("music"))
     }
+    // ---- quick options (long-press a card, no edit mode) -------------------------------------------
+
+    private fun quickOn() { Prefs.get(app)!!.cardQuickOptions = true }
+
+    private fun quickItems(): List<String> = texts(edit.quickMenu!!.contentView)
+
+    private fun quickClick(label: String) {
+        fun find(v: View): android.widget.TextView? =
+            if (v is android.widget.TextView && v.text.toString() == label) v
+            else if (v is android.view.ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { find(v.getChildAt(it)) } else null
+        find(edit.quickMenu!!.contentView)!!.performClick()
+        idle()
+    }
+
+    @Test fun longPressEntersEditWhenQuickOptionsOff() {
+        start()
+        press(grid.viewFor("music")!!, 700)
+        assertTrue(edit.editing)
+        assertNull(edit.quickMenu)
+    }
+
+    @Test fun longPressCardShowsQuickOptions() {
+        seed(seeded.copy(cards = seeded.cards + Card("places", CardType.PLACES, 4, 2, 4, 2)))
+        start()
+        quickOn()
+        press(grid.viewFor("shortcuts")!!, 700)
+        assertFalse(edit.editing)
+        assertEquals(listOf("Edit home screen", "Style", "Edit apps", "Remove card"), quickItems())
+        edit.quickMenu!!.dismiss()
+        press(grid.viewFor("clock")!!, 700)
+        assertEquals(listOf("Edit home screen", "Style", "Remove card"), quickItems())
+        edit.quickMenu!!.dismiss()
+        press(grid.viewFor("places")!!, 700)
+        assertEquals(listOf("Edit home screen", "Style", "Edit places", "Remove card"), quickItems())
+        assertFalse(edit.editing)
+    }
+
+    @Test fun longPressEmptySpaceStillEntersEdit() {
+        seed(seeded)
+        start()
+        quickOn()
+        val root = home.window.decorView
+        val r = rectOf(Card("", CardType.CLOCK, 2, 0, 1, 1))
+        val loc = IntArray(2)
+        grid.getLocationInWindow(loc)
+        val x = loc[0] + r.exactCenterX()
+        val y = loc[1] + r.exactCenterY()
+        send(root, MotionEvent.ACTION_DOWN, x, y)
+        idleFor(700)
+        send(root, MotionEvent.ACTION_UP, x, y)
+        idle()
+        assertTrue(edit.editing)
+        assertNull(edit.quickMenu)
+    }
+
+    @Test fun longPressDockStillEntersEditWithQuickOptions() {
+        start()
+        quickOn()
+        press(dock, 700)
+        assertTrue(edit.editing)
+    }
+
+    @Test fun quickRemoveConfirmsAndDeletesWidgetId() {
+        seed(seeded.copy(cards = seeded.cards + Card("w5", CardType.WIDGET, 2, 0, 2, 2, widgetId = 5, provider = clockWidget.flattenToString())))
+        start()
+        quickOn()
+        press(grid.viewFor("w5")!!, 700)
+        assertFalse(edit.editing)
+        quickClick("Remove card")
+        val dialog = edit.confirmDialogOrNull()!!
+        assertEquals("Remove this card?", shadowOf(dialog).title.toString())
+        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertNotNull(edit.layout!!.cards.firstOrNull { it.id == "w5" })
+        press(grid.viewFor("w5")!!, 700)
+        quickClick("Remove card")
+        edit.confirmDialogOrNull()!!.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertNull(edit.layout!!.cards.firstOrNull { it.id == "w5" })
+        assertEquals(edit.layout, stored())
+        assertEquals(listOf(5), widgetFake.deleted.toList())
+        assertFalse(edit.editing)
+    }
+
+    @Test fun quickStyleOpensCardStyleOutsideEditMode() {
+        start()
+        quickOn()
+        press(grid.viewFor("music")!!, 700)
+        quickClick("Style")
+        val request = shadowOf(home).nextStartedActivityForResult
+        assertEquals(CardStyleActivity::class.java.name, request.intent.component?.className)
+        assertEquals("music", request.intent.getStringExtra(CardStyleActivity.EXTRA_CARD_ID))
+        assertEquals(EditController.REQ_CARD_STYLE, request.requestCode)
+        assertFalse(edit.editing)
+        assertTrue(edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK, styleResult(card("music").copy(color = "wine"))))
+        idle()
+        assertEquals("wine", card("music").color)
+        assertEquals(edit.layout, stored())
+        assertFalse(edit.editing)
+    }
+
+    @Test fun quickEditAppsOpensPickerOutsideEditMode() {
+        start()
+        quickOn()
+        press(grid.viewFor("shortcuts")!!, 700)
+        quickClick("Edit apps")
+        val request = shadowOf(home).nextStartedActivityForResult
+        assertEquals(AppPickerActivity::class.java.name, request.intent.component?.className)
+        assertEquals("shortcuts", request.intent.getStringExtra(AppPickerActivity.EXTRA_CARD_ID))
+        assertFalse(edit.editing)
+    }
+
+    @Test fun quickEditHomeEntersEditMode() {
+        start()
+        quickOn()
+        press(grid.viewFor("music")!!, 700)
+        quickClick("Edit home screen")
+        assertTrue(edit.editing)
+        assertNull(edit.quickMenu)
+    }
+
+    @Test fun quickMenuClosedByStop() {
+        start()
+        quickOn()
+        press(grid.viewFor("music")!!, 700)
+        assertNotNull(edit.quickMenu)
+        ctl.pause().stop()
+        assertNull(edit.quickMenu)
+    }
+
 }
 
 /** Portrait: the same gestures map onto the 4 x 8 grid. */
@@ -1597,4 +1727,5 @@ class EditControllerPortraitTest {
         assertEquals(edit.layout, saved)
         assertFalse(landscapeExists)
     }
+
 }

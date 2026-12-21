@@ -19,6 +19,7 @@ import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.SafetyEvent
 import app.songhome.launcher.safety.SafetyLog
+import app.songhome.launcher.settings.HomeOptionsActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
 import org.junit.After
@@ -417,12 +418,17 @@ abstract class SettingsActivityTestBase {
         listenerSetting(true)
         val b = open()
         assertEquals(1, texts(b.window.decorView).count { it.text == "Allowed" })
-        assertEquals(View.GONE, find(b, "Open").visibility)
+        assertEquals(View.GONE, musicOpen(b).visibility)
     }
+
+    /** The "Open" button on the Music access row (the Home screen options row has one too). */
+    private fun musicOpen(a: SettingsActivity): TextView =
+        texts(find(a, "Music access").parent.parent as ViewGroup).first { it.text.toString() == "Open" }
 
     @Test fun musicOpenLaunchesListenerSettings() {
         val a = open()
-        click(a, "Open")
+        musicOpen(a).performClick()
+        TestSupport.idleMain()
         assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, shadowOf(a).nextStartedActivity.action)
         assertNotNull(findContaining(a, "cmd notification allow_listener"))
     }
@@ -430,7 +436,8 @@ abstract class SettingsActivityTestBase {
     @Test fun missingListenerSettingsShowsAdbCommand() {
         val a = open()
         shadowOf(app).checkActivities(true)
-        click(a, "Open")
+        musicOpen(a).performClick()
+        TestSupport.idleMain()
         val adb = findContaining(a, "cmd notification allow_listener")!!
         assertEquals(View.VISIBLE, adb.visibility)
         assertTrue(adb.isTextSelectable)
@@ -612,6 +619,17 @@ abstract class SettingsActivityTestBase {
         open.performClick()
         TestSupport.idleMain()
         assertEquals(StyleActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+    }
+
+    @Test fun homeOptionsRowOpensScreen() {
+        val a = open()
+        assertNotNull(find(a, "Pages, gestures, dock, app list, lock"))
+        shadowOf(a).clearNextStartedActivities()
+        val label = find(a, "Home screen options")
+        val row = label.parent.parent as ViewGroup
+        texts(row).first { it.text.toString() == "Open" }.performClick()
+        TestSupport.idleMain()
+        assertEquals(HomeOptionsActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
     }
 
     @Test fun defaultWallpaperClearsThePath() {

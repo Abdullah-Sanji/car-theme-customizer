@@ -90,6 +90,16 @@ class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     fun viewFor(id: String): View? =
         (0 until childCount).map { getChildAt(it) }.firstOrNull { (it.layoutParams as? LayoutParams)?.card?.id == id }
 
+    /** The card whose view covers ([x], [y]) in this view's coordinates; null over empty space. */
+    fun cardAt(x: Float, y: Float): Card? {
+        for (i in childCount - 1 downTo 0) {
+            val c = getChildAt(i)
+            val card = cardOf(c) ?: continue
+            if (c.width > 0 && x >= c.left && x < c.right && y >= c.top && y < c.bottom) return card
+        }
+        return null
+    }
+
     private fun cardOf(child: View): Card? = (child.layoutParams as? LayoutParams)?.card
 
     /** Pixel rect of [card] inside this view for a [width] x [height] view. */

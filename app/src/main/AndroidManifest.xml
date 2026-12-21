@@ -100,6 +100,14 @@
             android:taskAffinity="${applicationId}.settings"
             android:theme="@style/Theme.SongHome.Drawer" />
 
+        <!-- Sub-screen of Settings (Home screen options): gestures and, later, dock, app list and lock. Same task as Settings. -->
+        <activity
+            android:name=".settings.HomeOptionsActivity"
+            android:exported="false"
+            android:label="Home screen options"
+            android:taskAffinity="${applicationId}.settings"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
         <activity
             android:name=".ui.CardStyleActivity"
             android:exported="false"

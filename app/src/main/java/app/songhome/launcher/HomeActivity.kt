@@ -32,7 +32,10 @@ import app.songhome.launcher.safety.SafetyPolicy
 import app.songhome.launcher.safety.Verdict
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.settings.WallpaperFiles
+import app.songhome.launcher.apps.AppLauncher
+import app.songhome.launcher.ui.AppDrawerActivity
 import app.songhome.launcher.ui.CardGridView
+import app.songhome.launcher.ui.HomeGestures
 import app.songhome.launcher.ui.DockView
 import app.songhome.launcher.ui.EditController
 import app.songhome.launcher.ui.HomePager
@@ -246,8 +249,25 @@ class HomeActivity : Activity() {
         finish()
     }
 
+    private fun dimLayer(): View? = findViewById(R.id.dim_layer)
+
+    /** The double-tap dim layer is showing. */
+    fun dimShown(): Boolean = dimLayer()?.visibility == View.VISIBLE
+
+    private fun showDim() {
+        val d = dimLayer() ?: return
+        d.alpha = DIM_ALPHA
+        d.setOnClickListener { hideDim() }
+        d.visibility = View.VISIBLE
+    }
+
+    private fun hideDim() {
+        dimLayer()?.visibility = View.GONE
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        hideDim()
         editController?.onNewIntent() // HOME while already home
         findViewById<HomePager>(R.id.home_pager)?.goTo(0, true) // HOME always lands on page 1
     }
@@ -287,6 +307,7 @@ class HomeActivity : Activity() {
 
     override fun onStop() {
         stopped = true
+        hideDim()
         unregisterTimeReceiver()
         clearGate()
         onScreen = false
@@ -327,7 +348,8 @@ class HomeActivity : Activity() {
 
     @Deprecated("Home screen: back only leaves edit mode")
     override fun onBackPressed() {
-        // launcher convention: back on home does nothing (except leave edit mode)
+        // launcher convention: back on home does nothing (except leave edit mode, or undo the dim)
+        if (dimShown()) { hideDim(); return }
         editController?.onBackPressed()
     }
 
@@ -354,6 +376,15 @@ class HomeActivity : Activity() {
         val edit = EditController(this, pager, findViewById<EditOverlay>(R.id.edit_overlay), dock, o, ::createCard)
         editController = edit
         edit.onExit = { checkPhase() }
+        edit.onEnter = { hideDim() }
+        edit.quickOptionsEnabled = { Prefs.get(ctx)?.cardQuickOptions == true }
+        // Opt-in gestures, chained after the edit long-press on every grid (see EditController.newGrid).
+        val gestures = HomeGestures(
+            this, pager, { Prefs.get(ctx) }, { edit.editing },
+            onSwipeUp = { AppLauncher.start(this, Intent(this, AppDrawerActivity::class.java)) },
+            onDim = { showDim() },
+        )
+        edit.extraTouch = gestures
         edit.onPagesChanged = { dots.set(pager.grids.size, pager.currentPage) }
         dots.onDot = { edit.goToPage(it) }
         // A page swipe never starts on a widget: those views keep every touch of their gesture.
@@ -749,6 +780,8 @@ class HomeActivity : Activity() {
     companion object {
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
         const val KEY_PAGE = "page"
+        /** How dark the double-tap dim makes the screen. */
+        const val DIM_ALPHA = 0.8f
         /** The day/night check runs this long after sunrise or sunset. */
         private const val PHASE_SLACK_MS = 1_000L
 

@@ -90,4 +90,16 @@
             android:layout_width="match_parent"
             android:layout_height="112dp" />
     </LinearLayout>
+
+    <!-- Double-tap dim (opt-in): above everything, GONE; a tap on it brings the screen back. -->
+    <View
+        android:id="@+id/dim_layer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.8"
+        android:background="#FF000000"
+        android:clickable="true"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
 </FrameLayout>
