@@ -115,7 +115,7 @@ Handy so that nobody (and no accidental long-press) changes your home screen.
 ### If you forget the PIN
 1. Open Song Home Settings, then Home screen options, scroll down to **Lock** and tap **Unlock settings**.
 2. In the box, tap **Forgot PIN?**.
-3. **Press and hold "Hold for 10 seconds to clear the PIN"** for ten seconds without lifting your finger. A box asks "Clear the PIN and unlock the layout?" Tap **Clear**. It says "PIN cleared — layout unlocked". The PIN is gone and the layout is unlocked.
+3. **Press and hold "Hold for 10 seconds to clear the PIN"** for ten seconds without lifting your finger. A box asks "Clear the PIN and unlock the layout?" Tap **Clear**. It says "PIN cleared — layout unlocked". The PIN is gone, the layout is unlocked, and valet mode is switched off.
 That is the way to recover a forgotten PIN, and it needs no root. (Below the hold button the box also shows, labelled "works only with root", the command `pm enable app.songhome.launcher/.PinReset`, which asks Song Home to clear the PIN the next time it starts. It only works if the shell you use is allowed to turn that switch on. It is refused on a plain Android 10 shell, and the car's Remote ADB Shell may or may not allow it, so do not rely on it.)
 - **Very last resort:** `pm clear app.songhome.launcher` in Remote ADB Shell erases **all** Song Home settings, layouts, folders and the wallpaper setting, and the PIN with them. Use it only if nothing else works.
 
