@@ -310,6 +310,18 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         get() = sp.safeString(KEY_DOCK_PORTRAIT, DOCK_BOTTOM)?.takeIf { it == DOCK_LEFT || it == DOCK_BOTTOM } ?: DOCK_BOTTOM
         set(v) = putOption { putString(KEY_DOCK_PORTRAIT, if (v == DOCK_LEFT) DOCK_LEFT else DOCK_BOTTOM) }
 
+    // ---- app list (v0.6) ----
+
+    /** [SORT_AZ] (default) or [SORT_USED]; anything else reads as A–Z. */
+    var appSort: String
+        get() = sp.safeString(KEY_APP_SORT, SORT_AZ)?.takeIf { it == SORT_USED || it == SORT_AZ } ?: SORT_AZ
+        set(v) = putOption { putString(KEY_APP_SORT, if (v == SORT_USED) SORT_USED else SORT_AZ) }
+
+    /** Components ("package/Activity") left out of the app list. Always a fresh copy; the setter stores a copy. */
+    var hiddenApps: Set<String>
+        get() = HashSet(sp.safeStringSet(KEY_HIDDEN_APPS))
+        set(v) = putOption { putStringSet(KEY_HIDDEN_APPS, HashSet(v)) }
+
     private inline fun putOption(block: SharedPreferences.Editor.() -> Unit) {
         sp.edit().apply(block).apply()
         changed()
@@ -366,6 +378,10 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_DOCK_LABELS = "dockLabels"
         private const val KEY_DOCK_PORTRAIT = "dockPortraitPosition"
         private const val DEFAULT_DOCK_SLOTS = 6
+        private const val KEY_APP_SORT = "appSort"
+        private const val KEY_HIDDEN_APPS = "hiddenApps"
+        const val SORT_AZ = "az"
+        const val SORT_USED = "used"
         const val DOCK_BOTTOM = "bottom"
         const val DOCK_LEFT = "left"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
@@ -481,3 +497,5 @@ internal fun SharedPreferences.safeBoolean(k: String, d: Boolean): Boolean = saf
 internal fun SharedPreferences.safeInt(k: String, d: Int): Int = safeRead(d) { getInt(k, d) }
 internal fun SharedPreferences.safeLong(k: String, d: Long): Long = safeRead(d) { getLong(k, d) }
 internal fun SharedPreferences.safeFloat(k: String, d: Float): Float = safeRead(d) { getFloat(k, d) }
+internal fun SharedPreferences.safeStringSet(k: String): Set<String> =
+    safeRead(emptySet()) { getStringSet(k, null)?.filterNotNull()?.toSet() ?: emptySet() }

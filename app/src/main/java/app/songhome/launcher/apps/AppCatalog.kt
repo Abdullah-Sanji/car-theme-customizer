@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import app.songhome.launcher.Background
+import app.songhome.launcher.ui.FolderIcon
 import java.text.Collator
 
 data class AppEntry(val component: String, val label: String)
@@ -54,6 +55,7 @@ class AppCatalog(
     /** Shortcut/dock entries resolved to installed apps with labels; missing apps are dropped. */
     fun resolve(entries: List<String>): List<AppEntry> {
         blockingCall()
+        context?.let { Folders.ensureLoaded(it) }
         return ShortcutResolver.targets(entries, this).map { AppEntry(it.component, label(it.component)) }
     }
 
@@ -74,6 +76,7 @@ class AppCatalog(
 
     fun label(component: String): String {
         blockingCall()
+        Folders.idOf(component)?.let { id -> return Folders.find(id)?.name ?: Folders.DEFAULT_NAME }
         val cn = ComponentName.unflattenFromString(component) ?: return component
         return try {
             pm.getActivityInfo(cn, 0).loadLabel(pm).toString()
@@ -83,7 +86,16 @@ class AppCatalog(
     }
 
     /** Memory cache only; safe on the UI thread. */
-    fun cachedIcon(component: String, sizePx: Int): Bitmap? = icons.get(key(component, sizePx, IconStyle.current()))
+    fun cachedIcon(component: String, sizePx: Int): Bitmap? {
+        folderKey(component, sizePx)?.let { return icons.get(it) }
+        return icons.get(key(component, sizePx, IconStyle.current()))
+    }
+
+    /** Cache key of a folder's composed icon (it changes with the members and the look); null for a normal app. */
+    private fun folderKey(component: String, sizePx: Int): String? {
+        val id = Folders.idOf(component) ?: return null
+        return FolderIcon.cacheKey(Folders.find(id)?.apps ?: emptyList(), sizePx, IconStyle.current().key)
+    }
 
     /** Loads (or reuses) the icon off the UI thread; [done] runs on the UI thread, with null if unavailable. */
     fun loadIcon(component: String, sizePx: Int, done: (Bitmap?) -> Unit) {
@@ -97,6 +109,11 @@ class AppCatalog(
     /** Off the UI thread only. */
     fun iconBlocking(component: String, sizePx: Int): Bitmap? {
         cachedIcon(component, sizePx)?.let { return it }
+        folderKey(component, sizePx)?.let { k ->
+            val bmp = FolderIcon.compose(this, Folders.find(Folders.idOf(component)!!)?.apps ?: emptyList(), sizePx)
+            icons.put(k, bmp)
+            return bmp
+        }
         val cn = ComponentName.unflattenFromString(component) ?: return null
         val style = IconStyle.current()
         val gen = generation(cn.packageName)
@@ -141,7 +158,7 @@ class AppCatalog(
             icons.evictAll()
         } else {
             generations.merge(pkg, 1, Int::plus)
-            icons.snapshot().keys.filter { it.startsWith("$pkg/") }.forEach { icons.remove(it) }
+            icons.snapshot().keys.filter { it.startsWith("$pkg/") || it.startsWith(Folders.PREFIX) }.forEach { icons.remove(it) }
         }
     }
 

@@ -13,6 +13,7 @@ import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.AppLauncher
 import app.songhome.launcher.ui.AppDrawerActivity
 import app.songhome.launcher.ui.AppTileView
+import app.songhome.launcher.ui.FolderPanel
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
@@ -102,7 +103,9 @@ class ShortcutsCardView(
                 labelTypeface = Style.typeface(null),
             )
             t.alpha = if (editing) EDIT_ALPHA else 1f
-            t.setOnClickListener { v -> (v as AppTileView).entry?.let { AppLauncher.launch(context, it.component) } }
+            t.setOnClickListener { v ->
+                (v as AppTileView).entry?.let { if (!FolderPanel.tryOpen(v, it.component, catalog)) AppLauncher.launch(context, it.component) }
+            }
             tiles.add(t)
             addView(t)
         }

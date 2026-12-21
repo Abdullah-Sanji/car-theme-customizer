@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.Background
 import app.songhome.launcher.TestSupport
+import app.songhome.launcher.apps.UsageCounts
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,5 +144,51 @@ class HomeOptionsActivityTest {
         val a = c.get()
         assertNotNull(a.switchForTest("Double-tap to dim"))
         assertTrue(a.switchForTest("Double-tap to dim")!!.isChecked)
+    }
+
+    private fun find(a: HomeOptionsActivity, label: String) = texts(a.window.decorView).filter { it.text.toString() == label }
+
+    @Test fun sortChipsWritePref() {
+        val a = open()
+        val p = Prefs.get(app)!!
+        assertEquals("az", p.appSort)
+        assertTrue(a.chipForTest("A–Z")!!.isSelected)
+        a.chipForTest("Most used")!!.performClick()
+        TestSupport.idleMain()
+        assertEquals("used", p.appSort)
+        assertTrue(a.chipForTest("Most used")!!.isSelected)
+        assertFalse(a.chipForTest("A–Z")!!.isSelected)
+        a.chipForTest("A–Z")!!.performClick()
+        TestSupport.idleMain()
+        assertEquals("az", p.appSort)
+    }
+
+    @Test fun hiddenAppsListAndShow() {
+        TestSupport.installApp(app, "m.app", label = "Maps")
+        TestSupport.installApp(app, "g.app", label = "Gamma")
+        io { Prefs.load(app).hiddenApps = setOf("m.app/m.app.Main", "g.app/g.app.Main") }
+        Prefs.resetForTest()
+        val a = open()
+        for (t in listOf("App list", "Sort", "Hidden apps (2)", "Manage", "Clear launch counts", "Clear"))
+            assertTrue("missing '$t'", find(a, t).isNotEmpty())
+        assertTrue(find(a, "Show").isEmpty())
+        find(a, "Manage")[0].performClick()
+        TestSupport.idleMain()
+        assertEquals(listOf("Gamma", "Maps"), texts(a.window.decorView).map { it.text.toString() }.filter { it == "Gamma" || it == "Maps" })
+        assertEquals(2, find(a, "Show").size)
+        find(a, "Show")[0].performClick() // Gamma (alphabetical)
+        TestSupport.idleMain()
+        assertEquals(setOf("m.app/m.app.Main"), Prefs.get(app)!!.hiddenApps)
+        assertTrue(find(a, "Hidden apps (1)").isNotEmpty())
+        assertEquals(1, find(a, "Show").size)
+        assertTrue(find(a, "Gamma").isEmpty())
+    }
+
+    @Test fun clearLaunchCountsEmpties() {
+        TestSupport.writeUsage(app, mapOf("a/a.Main" to 3))
+        val a = open()
+        find(a, "Clear")[0].performClick()
+        TestSupport.idleMain()
+        assertTrue(io { UsageCounts.countsBlocking(app) }.isEmpty())
     }
 }

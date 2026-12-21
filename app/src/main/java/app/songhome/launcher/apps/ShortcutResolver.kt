@@ -9,8 +9,11 @@ interface AppLookup {
     fun launchComponent(pkg: String): String?
 }
 
-/** A shortcut entry as written in the layout, and the component that launches it. */
-data class Target(val entry: String, val component: String)
+/**
+ * A shortcut entry as written in the layout, and the component that launches it. A folder entry ("folder:<id>") has
+ * [folderId] set and its own entry as [component] (there is nothing to launch).
+ */
+data class Target(val entry: String, val component: String, val folderId: String? = null)
 
 /**
  * Shortcut and dock entries are either a "package/activity" component or a bare package name meaning
@@ -31,12 +34,13 @@ object ShortcutResolver {
             val component = componentFor(entry, lookup) ?: continue
             resolved[entry] = component
         }
-        return resolve(entries.map(::normalize), resolved.keys).distinct().map { Target(it, resolved.getValue(it)) }
+        return resolve(entries.map(::normalize), resolved.keys).distinct().map { Target(it, resolved.getValue(it), Folders.idOf(it)) }
     }
 
-    /** Trims, and expands "pkg/.Cls" to "pkg/pkg.Cls". Bare packages are returned trimmed. */
+    /** Trims, and expands "pkg/.Cls" to "pkg/pkg.Cls". Bare packages are returned trimmed; "folder:<id>" is never expanded. */
     fun normalize(entry: String): String {
         val e = entry.trim()
+        if (e.startsWith(Folders.PREFIX)) return e
         val slash = e.indexOf('/')
         if (slash < 0) return e
         val pkg = e.substring(0, slash)
@@ -46,6 +50,8 @@ object ShortcutResolver {
 
     private fun componentFor(entry: String, lookup: AppLookup): String? {
         if (entry.isEmpty()) return null
+        Folders.idOf(entry)?.let { id -> return entry.takeIf { Folders.find(id) != null } }
+        if (entry.startsWith(Folders.PREFIX)) return null
         val slash = entry.indexOf('/')
         if (slash < 0) return safe { lookup.launchComponent(entry) }
         if (slash == 0 || slash == entry.length - 1) return null

@@ -13,12 +13,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.songhome.launcher.Background
+import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.apps.UsageCounts
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.roundRect
 
 /**
- * Settings → Home screen options: gestures and dock now;  app list and lock arrive in later tasks. Every control
+ * Settings → Home screen options: gestures, dock and the app list (sort, hidden apps, launch counts); lock arrives in a later task. Every control
  * writes its [Prefs] value at once; Home picks the change up when it resumes. Controls stay disabled until the
  * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
@@ -52,6 +55,10 @@ class HomeOptionsActivity : Activity() {
         for (g in chipGroups) {
             val now = g.current(p)
             for ((chip, value) in g.chips) paintChip(chip, value == now)
+        }
+        if (::hiddenTitle.isInitialized) {
+            hiddenTitle.text = hiddenTitleText(p.hiddenApps.size)
+            if (hiddenOpen) loadHiddenLabels()
         }
         for ((row, sw) in switches) {
             val want = switchValue.getValue(row)(p)
@@ -100,6 +107,22 @@ class HomeOptionsActivity : Activity() {
         col.addView(dockGroup, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
+        col.addView(sectionTitle(SECTION_APP_LIST), lp(top = 0, bottom = 8))
+        val appList = group()
+        appList.addView(text(ROW_SORT, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        appList.addView(
+            chipRow(listOf(CHIP_AZ to Prefs.SORT_AZ, CHIP_USED to Prefs.SORT_USED), { it.appSort }) { p, v -> p.appSort = v },
+            rowLp().apply { topMargin = dpi(8) },
+        )
+        hiddenTitle = text(hiddenTitleText(0), 22f, Palette.textPrimary)
+        appList.addView(buttonRow(hiddenTitle, BTN_MANAGE) { toggleHidden() }, rowLp().apply { topMargin = dpi(16) })
+        hiddenList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        appList.addView(hiddenList, rowLp())
+        appList.addView(buttonRow(text(ROW_CLEAR, 22f, Palette.textPrimary), BTN_CLEAR) { UsageCounts.clear(this) }, rowLp().apply { topMargin = dpi(8) })
+        appList.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
+        col.addView(appList, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
         val holder = FrameLayout(this)
         holder.addView(col, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         holder.setPadding(0, dpi(24), 0, 0)
@@ -108,6 +131,67 @@ class HomeOptionsActivity : Activity() {
             isFillViewport = true
             addView(holder)
         }
+    }
+
+    // ---- app list: hidden apps ---------------------------------------------------------------------------------
+
+    private lateinit var hiddenTitle: TextView
+    private lateinit var hiddenList: LinearLayout
+    private var hiddenOpen = false
+    private val labelCache = HashMap<String, String>()
+
+    private fun hiddenTitleText(n: Int) = "Hidden apps ($n)"
+
+    private fun toggleHidden() {
+        hiddenOpen = !hiddenOpen
+        hiddenList.visibility = if (hiddenOpen) View.VISIBLE else View.GONE
+        if (hiddenOpen) loadHiddenLabels()
+    }
+
+    /** Looks up the names of the hidden apps off the main thread, then lists them. */
+    private fun loadHiddenLabels() {
+        val hidden = Prefs.get(this)?.hiddenApps ?: return
+        val missing = hidden.filter { it !in labelCache }
+        if (missing.isEmpty()) return showHidden()
+        val catalog = AppCatalog.get(this)
+        Background.run {
+            val found = missing.associateWith { catalog.label(it) }
+            Background.post { if (!isDestroyed) { labelCache.putAll(found); showHidden() } }
+        }
+    }
+
+    private fun showHidden() {
+        val hidden = Prefs.get(this)?.hiddenApps ?: return
+        hiddenTitle.text = hiddenTitleText(hidden.size)
+        hiddenList.removeAllViews()
+        if (!hiddenOpen || hidden.any { it !in labelCache }) return
+        for (c in hidden.sortedBy { (labelCache[it] ?: it).lowercase() }) {
+            hiddenList.addView(buttonRow(text(labelCache[c] ?: c, 20f, Palette.textPrimary), BTN_SHOW) {
+                Prefs.get(this)?.let { p -> p.hiddenApps = p.hiddenApps - c }
+                showHidden()
+            }, rowLp().apply { leftMargin = 0; rightMargin = 0; topMargin = dpi(4) })
+        }
+    }
+
+    /** [label] on the left, a button on the right. */
+    private fun buttonRow(label: TextView, buttonText: String, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val b = TextView(this).apply {
+            text = buttonText
+            textSize = 20f
+            gravity = Gravity.CENTER
+            minWidth = dpi(96)
+            minHeight = dpi(64)
+            setPadding(dpi(20), 0, dpi(20), 0)
+            isClickable = true
+            setTextColor(Palette.textPrimary)
+            background = roundRect(Palette.placeholder, dpi(20).toFloat())
+            setOnClickListener { onClick() }
+        }
+        needsPrefs.add(b)
+        row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return row
     }
 
     private fun switchRow(row: String, value: (Prefs) -> Boolean, write: (Prefs, Boolean) -> Unit): View {
@@ -199,5 +283,13 @@ class HomeOptionsActivity : Activity() {
         const val ROW_POSITION = "Dock position (portrait)"
         const val CHIP_BOTTOM = "Bottom"
         const val CHIP_LEFT = "Left side"
+        const val SECTION_APP_LIST = "App list"
+        const val ROW_SORT = "Sort"
+        const val CHIP_AZ = "A–Z"
+        const val CHIP_USED = "Most used"
+        const val BTN_MANAGE = "Manage"
+        const val BTN_SHOW = "Show"
+        const val ROW_CLEAR = "Clear launch counts"
+        const val BTN_CLEAR = "Clear"
     }
 }

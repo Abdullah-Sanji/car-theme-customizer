@@ -287,7 +287,14 @@ class HomeActivity : Activity() {
         // Handed back while we were in the background (guard, USB, Settings): don't stay on screen.
         checkStillHome(ctx)
         editController?.onResume()
+        if (app.songhome.launcher.apps.Folders.version != foldersSeen) { // a folder changed in the app list
+            foldersSeen = app.songhome.launcher.apps.Folders.version
+            findViewById<DockView>(R.id.dock)?.refresh()
+            for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+        }
     }
+
+    private var foldersSeen = app.songhome.launcher.apps.Folders.version
 
     override fun onPause() {
         resumed = false
@@ -308,6 +315,7 @@ class HomeActivity : Activity() {
     override fun onStop() {
         stopped = true
         hideDim()
+        app.songhome.launcher.ui.FolderPanel.dismissAll()
         unregisterTimeReceiver()
         clearGate()
         onScreen = false

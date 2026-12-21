@@ -328,4 +328,29 @@ class DockViewTest {
         TestSupport.idleMain()
         assertEquals(3, kids(dock).count { it is android.widget.TextView })
     }
+
+    @Test fun folderInDockOpensPanel() {
+        app.songhome.launcher.apps.Folders.setForTest(
+            listOf(app.songhome.launcher.apps.Folder("abcd1234", "Car", listOf("app.n1/app.n1.Main")))
+        )
+        dock.setApps(listOf("folder:abcd1234", "app.n2"))
+        TestSupport.idleMain()
+        assertEquals(listOf("Car", "App 2"), dock.apps.map(AppEntry::label))
+        (slots()[0] as android.widget.ImageView).performClick()
+        TestSupport.idleMain()
+        assertTrue(FolderPanel.currentForTest()?.isShowing == true)
+        assertEquals(null, shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test fun folderCountsAsOneSlot() {
+        app.songhome.launcher.apps.Folders.setForTest(
+            listOf(app.songhome.launcher.apps.Folder("abcd1234", "Car", listOf("app.n1/app.n1.Main")))
+        )
+        dock.setApps(listOf("folder:abcd1234") + (2..8).map { "app.n$it" })
+        TestSupport.idleMain()
+        assertEquals(6, dock.apps.size)
+        assertEquals("Car", dock.apps[0].label)
+        assertEquals(8, dock.childCount)
+        assertEquals("App 6", dock.apps.last().label)
+    }
 }

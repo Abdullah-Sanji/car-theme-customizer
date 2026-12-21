@@ -17,7 +17,9 @@ object AppLauncher {
         } else {
             null
         }
-        return start(ctx, intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        val started = start(ctx, intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+        if (started) UsageCounts.record(ctx, component) // "Most used" counts Song Home's own launches only
+        return started
     }
 
     fun start(ctx: Context, intent: Intent?): Boolean {

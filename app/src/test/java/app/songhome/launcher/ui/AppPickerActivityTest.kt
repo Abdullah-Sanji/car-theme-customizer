@@ -6,6 +6,8 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.Background
 import app.songhome.launcher.apps.AppCatalog
+import app.songhome.launcher.apps.AppEntry
+import app.songhome.launcher.apps.Folder
 import app.songhome.launcher.TestSupport
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -123,5 +125,47 @@ class AppPickerActivityTest {
         p.list.performItemClick(null, 1, 0)
         assertTrue(p.isFinishing)
         assertEquals(listOf("b.app/b.app.Main"), shadowOf(p).resultIntent.getStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED))
+    }
+
+    private val car = Folder("abcd1234", "Car", listOf("b.app/b.app.Main"))
+
+    @Test fun foldersGroupFirst() {
+        TestSupport.writeFolders(app, listOf(car))
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, emptyList())).setup())
+        TestSupport.idleMain()
+        val rows = c.get().adapter.rows
+        assertEquals("Folders", rows[0])
+        assertEquals(car, rows[1])
+        assertTrue(rows[2] is AppEntry)
+        assertEquals(6, rows.size)
+        assertEquals(4, c.get().adapter.apps.size)
+    }
+
+    @Test fun noFoldersNoHeader() {
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, emptyList())).setup())
+        TestSupport.idleMain()
+        assertEquals(4, c.get().adapter.rows.size)
+        assertTrue(c.get().adapter.rows.all { it is AppEntry })
+    }
+
+    @Test fun pickFolderReturnsRef() {
+        TestSupport.writeFolders(app, listOf(car))
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(false, emptyList())).setup())
+        TestSupport.idleMain()
+        val p = c.get()
+        p.toggle(0) // the header does nothing
+        assertFalse(p.isFinishing)
+        p.toggle(1)
+        assertTrue(p.isFinishing)
+        assertEquals(listOf("folder:abcd1234"), shadowOf(p).resultIntent.getStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED))
+    }
+
+    @Test fun folderPreselectedInMultiMode() {
+        TestSupport.writeFolders(app, listOf(car))
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, listOf("b.app/b.app.Main", "folder:abcd1234", "folder:gone0000"))).setup())
+        TestSupport.idleMain()
+        assertEquals(listOf("b.app/b.app.Main", "folder:abcd1234", "folder:gone0000"), c.get().selected)
+        c.get().toggle(1) // unchecks the folder
+        assertEquals(listOf("b.app/b.app.Main", "folder:gone0000"), c.get().selected)
     }
 }

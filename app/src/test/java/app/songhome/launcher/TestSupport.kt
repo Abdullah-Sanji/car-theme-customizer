@@ -84,6 +84,31 @@ object TestSupport {
         app.songhome.launcher.widgets.Widgets.resetForTest()
         app.songhome.launcher.widgets.WidgetAdds.resetForTest()
         app.songhome.launcher.widgets.WidgetCleanup.resetForTest()
+        app.songhome.launcher.ui.FolderPanel.dismissAll()
+        app.songhome.launcher.apps.Folders.resetForTest()
+        app.songhome.launcher.apps.UsageCounts.resetForTest()
+        app.songhome.launcher.ui.AppDrawerActivity.resetForTest()
+    }
+
+    /** Writes folders.json as the app would (test setup; the folders load from it). */
+    fun writeFolders(ctx: Context, folders: List<app.songhome.launcher.apps.Folder>) {
+        offMain { java.io.File(ctx.filesDir, "folders.json").writeText(app.songhome.launcher.apps.Folders.encode(folders)) }
+    }
+
+    /** Seeds the launch counts. */
+    fun writeUsage(ctx: Context, counts: Map<String, Int>) {
+        offMain {
+            val e = ctx.getSharedPreferences("songhome_usage", 0).edit()
+            counts.forEach { (k, v) -> e.putInt(k, v) }
+            e.commit()
+        }
+    }
+
+    /** Disk work in tests runs on a helper thread (debug StrictMode forbids it on main). */
+    fun offMain(block: () -> Unit) {
+        var err: Throwable? = null
+        Thread { try { block() } catch (t: Throwable) { err = t } }.apply { start(); join() }
+        err?.let { throw it }
     }
 
     fun idleMain() = shadowOf(Looper.getMainLooper()).idle()

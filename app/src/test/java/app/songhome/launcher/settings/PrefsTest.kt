@@ -561,4 +561,35 @@ class PrefsTest {
         assertEquals("left", q.dockPortraitPosition)
         assertTrue(q.dockLabels)
     }
+
+    @Test fun appSortDefaultAz() {
+        val p = io { Prefs.load(app) }
+        assertEquals("az", p.appSort)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("appSort", "random").commit() }
+        assertEquals("az", io { Prefs.load(app) }.appSort)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("appSort", 3).commit() }
+        assertEquals("az", io { Prefs.load(app) }.appSort)
+        val v0 = Prefs.version
+        p.appSort = "used"
+        assertEquals("used", p.appSort)
+        assertTrue(Prefs.version > v0)
+        p.appSort = "bogus"
+        assertEquals("az", p.appSort)
+    }
+
+    @Test fun hiddenAppsCopiedOnRead() {
+        val p = io { Prefs.load(app) }
+        assertTrue(p.hiddenApps.isEmpty())
+        val mine = mutableSetOf("a/a.Main")
+        val v0 = Prefs.version
+        p.hiddenApps = mine
+        assertTrue(Prefs.version > v0)
+        mine.add("sneaky/s.Main") // changing the caller's set later does not change the stored one
+        assertEquals(setOf("a/a.Main"), p.hiddenApps)
+        @Suppress("UNCHECKED_CAST")
+        (p.hiddenApps as MutableSet<String>).add("zz/z.Main")
+        assertEquals(setOf("a/a.Main"), p.hiddenApps)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("hiddenApps", "x").commit() }
+        assertTrue(io { Prefs.load(app) }.hiddenApps.isEmpty())
+    }
 }

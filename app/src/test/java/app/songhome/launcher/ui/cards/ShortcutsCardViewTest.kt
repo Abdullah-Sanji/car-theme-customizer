@@ -196,4 +196,22 @@ class ShortcutsCardViewTest {
         assertEquals(2, labels.size)
         for (tile in labels) assertEquals(View.GONE, tile.label.visibility)
     }
+
+    @Test fun folderEntryShowsFolderTile() {
+        app.songhome.launcher.apps.Folders.setForTest(
+            listOf(app.songhome.launcher.apps.Folder("abcd1234", "Car", listOf("com.waze/com.waze.FreeMapAppActivity")))
+        )
+        val v = card(listOf("com.spotify.music", "folder:abcd1234"))
+        assertEquals(listOf("Spotify", "Car"), tiles(v).map { it.label.text.toString() })
+        tiles(v)[1].performClick()
+        TestSupport.idleMain()
+        assertTrue(app.songhome.launcher.ui.FolderPanel.currentForTest()?.isShowing == true)
+        assertEquals(null, shadowOf(activity).nextStartedActivity) // no AppLauncher call
+    }
+
+    @Test fun unknownFolderEntryNotShown() {
+        app.songhome.launcher.apps.Folders.setForTest(emptyList())
+        val v = card(listOf("folder:nope0000"))
+        assertTrue(tiles(v).isEmpty())
+    }
 }

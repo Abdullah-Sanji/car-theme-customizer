@@ -189,6 +189,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
                 show(emptyList(), force)
             }
         }) {
+            app.songhome.launcher.apps.Folders.ensureLoaded(context)
             val all = ShortcutResolver.targets(wanted, cat)
             val labelsFor = all.associate { it.component to cat.label(it.component) }
             Background.post {
@@ -214,7 +215,9 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             val v = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 background = ripple(-1f)
-                setOnClickListener { if (!editMode) (tag as? AppEntry)?.let { AppLauncher.launch(context, it.component) } }
+                setOnClickListener {
+                    if (!editMode) (tag as? AppEntry)?.let { if (!FolderPanel.tryOpen(this, it.component, catalog!!)) AppLauncher.launch(context, it.component) }
+                }
             }
             addView(v, items.size) // apps first, All apps after them
             items.add(v)

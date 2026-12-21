@@ -22,6 +22,8 @@ import app.songhome.launcher.Background
 import app.songhome.launcher.R
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
+import app.songhome.launcher.apps.Folder
+import app.songhome.launcher.apps.Folders
 import app.songhome.launcher.apps.ShortcutResolver
 
 /**
@@ -119,7 +121,8 @@ class AppPickerActivity : Activity() {
 
         Background.run(onError = { if (!isDestroyed) showError() }) {
             val apps = catalog.launchable()
-            Background.post { if (!isDestroyed) show(apps, initial, restored != null) }
+            val folders = try { Folders.loadBlocking(applicationContext) } catch (e: RuntimeException) { emptyList() }
+            Background.post { if (!isDestroyed) show(apps, folders, initial, restored != null) }
         }
     }
 
@@ -131,10 +134,10 @@ class AppPickerActivity : Activity() {
         errorView.visibility = View.VISIBLE
     }
 
-    private fun show(apps: List<AppEntry>, initial: List<String>, alreadyMatched: Boolean) {
+    private fun show(apps: List<AppEntry>, folders: List<Folder>, initial: List<String>, alreadyMatched: Boolean) {
         chosen.clear()
         if (alreadyMatched) chosen.addAll(initial) else {
-            val (listed, unlisted) = match(initial, apps)
+            val (listed, unlisted) = match(initial, apps, folders)
             chosen.addAll(listed)
             kept.clear()
             kept.addAll(unlisted)
@@ -142,20 +145,20 @@ class AppPickerActivity : Activity() {
         loaded = true
         saveButton.isEnabled = true
         saveButton.alpha = 1f
-        adapter.set(apps)
+        adapter.set(apps, folders)
     }
 
     /**
      * Splits card entries into components of listed apps (a bare package means its first listed activity)
      * and the entries the list does not have, each in original order.
      */
-    private fun match(entries: List<String>, apps: List<AppEntry>): Pair<List<String>, List<String>> {
-        val components = apps.map { it.component }
+    private fun match(entries: List<String>, apps: List<AppEntry>, folders: List<Folder>): Pair<List<String>, List<String>> {
+        val components = apps.map { it.component } + folders.map { Folders.ref(it.id) }
         val listed = ArrayList<String>()
         val unlisted = ArrayList<String>()
         for (raw in entries) {
             val e = ShortcutResolver.normalize(raw)
-            val hit = if ('/' in e) e.takeIf { it in components } else components.firstOrNull { it.substringBefore('/') == e }
+            val hit = if (Folders.idOf(e) != null || '/' in e) e.takeIf { it in components } else components.firstOrNull { it.substringBefore('/') == e }
             if (hit != null) { if (hit !in listed) listed.add(hit) } else if (raw !in unlisted) unlisted.add(raw)
         }
         return listed to unlisted
@@ -164,7 +167,11 @@ class AppPickerActivity : Activity() {
     /** Row tap: multi mode toggles (appending when checked); single mode returns the app. */
     fun toggle(position: Int) {
         if (!loaded) return
-        val c = adapter.getItem(position).component
+        val c = when (val item = adapter.getItem(position)) {
+            is AppEntry -> item.component
+            is Folder -> Folders.ref(item.id)
+            else -> return // the "Folders" header
+        }
         if (!multi) return finishWith(listOf(c))
         if (!chosen.remove(c)) chosen.add(c)
         adapter.notifyDataSetChanged()
@@ -206,22 +213,46 @@ class AppPickerActivity : Activity() {
         internal var catalog: AppCatalog? = null
         internal var multi = true
         internal var isChecked: (String) -> Boolean = { false }
+
+        /** The apps, alphabetical (folders are not in here). */
         var apps: List<AppEntry> = emptyList()
             private set
 
-        fun set(list: List<AppEntry>) {
+        /** What the list shows: with folders, the [FOLDERS] header, the folders, then the apps; else just the apps. */
+        var rows: List<Any> = emptyList()
+            private set
+
+        fun set(list: List<AppEntry>, folders: List<Folder> = emptyList()) {
             apps = list
+            rows = if (folders.isEmpty()) list else listOf<Any>(FOLDERS) + folders + list
             notifyDataSetChanged()
         }
 
-        override fun getCount() = apps.size
-        override fun getItem(position: Int) = apps[position]
-        override fun getItemId(position: Int) = apps[position].component.hashCode().toLong()
+        override fun getCount() = rows.size
+        override fun getItem(position: Int): Any = rows[position]
+        override fun getItemId(position: Int) = when (val r = rows[position]) {
+            is AppEntry -> r.component.hashCode().toLong()
+            is Folder -> Folders.ref(r.id).hashCode().toLong()
+            else -> -1L
+        }
         override fun hasStableIds() = true
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(position: Int) = if (rows[position] is String) 1 else 0
+        override fun isEnabled(position: Int) = rows[position] !is String
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val item = rows[position]
+            if (item is String) {
+                return (convertView as? TextView) ?: TextView(parent.context).apply {
+                    setTextColor(Palette.textSecondary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                    setPadding(dpi(16), dpi(16), dpi(16), dpi(4))
+                    layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(56))
+                }.also { it.text = item }
+            }
             val row = (convertView as? Row) ?: Row(parent)
-            row.bind(apps[position], catalog!!, multi, isChecked(apps[position].component))
+            val entry = if (item is Folder) AppEntry(Folders.ref(item.id), item.name) else item as AppEntry
+            row.bind(entry, catalog!!, multi, isChecked(entry.component))
             return row
         }
     }
@@ -282,6 +313,7 @@ class AppPickerActivity : Activity() {
         const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
         private const val STATE_SELECTED = "selected"
         private const val STATE_KEPT = "kept"
+        const val FOLDERS = "Folders"
         const val LOAD_ERROR = "Couldn't load apps — try again"
     }
 }

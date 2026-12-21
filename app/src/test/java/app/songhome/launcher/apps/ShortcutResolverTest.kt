@@ -62,4 +62,27 @@ class ShortcutResolverTest {
         val lookup = FakeLookup(setOf("a/a.M"), mapOf("a" to "a/a.M"))
         assertEquals(listOf(Target("a", "a/a.M")), ShortcutResolver.targets(listOf("", "/x", "a/", "a"), lookup))
     }
+
+    @Test fun folderEntryNeverNormalized() {
+        assertEquals("folder:abcd1234", ShortcutResolver.normalize(" folder:abcd1234 "))
+        assertEquals("folder:.x/y", ShortcutResolver.normalize("folder:.x/y"))
+    }
+
+    @Test fun unknownFolderDropped() {
+        Folders.setForTest(listOf(Folder("abcd1234", "Car", emptyList())))
+        try {
+            val out = ShortcutResolver.targets(listOf("folder:nope0000", "folder:abcd1234"), FakeLookup(emptySet(), emptyMap()))
+            assertEquals(listOf("folder:abcd1234"), out.map { it.entry })
+        } finally { Folders.resetForTest() }
+    }
+
+    @Test fun folderTargetKeepsPosition() {
+        Folders.setForTest(listOf(Folder("abcd1234", "Car", emptyList())))
+        try {
+            val lookup = FakeLookup(setOf("a.pkg/a.pkg.Main"), mapOf("b.pkg" to "b.pkg/b.pkg.Main"))
+            val out = ShortcutResolver.targets(listOf("a.pkg/a.pkg.Main", "folder:abcd1234", "b.pkg", "folder:abcd1234"), lookup)
+            assertEquals(listOf("a.pkg/a.pkg.Main", "folder:abcd1234", "b.pkg"), out.map { it.entry })
+            assertEquals(listOf(null, "abcd1234", null), out.map { it.folderId })
+        } finally { Folders.resetForTest() }
+    }
 }
