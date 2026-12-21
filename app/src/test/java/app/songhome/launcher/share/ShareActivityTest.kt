@@ -72,8 +72,14 @@ class ShareActivityTest {
         return r!!.getOrThrow()
     }
 
+    private var ctl: org.robolectric.android.controller.ActivityController<ShareActivity>? = null
+
+    /** The activity as it is now: a theme apply or undo rebuilds the screen (new accent), so earlier references go stale. */
+    private fun current(): ShareActivity = ctl!!.get()
+
     private fun open(): ShareActivity {
         val c = Robolectric.buildActivity(ShareActivity::class.java)
+        ctl = c
         TestSupport.track(c)
         c.setup()
         TestSupport.idleMain()
@@ -182,8 +188,16 @@ class ShareActivityTest {
         find(a, s(R.string.share_backup_now))!!.performClick()
         TestSupport.idleMain()
         val toast = ShadowToast.getTextOfLatestToast()
-        assertTrue(toast, toast.startsWith("Saved to USB: SongHome-backup-") && toast.endsWith(".songbackup.zip"))
+        assertTrue(toast, toast.startsWith("Saved to USB: SongHome-backup-") && toast.contains(".songbackup.zip\n"))
+        assertTrue(toast, toast.endsWith(s(R.string.share_saved_backup_note)))
         assertEquals(1, stick.list()!!.count { it.endsWith(".songbackup.zip") })
+    }
+
+    @Test fun uninstallWarningIsInTheBackupSection() {
+        val a = open()
+        assertNotNull(find(a, s(R.string.share_uninstall_warning)))
+        assertTrue(s(R.string.share_uninstall_warning).contains("unplug the USB stick"))
+        // the theme toast has no backup note
     }
 
     @Test fun rotationKeepsRunningJob() {
@@ -248,7 +262,9 @@ class ShareActivityTest {
         assertEquals(s(R.string.share_applied), ShadowToast.getTextOfLatestToast())
         assertEquals(-16711936, accent())
         // Undo is now possible.
-        assertTrue(find(a, s(R.string.share_undo))!!.isEnabled)
+        TestSupport.idleMain()
+        assertTrue("the screen was rebuilt with the new accent", a !== current())
+        assertTrue(find(current(), s(R.string.share_undo))!!.isEnabled)
         clearShare()
     }
 
@@ -354,7 +370,8 @@ class ShareActivityTest {
         TestSupport.idleMain()
         latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         TestSupport.idleMain()
-        find(a, s(R.string.share_undo))!!.performClick()
+        TestSupport.idleMain()
+        find(current(), s(R.string.share_undo))!!.performClick()
         TestSupport.idleMain()
         val d = latestDialog()
         assertEquals(s(R.string.share_undo_confirm), shadowOf(d).message.toString())

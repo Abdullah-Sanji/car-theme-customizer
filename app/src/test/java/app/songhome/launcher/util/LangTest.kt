@@ -170,6 +170,36 @@ class LangTest {
         assertEquals(Lang.Digits.ARABIC, Lang.digits())
     }
 
+    @Test fun firstReadNeverResolvesFilesDirOnMain() {
+        val onMain = ArrayList<String>()
+        val spy = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File {
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) onMain.add("filesDir")
+                return super.getFilesDir()
+            }
+        }
+        write("{\"lang\":\"ar\",\"digits\":\"latn\"}")
+        Lang.ensureLoaded(spy)
+        assertEquals(emptyList<String>(), onMain)
+        assertEquals(Lang.Choice.AR, Lang.choice())
+    }
+
+    @Test fun failedSaveReportsError() {
+        TestSupport.offMain {
+            File(app.filesDir, "language.json").mkdirs() // a folder in the way: the rename cannot succeed
+            File(app.filesDir, "language.json/x").writeText("x")
+        }
+        var failed = false
+        var done = false
+        Lang.save(app, Lang.Choice.AR, Lang.Digits.WESTERN, onError = { failed = true }) { done = true }
+        TestSupport.idleMain()
+        TestSupport.offMain { File(app.filesDir, "language.json").deleteRecursively() }
+        assertTrue(failed)
+        assertFalse(done)
+        assertEquals(Lang.Choice.SYSTEM, Lang.choice())
+    }
+
     @Test fun localeDefaultNeverChanges() {
         val before = Locale.getDefault()
         write("{\"lang\":\"ar\",\"digits\":\"arab\"}")

@@ -264,7 +264,7 @@
     <string name="wp_title_folder">اختر مجلداً</string>
     <string name="wp_slideshow_row">عرض شرائح من مجلد…</string>
     <string name="wp_tag_slideshow">عرض شرائح</string>
-    <string name="slideshow_no_usable">لا توجد صور صالحة للاستخدام في هذا المجلد.</string>
+    <string name="slideshow_no_usable">لا توجد صور صالحة في هذا المجلد.</string>
 
     <string name="scene_gradient">تدرّج متحرك</string>
     <string name="scene_stars">سماء النجوم</string>
@@ -501,7 +501,7 @@
     <string name="share_backup_now">نسخ كل شيء احتياطياً إلى ذاكرة USB</string>
     <string name="share_backups_on_usb">النسخ الاحتياطية على ذاكرة USB</string>
     <string name="share_no_backups">لم يتم العثور على نسخ احتياطية على ذاكرة USB.</string>
-    <string name="share_where_caption">تُحفظ الملفات في المجلد Android/data/app.songhome.launcher/files على ذاكرة USB. قبل إلغاء تثبيت Song Home، افصل الذاكرة أو انسخ الملف إلى المستوى الأعلى منها.</string>
+    <string name="share_where_caption">تُحفظ الملفات في المجلد Android/data/app.songhome.launcher/files على ذاكرة USB. لاستخدام ملف من حاسوب، ضعه في المستوى الأعلى من الذاكرة أو في مجلد باسم SongHome. بعد إعادة التثبيت، اسمح بالوصول إلى التخزين من الإعدادات أولاً.</string>
     <string name="share_read_permission_hint">اسمح بالوصول إلى التخزين من الإعدادات لرؤية الملفات في المستوى الأعلى من الذاكرة.</string>
     <string name="share_stop_confirm">إيقاف؟</string>
     <string name="share_cancelled">تم الإيقاف. لم يتغير شيء.</string>
@@ -533,4 +533,7 @@
     <string name="share_unlock_first">افتح قفل التخطيط أولاً (خيارات الشاشة الرئيسية ← القفل)</string>
     <string name="share_recovered">لم يكتمل آخر تطبيق لمظهر أو استعادة. لم يتغير شيء.</string>
     <string name="share_apply_failed">تعذّر التطبيق. لم يتغير شيء.</string>
+    <string name="share_uninstall_warning">قبل إلغاء تثبيت Song Home، افصل ذاكرة USB، أو استخدم حاسوباً لنسخ ملف النسخة الاحتياطية إلى مجلد باسم SongHome على الذاكرة. إلغاء التثبيت يحذف مجلد Song Home الخاص على الذاكرة الموصولة. أما التحديث فلا يحذفه أبداً.</string>
+    <string name="share_saved_backup_note">قبل إلغاء تثبيت Song Home، افصل الذاكرة أو انسخ هذا الملف بحاسوب إلى مجلد باسم SongHome عليها.</string>
+    <string name="lang_save_failed">تعذّر حفظ اللغة.</string>
 </resources>

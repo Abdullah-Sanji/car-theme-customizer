@@ -35,16 +35,16 @@ The safety messages (the freeze notice, the "Use BYD home screen" safety texts a
 A theme is only the look: wallpaper (picture or video), colours, card style, icons, dock options and, if you wish, the card layout. It never contains your name, contacts, notes, photos, PIN or destinations, so it is safe to give to a friend.
 - **Save:** **Settings → Themes and backup → Save current look to USB…**, type a name. Song Home writes `<name>.songtheme.zip` onto the stick. A big video takes a while; watch the percent. Stop button is there if you change your mind.
 - **Where the file is:** on the stick, in `Android/data/app.songhome.launcher/files`.
-- **Share it:** copy that `.songtheme.zip` to a computer or to a friend's stick. To use a file you received, put it at the **top of the stick** or in a folder named `SongHome` on the stick, plug the stick into the car and open Themes and backup. (Top-of-stick files need the storage permission: **Settings → Storage → Grant**, or in Remote ADB Shell `pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE`.)
+- **Share it:** copy that `.songtheme.zip` to a computer or to a friend's stick. To use a file you received, put it at the **top of the stick** or in a folder named `SongHome` on the stick, plug the stick into the car and open Themes and backup. (Top-of-stick files need the storage permission: **Settings → Storage permission → Grant**, or in Remote ADB Shell `pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE`.)
 - **Apply:** tap a theme in the list, then **Apply**. The box **Also use its home screen layout (replaces your cards)** is **off** by default, so a theme from someone else never wipes your own cards.
 - **Undo:** **Undo last change** brings back exactly how it looked and was set before. It can itself be undone.
 - Apply, restore and undo are refused while the layout is locked or valet mode is on; unlock first.
 
 ### Backup and restore
 - **Back up everything to USB** saves layouts, pages, folders, wallpaper, style, destinations, people, notes, photos, settings and the language into one `SongHome-backup-<date>-<time>.songbackup.zip`. **Your PIN is never saved**, and valet mode and the layout lock are not saved either. Backup is refused while valet mode is on.
-- **Restore** (after a reinstall, or on a new car unit): install Song Home, set it as home, open **Settings → Themes and backup**, tap the backup under **Backups on USB**, tap **Restore**. Everything in Song Home is replaced; your PIN stays as it is (none, on a fresh install); valet is off. **Undo last change** works here too.
+- **Restore** (after a reinstall, or on a new car unit): install Song Home, set it as home, open **Settings → Themes and backup**, tap the backup under **Backups on USB**, tap **Restore**. If the backup is at the top of the stick or in the `SongHome` folder, grant the storage permission again first after a reinstall (**Settings → Storage permission → Grant**, or `pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE`); otherwise it is not listed. Everything in Song Home is replaced; your PIN stays as it is (none, on a fresh install); valet is off. **Undo last change** works here too.
 - **Widgets must be added again** after a restore (a widget belongs to one install). Song Home keeps a card marked "Widget unavailable — remove it in edit mode" where it was; remove it and add the widget again.
-- **Before uninstalling Song Home, unplug the stick or copy the backup to the top of the stick.** Android may delete the app's own folder on the stick when the app is uninstalled. (See `v0.8-build-decisions.md` for what was seen on the test emulator; the car is still to be checked.)
+- **Before uninstalling Song Home, unplug the USB stick, or use a computer to copy the backup file into a folder named `SongHome` on the stick. Uninstalling deletes Song Home's own folder on a plugged-in stick. Updating never does.** Song Home shows this under the backup button and after every backup. (On the test emulator the folder was deleted on uninstall; the car is still to be checked.)
 - A file that is damaged, too big, from a newer Song Home or not a Song Home file is refused, with nothing changed. If the car loses power during an apply or restore, the next start puts everything back as it was.
 
 ### Installing over v0.7
@@ -486,7 +486,7 @@ Tick each box.
 These could only be tried on an emulator, so please look at them and report what you see.
 
 - [ ] **USB folder.** Does **Themes and backup** show your USB stick (the name above the buttons)? Does saving a theme work, and do you find the file in `Android/data/app.songhome.launcher/files` on the stick?
-- [ ] **Does a backup survive uninstall?** Back up, then uninstall Song Home and look at the stick. If the file is gone, copy it back from a computer into the top of the stick or a `SongHome` folder.
+- [ ] **Does a backup survive uninstall?** Back up, then uninstall Song Home and look at the stick. If the file is gone, copy it back from a computer into the top of the stick or a `SongHome` folder (and grant storage again after the reinstall).
 - [ ] **Speed.** How long does a theme with a video take to save and to apply from the stick?
 - [ ] **Arabic text.** Does Arabic show with joined letters, the right way round, and not cut off on the head unit? Do the cards, dock and music controls stay in the same places?
 - [ ] **BYD's split or floating windows.** Does Song Home look right in Arabic inside them?
@@ -576,8 +576,10 @@ These could only be tried on an emulator, not on the car, so please look at them
 
 ## 11. Uninstall / go back to stock
 
+0. **If you made a backup, unplug the USB stick first, or use a computer to copy the backup file into a folder named `SongHome` on the stick.** Uninstalling deletes Song Home's own folder on a plugged-in stick. Updating never does.
 1. Open Song Home Settings and tap **Use BYD home screen**.
 2. Go to car Settings, then Applications, then Song Home, then Uninstall.
+3. After a later reinstall, grant the storage permission again before you restore a backup that is at the top of the stick or in `SongHome` (Settings → Storage permission → Grant, or the `pm grant` command in section 2).
 
 ## 12. Known limits
 

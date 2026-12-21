@@ -501,7 +501,7 @@
     <string name="share_backup_now">Back up everything to USB</string>
     <string name="share_backups_on_usb">Backups on USB</string>
     <string name="share_no_backups">No backups found on the USB stick.</string>
-    <string name="share_where_caption">Files are saved in Android/data/app.songhome.launcher/files on the stick. Before uninstalling Song Home, unplug the stick or copy the file to the top of the stick.</string>
+    <string name="share_where_caption">Files are saved in Android/data/app.songhome.launcher/files on the stick. To use a file from a computer, put it at the top of the stick or in a folder named SongHome. After a reinstall, allow storage access in Settings first.</string>
     <string name="share_read_permission_hint">Allow storage access in Settings to see files at the top of the stick.</string>
     <string name="share_stop_confirm">Stop?</string>
     <string name="share_cancelled">Stopped. Nothing was changed.</string>
@@ -533,4 +533,7 @@
     <string name="share_unlock_first">Unlock the layout first (Home screen options → Lock)</string>
     <string name="share_recovered">The last theme or restore didn\'t finish. Nothing was changed.</string>
     <string name="share_apply_failed">Couldn\'t apply it. Nothing was changed.</string>
+    <string name="share_uninstall_warning">Before uninstalling Song Home, unplug the USB stick, or use a computer to copy the backup file into a folder named SongHome on the stick. Uninstalling deletes Song Home\'s own folder on a plugged-in stick. Updating never does.</string>
+    <string name="share_saved_backup_note">Before uninstalling Song Home, unplug the stick or copy this file into a SongHome folder on it with a computer.</string>
+    <string name="lang_save_failed">Could not save the language.</string>
 </resources>

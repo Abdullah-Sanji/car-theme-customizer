@@ -37,6 +37,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
@@ -324,6 +326,60 @@ class ShareSwapTest {
         assertFalse(io { share("journal.json").exists() || share("undo.new").exists() })
         assertTrue(io { share("undo/manifest.json").exists() })
         assertFalse(io { ShareRecovery.consumeRecoveredNotice(app) })
+    }
+
+    @Test fun applyAndUndoRefusedWhileJournalOrJournalBadExists() {
+        assertTrue(applyTheme(withLayouts = true))
+        val staged = stage(themeFile(true), ShareVolumes.Kind.THEME, true)
+        ShareSwap.crashAfter = Step.JOURNAL
+        try {
+            io { ShareSwap.apply(app, staged, Op.APPLY_THEME) }
+            fail("no crash")
+        } catch (e: ShareSwap.SimulatedCrash) { }
+        ShareSwap.crashAfter = null
+        // no recovery ran in this process: journal and undo.new are still there
+        val undoNew = io { share("undo.new").walkTopDown().filter { it.isFile }.map { it.name }.sorted().toList() }
+        assertTrue(undoNew.isNotEmpty())
+        assertFalse(undo())
+        assertFalse(io { ShareSwap.apply(app, staged, Op.APPLY_THEME) })
+        assertEquals(undoNew, io { share("undo.new").walkTopDown().filter { it.isFile }.map { it.name }.sorted().toList() })
+        io { share("journal.json").renameTo(share("journal.bad")) }
+        assertFalse(undo())
+        assertEquals(undoNew, io { share("undo.new").walkTopDown().filter { it.isFile }.map { it.name }.sorted().toList() })
+    }
+
+    @Test fun recoveryCallersWaitForRecoveryInProgress() {
+        ShareRecovery.resetForTest()
+        val finished = java.util.concurrent.atomic.AtomicInteger()
+        val threads = ArrayList<Thread>()
+        ShareSwap.lock.lock() // stands for a recovery that is running
+        try {
+            repeat(2) { threads.add(Thread { ShareRecovery.recoverIfNeeded(app); finished.incrementAndGet() }.also { it.start() }) }
+            Thread.sleep(400)
+            assertEquals("nobody may return before the lock is free", 0, finished.get())
+        } finally {
+            ShareSwap.lock.unlock()
+        }
+        threads.forEach { it.join(5000) }
+        assertEquals(2, finished.get())
+    }
+
+    @Test fun cleanupSkipsWhenSwapHoldsTheLock() {
+        val result = java.util.concurrent.atomic.AtomicReference<Any?>("unset")
+        val gotLock = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val holder = Thread {
+            ShareSwap.lock.lock()
+            try { gotLock.countDown(); release.await() } finally { ShareSwap.lock.unlock() }
+        }.also { it.start() }
+        assertTrue(gotLock.await(5, TimeUnit.SECONDS))
+        val t = Thread { result.set(ShareRecovery.whenNoSwap(app) { "ran" }) }.also { it.start() }
+        t.join(3000)
+        assertFalse("must not wait for the lock", t.isAlive)
+        assertNull(result.get())
+        release.countDown()
+        holder.join(5000)
+        io { assertEquals("ran", ShareRecovery.whenNoSwap(app) { "ran" }) }
     }
 
     @Test fun homeRecreatesAfterApply() {

@@ -22,6 +22,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import app.songhome.launcher.safety.HomeSwitch
 import app.songhome.launcher.safety.RescueScanner
@@ -539,7 +540,9 @@ class SettingsActivity : Activity() {
 
     private fun chooseLanguage(c: Lang.Choice, d: Lang.Digits) {
         if (c == Lang.choice() && d == Lang.digits()) return
-        Lang.save(applicationContext, c, d) { if (!isDestroyed) recreate() }
+        Lang.save(applicationContext, c, d, onError = {
+            if (!isDestroyed) Toast.makeText(this, R.string.lang_save_failed, Toast.LENGTH_LONG).show()
+        }) { if (!isDestroyed) recreate() }
     }
 
     private fun versionName(): String = try {

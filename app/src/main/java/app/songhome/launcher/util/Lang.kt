@@ -45,7 +45,8 @@ object Lang {
         synchronized(lock) {
             if (loaded) return
             val text = try {
-                StrictModeScope.allowDiskReads { fileReader(File(ctx.filesDir, FILE)) }
+                // Never ctx.filesDir here: it creates the folder (a disk write on main) on a fresh install.
+                StrictModeScope.allowDiskReads { fileReader(File(ctx.applicationInfo.dataDir, "files/$FILE")) }
             } catch (e: Exception) {
                 null
             }
@@ -167,10 +168,10 @@ object Lang {
 
     fun number(ctx: Context, n: Int): String = digits(ctx, n.toString())
 
-    /** Writes the file (temp + rename) off the main thread, then reloads the cache, bumps [Prefs.version] and calls [done] on main. */
-    fun save(ctx: Context, choice: Choice, digits: Digits, done: () -> Unit) {
+    /** Writes the file (temp + rename) off the main thread (if that fails, [onError] runs on main), then reloads the cache, bumps [Prefs.version] and calls [done] on main. */
+    fun save(ctx: Context, choice: Choice, digits: Digits, onError: (() -> Unit)? = null, done: () -> Unit) {
         val appCtx = ctx.applicationContext
-        Background.run {
+        Background.run(onError = { onError?.invoke() }) {
             val dir = appCtx.filesDir // resolving it touches the disk: never on main
             val json = "{\"lang\":\"${choice.key}\",\"digits\":\"${digits.key}\"}"
             val tmp = File(dir, "$FILE.tmp")

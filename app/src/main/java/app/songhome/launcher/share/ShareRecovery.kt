@@ -8,6 +8,7 @@ import app.songhome.launcher.ui.LayoutSaves
 import app.songhome.launcher.util.Lang
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.withLock
 
 /**
  * Finishes or undoes a theme / restore / undo that a crash or power cut interrupted. Runs once per process at the start of
@@ -30,9 +31,10 @@ object ShareRecovery {
     }
 
     fun recoverIfNeeded(ctx: Context) {
-        if (!ran.compareAndSet(false, true)) return
         val app = ctx.applicationContext
-        synchronized(ShareSwap.lock) {
+        // The lock first: a caller that finds recovery already under way waits for its result instead of reading half-restored files.
+        ShareSwap.lock.withLock {
+            if (!ran.compareAndSet(false, true)) return
             if (swapStarted) return
             val share = ShareSwap.shareDir(app)
             if (!share.isDirectory) return
@@ -105,14 +107,21 @@ object ShareRecovery {
      */
     fun <T> whenNoSwap(ctx: Context, block: () -> T): T? {
         val app = ctx.applicationContext
-        recoverIfNeeded(app)
-        synchronized(ShareSwap.lock) {
+        // A swap in progress holds the lock for a moment: skip this run rather than hold up a background thread.
+        if (!ShareSwap.lock.tryLock()) {
+            Log.w(TAG, "a theme or restore is running; skipping cleanup")
+            return null
+        }
+        try {
+            recoverIfNeeded(app)
             val share = ShareSwap.shareDir(app)
             if (File(share, ShareSwap.JOURNAL).exists() || File(share, "journal.bad").exists() || File(share, ShareSwap.UNDO_NEW).exists()) {
                 Log.w(TAG, "a theme or restore is unfinished; skipping cleanup")
                 return null
             }
             return block()
+        } finally {
+            ShareSwap.lock.unlock()
         }
     }
 

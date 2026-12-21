@@ -24,6 +24,7 @@ import android.widget.TextView
 import android.widget.Toast
 import app.songhome.launcher.Background
 import app.songhome.launcher.R
+import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.applyLanguageDirection
 import app.songhome.launcher.ui.dpi
@@ -70,8 +71,14 @@ class ShareActivity : Activity() {
 
     private val jobListener: (ShareJobs.State) -> Unit = { render(it) }
 
+    /** What this screen was drawn with: when a theme apply, restore or undo changes either, the screen is rebuilt. */
+    private var builtAccent = 0
+    private var builtVersion = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        builtAccent = Palette.accent
+        builtVersion = Prefs.version
         setContentView(buildUi())
         applyLanguageDirection()
         updateControls()
@@ -126,6 +133,7 @@ class ShareActivity : Activity() {
     }
 
     private fun showScan(s: Scan, perm: Boolean) {
+        if (Palette.accent != builtAccent || Prefs.version != builtVersion) { recreate(); return }
         scanned = true
         usb = s.usb
         statusText.text = if (s.usb.isEmpty()) getString(R.string.share_no_usb) else getString(R.string.share_usb, s.usb.first().label)
@@ -174,8 +182,11 @@ class ShareActivity : Activity() {
             is ShareJobs.State.Done -> {
                 progressText.visibility = View.GONE
                 when (val r = s.result) {
-                    is ShareExport.Result.Saved ->
-                        toast(Lang.format(this, R.string.share_saved, Lang.ltr(this, r.file.name)))
+                    is ShareExport.Result.Saved -> {
+                        val saved = Lang.format(this, R.string.share_saved, Lang.ltr(this, r.file.name))
+                        // A backup is the file that must not be lost: say how to keep it safe through an uninstall.
+                        toast(if (r.file.name.endsWith(ShareVolumes.Kind.BACKUP.suffix)) saved + "\n" + getString(R.string.share_saved_backup_note) else saved)
+                    }
                     is ShareExport.Result.Failed -> toast(getString(r.reason))
                     is ShareExport.Result.Done -> toast(getString(r.message))
                 }
@@ -334,7 +345,8 @@ class ShareActivity : Activity() {
         val backups = group()
         backups.addView(text(getString(R.string.share_backup_caption), 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(8) })
         backupButton = button(getString(R.string.share_backup_now)) { saveBackup() }
-        backups.addView(backupButton, rowLp().apply { bottomMargin = dpi(12) })
+        backups.addView(backupButton, rowLp().apply { bottomMargin = dpi(8) })
+        backups.addView(text(getString(R.string.share_uninstall_warning), 16f, Palette.textPrimary), rowLp().apply { bottomMargin = dpi(12) })
         backups.addView(text(getString(R.string.share_backups_on_usb), 18f, Palette.textSecondary, bold = true), rowLp())
         backupList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         backups.addView(backupList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

@@ -24,5 +24,5 @@ Going back to v0.7 is safe. v0.7 ignores `language.json` and the share files (th
 - Safety texts stay English (notifications, reasons, the safety log). `GuardMonitor.kt` is untouched; `HomeSwitch` and `CrashRecorder` text is unchanged.
 - Permissions: still only READ_EXTERNAL_STORAGE. No new dependencies, services or receivers in the manifest; the new screen `share.ShareActivity` is not exported.
 - Files from a stick cannot harm the car: only listed file names are read, sizes are counted on real bytes, duplicate or odd names reject the file, pictures and videos are re-checked and re-written by Song Home, nothing is executed.
-- Never half-applied: stage, journal, swap, commit; a crash at any step rolls back. Apply, restore and undo are refused while the layout is locked or valet is on; backup is refused in valet mode.
+- Never half-applied: stage, journal, swap, commit; a crash before the prefs step puts everything back on the next start, and a crash after it is finished on the next start. Apply, restore and undo are refused while the layout is locked or valet is on; backup is refused in valet mode.
 - Tests: 1800 unit tests pass (2 skipped, as before), `lintRelease` passes, including new end-to-end `shareAndLanguageFlow` and `UpgradeFromV07Test`.

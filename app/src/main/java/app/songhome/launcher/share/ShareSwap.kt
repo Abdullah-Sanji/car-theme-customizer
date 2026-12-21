@@ -32,11 +32,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
+import kotlin.concurrent.withLock
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.withLock
 
 /**
  * Applies a staged theme or backup, or the undo slot, so that it is never half done:
@@ -77,7 +79,7 @@ object ShareSwap {
     private val STAGING = Regex("^staging-(\\d{1,6})$")
 
     /** Held for every change under `files/share/` (swap, recovery, leftover cleanup). */
-    internal val lock = Any()
+    internal val lock = java.util.concurrent.locks.ReentrantLock()
 
     /** Test seams; restored by [resetForTest]. */
     @Volatile internal var crashAfter: Step? = null
@@ -127,11 +129,13 @@ object ShareSwap {
     }
 
     /** Steps 1–5 above; false (nothing changed) when refused or when a step failed and was rolled back. */
-    fun apply(ctx: Context, staged: ShareImport.Staged, op: Op): Boolean = synchronized(lock) {
+    fun apply(ctx: Context, staged: ShareImport.Staged, op: Op): Boolean = lock.withLock {
         val app = ctx.applicationContext
         if (gate(app) != null) return false
         val files = app.filesDir
         val share = shareDir(app)
+        // An unfinished swap (journal) or an unreadable one (journal.bad) owns undo.new/: touch nothing until a person looks.
+        if (File(share, JOURNAL).exists() || File(share, "journal.bad").exists()) return false
         val stagingDir = staged.dir
         val info = readManifest(File(stagingDir, MANIFEST_FILE)) ?: return false
         val values = try { PrefValues.decode(File(stagingDir, PREFS_FILE).readText()) } catch (e: Exception) { return false }
@@ -339,7 +343,7 @@ object ShareSwap {
      * Deletes staging folders, `incoming.zip` and `undo.new` that no journal refers to (a job that died). False when a journal
      * is still there (recovery could not finish): then nothing new may start.
      */
-    internal fun cleanLeftovers(ctx: Context): Boolean = synchronized(lock) {
+    internal fun cleanLeftovers(ctx: Context): Boolean = lock.withLock {
         val share = shareDir(ctx)
         if (File(share, JOURNAL).exists()) return false
         share.listFiles()?.forEach { f ->
@@ -348,7 +352,7 @@ object ShareSwap {
         true
     }
 
-    internal fun newStagingDir(ctx: Context): File = synchronized(lock) {
+    internal fun newStagingDir(ctx: Context): File = lock.withLock {
         val share = shareDir(ctx)
         val used = share.list()?.mapNotNull { STAGING.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.orEmpty()
         File(share, "staging-${(used.maxOrNull() ?: 0) + 1}").apply { mkdirs() }

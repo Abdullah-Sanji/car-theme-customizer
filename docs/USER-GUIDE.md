@@ -35,7 +35,7 @@ Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Deta
 - **Settings → Themes and backup**: save your look as a `.songtheme.zip` on the USB stick, apply one, share it (copy the file; received files go at the top of the stick or in a `SongHome` folder).
 - **Back up everything to USB** and **Restore** after a reinstall. The PIN is never saved. Widgets must be added again.
 - **Undo last change** after any apply or restore.
-- Before uninstalling, unplug the stick or copy the backup to the top of the stick.
+- Before uninstalling Song Home, unplug the USB stick, or use a computer to copy the backup file into a folder named `SongHome` on the stick. Uninstalling deletes Song Home's own folder on a plugged-in stick. Updating never does. After a reinstall, grant the storage permission again first (Settings → Storage permission → Grant), then restore.
 
 ## Language (v0.8)
 - **Settings → Language**: System, English or العربية; digits 123 or ١٢٣. Arabic reads right to left; cards, dock and music controls stay in place.
