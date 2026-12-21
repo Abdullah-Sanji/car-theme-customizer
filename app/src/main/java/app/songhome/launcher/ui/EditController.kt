@@ -988,7 +988,7 @@ class EditController(
             return true
         }
         val app = picked.firstOrNull() ?: return true
-        if (dock.apps.any { it.component == normalize(app) }) {
+        if (dock.apps.any { it.component == normalize(app) } || dockBase(layouts[0]).any { normalize(it) == normalize(app) }) {
             Toast.makeText(activity, ALREADY_IN_DOCK, Toast.LENGTH_SHORT).show()
             return true
         }

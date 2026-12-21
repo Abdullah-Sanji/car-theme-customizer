@@ -293,6 +293,23 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         get() = sp.safeBoolean(KEY_CARD_QUICK_OPTIONS, false)
         set(v) = putOption { putBoolean(KEY_CARD_QUICK_OPTIONS, v) }
 
+    // ---- dock options (v0.6) ----
+
+    /** App slots in the dock before the two fixed buttons: 4..8, anything else reads as 6. */
+    var dockSlots: Int
+        get() = sp.safeInt(KEY_DOCK_SLOTS, DEFAULT_DOCK_SLOTS).takeIf { it in 4..8 } ?: DEFAULT_DOCK_SLOTS
+        set(v) = putOption { putInt(KEY_DOCK_SLOTS, v.takeIf { it in 4..8 } ?: DEFAULT_DOCK_SLOTS) }
+
+    /** One-line app names under the dock icons. */
+    var dockLabels: Boolean
+        get() = sp.safeBoolean(KEY_DOCK_LABELS, false)
+        set(v) = putOption { putBoolean(KEY_DOCK_LABELS, v) }
+
+    /** Portrait only: [DOCK_BOTTOM] or [DOCK_LEFT]; anything else reads as bottom. */
+    var dockPortraitPosition: String
+        get() = sp.safeString(KEY_DOCK_PORTRAIT, DOCK_BOTTOM)?.takeIf { it == DOCK_LEFT || it == DOCK_BOTTOM } ?: DOCK_BOTTOM
+        set(v) = putOption { putString(KEY_DOCK_PORTRAIT, if (v == DOCK_LEFT) DOCK_LEFT else DOCK_BOTTOM) }
+
     private inline fun putOption(block: SharedPreferences.Editor.() -> Unit) {
         sp.edit().apply(block).apply()
         changed()
@@ -345,6 +362,12 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_SWIPE_UP_APPS = "swipeUpApps"
         private const val KEY_DOUBLE_TAP_DIM = "doubleTapDim"
         private const val KEY_CARD_QUICK_OPTIONS = "cardQuickOptions"
+        private const val KEY_DOCK_SLOTS = "dockSlots"
+        private const val KEY_DOCK_LABELS = "dockLabels"
+        private const val KEY_DOCK_PORTRAIT = "dockPortraitPosition"
+        private const val DEFAULT_DOCK_SLOTS = 6
+        const val DOCK_BOTTOM = "bottom"
+        const val DOCK_LEFT = "left"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
 
         class AccentPreset(val name: String, val color: Int)

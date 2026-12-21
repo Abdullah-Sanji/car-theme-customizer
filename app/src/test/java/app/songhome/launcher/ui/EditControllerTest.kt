@@ -557,6 +557,37 @@ class EditControllerTest {
         assertTrue(edit.editing)
     }
 
+    @Test fun addSlotsFillToMaxApps() {
+        for (c in 'a'..'e') TestSupport.installApp(app, "app.$c", label = "App $c")
+        seed(seeded.copy(dock = listOf("app.a", "app.b", "app.c", "app.d", "app.e")))
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().clear().putBoolean("firstRunDone", true).commit() }
+        Prefs.resetForTest()
+        io { Prefs.load(app).dockSlots = 8 }
+        Prefs.resetForTest()
+        start()
+        idle()
+        enterEdit()
+        assertEquals(8, dock.maxApps)
+        assertEquals(5, dock.apps.size)
+        assertEquals(3, dock.addSlots.size)
+    }
+
+    @Test fun removeKeepsHiddenEntries() {
+        for (i in 1..6) TestSupport.installApp(app, "app.n$i", label = "N$i")
+        val six = (1..6).map { "app.n$it" }
+        seed(seeded.copy(dock = six))
+        start()
+        dock.maxApps = 4
+        idle()
+        assertEquals(4, dock.apps.size)
+        enterEdit()
+        dock.removeBadges[1].performClick()
+        idle()
+        assertEquals(listOf("app.n1", "app.n3", "app.n4", "app.n5", "app.n6").map { "$it/$it.Main" }, edit.layout!!.dock.map { if ('/' in it) it else "$it/$it.Main" })
+        assertTrue("entries 5 and 6 kept", edit.layout!!.dock.takeLast(2).all { "n5" in it || "n6" in it })
+        assertEquals(4, dock.apps.size) // n5 slides in
+    }
+
     @Test fun unresolvedDockEntriesDoNotTakeSlots() {
         val pkgs = (1..5).map { "app.n$it" }
         pkgs.forEach { TestSupport.installApp(app, it, label = it) }

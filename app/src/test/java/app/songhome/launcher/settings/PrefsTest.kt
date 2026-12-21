@@ -532,4 +532,33 @@ class PrefsTest {
         assertTrue(Prefs.version > v2)
         assertTrue(io { app.getSharedPreferences(Prefs.NAME, 0).getBoolean("swipeUpApps", false) })
     }
+
+    @Test fun dockSlotsClamped() {
+        val p = io { Prefs.load(app) }
+        val sp = { v: Int -> io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("dockSlots", v).commit() } }
+        sp(3); assertEquals(6, p.dockSlots)
+        sp(9); assertEquals(6, p.dockSlots)
+        sp(7); assertEquals(7, p.dockSlots)
+        sp(4); assertEquals(4, p.dockSlots)
+        val v0 = Prefs.version
+        p.dockSlots = 8
+        assertEquals(8, p.dockSlots)
+        assertTrue(Prefs.version > v0)
+    }
+
+    @Test fun dockDefaults() {
+        val p = io { Prefs.load(app) }
+        assertEquals(6, p.dockSlots)
+        assertFalse(p.dockLabels)
+        assertEquals("bottom", p.dockPortraitPosition)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("dockPortraitPosition", "top").putString("dockLabels", "x").putString("dockSlots", "5").commit() }
+        val q = io { Prefs.load(app) }
+        assertEquals("bottom", q.dockPortraitPosition)
+        assertFalse(q.dockLabels)
+        assertEquals(6, q.dockSlots)
+        q.dockPortraitPosition = "left"
+        q.dockLabels = true
+        assertEquals("left", q.dockPortraitPosition)
+        assertTrue(q.dockLabels)
+    }
 }

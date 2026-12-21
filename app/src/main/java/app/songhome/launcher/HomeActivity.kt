@@ -413,6 +413,18 @@ class HomeActivity : Activity() {
             }
         }
         registerPackageReceiver(dock)
+        Prefs.get(ctx)?.let { applyDockPrefs(it) } // not loaded yet: defaults now, applied again in onPrefsLoaded
+    }
+
+    /** Dock slot count, labels and the portrait side dock (the dock and frame re-lay themselves out). */
+    private fun applyDockPrefs(prefs: Prefs) {
+        val dock = findViewById<DockView>(R.id.dock) ?: return
+        val frame = findViewById<app.songhome.launcher.ui.HomeFrame>(R.id.home_frame) ?: return
+        val left = orientation == Orientation.PORTRAIT && prefs.dockPortraitPosition == Prefs.DOCK_LEFT
+        dock.maxApps = prefs.dockSlots
+        dock.showLabels = prefs.dockLabels
+        dock.vertical = left
+        frame.dockLeft = left
     }
 
     /** Every home page's grid (page 1 first). */
@@ -430,6 +442,7 @@ class HomeActivity : Activity() {
     private fun onPrefsLoaded(ctx: Context) {
         if (isFinishing || isDestroyed) return
         val prefs = Prefs.get(ctx) ?: return
+        applyDockPrefs(prefs)
         val hijri = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
         for (grid in allGrids()) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(hijri)
         if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {

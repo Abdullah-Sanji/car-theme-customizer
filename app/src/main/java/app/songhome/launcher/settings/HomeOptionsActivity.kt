@@ -2,6 +2,7 @@ package app.songhome.launcher.settings
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -17,7 +18,7 @@ import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.roundRect
 
 /**
- * Settings → Home screen options: gestures now; dock, app list and lock arrive in later tasks. Every control
+ * Settings → Home screen options: gestures and dock now;  app list and lock arrive in later tasks. Every control
  * writes its [Prefs] value at once; Home picks the change up when it resumes. Controls stay disabled until the
  * prefs have loaded (they load off the main thread). Nothing here touches the disk on the main thread.
  */
@@ -25,6 +26,9 @@ class HomeOptionsActivity : Activity() {
     private val switches = HashMap<String, Switch>()
     private val switchValue = HashMap<String, (Prefs) -> Boolean>()
     private val needsPrefs = ArrayList<View>()
+    private val chipGroups = ArrayList<ChipGroup>()
+
+    private class ChipGroup(val chips: List<Pair<TextView, String>>, val current: (Prefs) -> String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,11 +49,18 @@ class HomeOptionsActivity : Activity() {
     /** Shows the stored values on the switches. */
     private fun refresh() {
         val p = Prefs.get(this) ?: return
+        for (g in chipGroups) {
+            val now = g.current(p)
+            for ((chip, value) in g.chips) paintChip(chip, value == now)
+        }
         for ((row, sw) in switches) {
             val want = switchValue.getValue(row)(p)
             if (sw.isChecked != want) sw.isChecked = want
         }
     }
+
+    /** The chip labelled [label] under the "App slots" / "Dock position (portrait)" rows (tests). */
+    fun chipForTest(label: String): TextView? = chipGroups.flatMap { it.chips }.firstOrNull { it.first.text == label }?.first
 
     /** The switch whose label is [label] (tests). */
     fun switchForTest(label: String): Switch? = switches[label]
@@ -70,6 +81,23 @@ class HomeOptionsActivity : Activity() {
         gestures.addView(switchRow(ROW_QUICK, { it.cardQuickOptions }) { p, on -> p.cardQuickOptions = on })
         gestures.addView(View(this), LinearLayout.LayoutParams(1, dpi(12)))
         col.addView(gestures, lp())
+        col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
+
+        col.addView(sectionTitle(SECTION_DOCK), lp(top = 0, bottom = 8))
+        val dockGroup = group()
+        dockGroup.addView(text(ROW_SLOTS, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        dockGroup.addView(
+            chipRow((4..8).map { it.toString() to it.toString() }, { it.dockSlots.toString() }) { p, v -> p.dockSlots = v.toInt() },
+            rowLp().apply { topMargin = dpi(8) },
+        )
+        dockGroup.addView(switchRow(ROW_LABELS, { it.dockLabels }) { p, on -> p.dockLabels = on })
+        dockGroup.addView(text(ROW_POSITION, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(8) })
+        dockGroup.addView(
+            chipRow(listOf(CHIP_BOTTOM to Prefs.DOCK_BOTTOM, CHIP_LEFT to Prefs.DOCK_LEFT), { it.dockPortraitPosition }) { p, v -> p.dockPortraitPosition = v },
+            rowLp().apply { topMargin = dpi(8) },
+        )
+        dockGroup.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
+        col.addView(dockGroup, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
         val holder = FrameLayout(this)
@@ -99,6 +127,40 @@ class HomeOptionsActivity : Activity() {
         switchValue[row] = value
         needsPrefs.add(sw)
         return sw
+    }
+
+    /** A row of single-choice chips: label → stored value. A tap writes at once and repaints the row. */
+    private fun chipRow(options: List<Pair<String, String>>, current: (Prefs) -> String, write: (Prefs, String) -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chips = ArrayList<Pair<TextView, String>>()
+        for ((label, value) in options) {
+            val chip = TextView(this).apply {
+                text = label
+                textSize = 20f
+                gravity = Gravity.CENTER
+                minWidth = dpi(72)
+                minHeight = dpi(64)
+                setPadding(dpi(20), 0, dpi(20), 0)
+                isClickable = true
+                setOnClickListener {
+                    val p = Prefs.get(this@HomeOptionsActivity) ?: return@setOnClickListener
+                    write(p, value)
+                    refresh()
+                }
+            }
+            paintChip(chip, false)
+            chips.add(chip to value)
+            needsPrefs.add(chip)
+            row.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dpi(8) })
+        }
+        chipGroups.add(ChipGroup(chips, current))
+        return row
+    }
+
+    private fun paintChip(chip: TextView, selected: Boolean) {
+        chip.background = roundRect(if (selected) Palette.accent else Palette.placeholder, dpi(20).toFloat())
+        chip.setTextColor(if (selected) Color.WHITE else Palette.textPrimary)
+        chip.isSelected = selected
     }
 
     private fun lp(top: Int = 0, bottom: Int = 0) =
@@ -131,5 +193,11 @@ class HomeOptionsActivity : Activity() {
         const val ROW_DOUBLE_TAP = "Double-tap to dim"
         const val DOUBLE_TAP_CAPTION = "Double-tap an empty spot to darken Song Home. Tap again to undo."
         const val ROW_QUICK = "Long-press a card for quick options"
+        const val SECTION_DOCK = "Dock"
+        const val ROW_SLOTS = "App slots"
+        const val ROW_LABELS = "Show app names"
+        const val ROW_POSITION = "Dock position (portrait)"
+        const val CHIP_BOTTOM = "Bottom"
+        const val CHIP_LEFT = "Left side"
     }
 }

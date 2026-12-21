@@ -89,6 +89,28 @@ class HomeOptionsActivityTest {
         }
     }
 
+    @Test fun dockSectionWritesPrefs() {
+        val a = open()
+        val p = Prefs.get(app)!!
+        val all = texts(a.window.decorView).map { it.text.toString() }
+        for (t in listOf("Dock", "App slots", "Show app names", "Dock position (portrait)", "4", "8", "Bottom", "Left side"))
+            assertTrue("missing '$t'", t in all)
+        a.chipForTest("8")!!.performClick()
+        TestSupport.idleMain()
+        assertEquals(8, p.dockSlots)
+        assertTrue(a.chipForTest("8")!!.isSelected)
+        assertFalse(a.chipForTest("6")!!.isSelected)
+        a.switchForTest("Show app names")!!.performClick()
+        TestSupport.idleMain()
+        assertTrue(p.dockLabels)
+        a.chipForTest("Left side")!!.performClick()
+        TestSupport.idleMain()
+        assertEquals("left", p.dockPortraitPosition)
+        a.chipForTest("Bottom")!!.performClick()
+        TestSupport.idleMain()
+        assertEquals("bottom", p.dockPortraitPosition)
+    }
+
     @Test fun switchesShowStoredValues() {
         io { Prefs.load(app).doubleTapDim = true }
         Prefs.resetForTest()

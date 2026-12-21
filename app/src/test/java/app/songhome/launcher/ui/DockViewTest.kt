@@ -183,4 +183,134 @@ class DockViewTest {
             for (i in 0 until d.childCount) assertEquals("$q $i", px72, d.getChildAt(i).width)
         }
     }
+
+    private fun layOut(d: DockView, w: Int, h: Int) {
+        d.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+        d.layout(0, 0, w, h)
+    }
+
+    private fun portraitDock(apply: DockView.() -> Unit = {}): DockView {
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        val a = TestSupport.setUp(Activity::class.java).get()
+        for (i in 1..8) TestSupport.installApp(a, "app.n$i", label = "App $i")
+        val d = DockView(a)
+        d.apply()
+        a.setContentView(FrameLayout(a).apply { addView(d, 1080, 168) })
+        TestSupport.idleMain()
+        d.setApps((1..8).map { "app.n$it" })
+        TestSupport.idleMain()
+        layOut(d, 1080, 168)
+        return d
+    }
+
+    private fun kids(d: DockView) = (0 until d.childCount).map { d.getChildAt(it) }
+
+    @Test fun defaultGeometryUnchanged() {
+        val d = portraitDock()
+        assertEquals(6, d.maxApps)
+        assertEquals(8, d.childCount)
+        for (v in kids(d)) { assertEquals(108, v.width); assertEquals(108, v.height) }
+        val lefts = kids(d).map { it.left }
+        assertEquals(setOf(135), lefts.zipWithNext { a, b -> b - a }.toSet())
+    }
+
+    @Test fun eightSlotsShrinkIcons() {
+        val d = portraitDock { maxApps = 8 }
+        assertEquals(8, d.apps.size)
+        val icons = kids(d)
+        assertEquals(10, icons.size)
+        val slot = 1080 / 10
+        for (v in icons) {
+            assertEquals((slot * 0.8f).toInt(), v.width)
+            assertTrue(v.left >= 0 && v.right <= d.width && v.top >= 0 && v.bottom <= d.height)
+        }
+        icons.zipWithNext { a, b -> assertTrue(a.right <= b.left) }
+    }
+
+    @Test fun fourSlotsLandscape() {
+        dock.maxApps = 4
+        dock.setApps((1..8).map { "app.n$it" })
+        TestSupport.idleMain()
+        layOut(dock, 1920, 168)
+        assertEquals(6, dock.childCount)
+        for (v in slots()) assertEquals(108, v.width)
+    }
+
+    @Test fun fixedButtonsAlwaysLast() {
+        for (q in listOf("w1280dp-h720dp-land-hdpi", "w720dp-h1280dp-port-hdpi")) for (n in 4..8) {
+            RuntimeEnvironment.setQualifiers(q)
+            val a = TestSupport.setUp(Activity::class.java).get()
+            for (i in 1..8) TestSupport.installApp(a, "app.n$i", label = "App $i")
+            val d = DockView(a)
+            d.maxApps = n
+            val w = a.resources.displayMetrics.widthPixels
+            a.setContentView(FrameLayout(a).apply { addView(d, w, 168) })
+            d.setApps((1..8).map { "app.n$it" })
+            TestSupport.idleMain()
+            layOut(d, w, 168)
+            val k = kids(d)
+            assertSame("$q $n", d.allApps, k[k.size - 2])
+            assertSame("$q $n", d.settingsButton, k.last())
+            assertEquals(n + 2, k.size)
+            for (b in listOf(d.allApps, d.settingsButton)) {
+                assertEquals(android.view.View.VISIBLE, b.visibility)
+                assertTrue(b.isClickable && b.width > 0 && b.right <= w)
+            }
+        }
+    }
+
+    @Test fun fewerSlotsHideButKeepEntries() {
+        val six = (1..6).map { "app.n$it" }
+        dock.setApps(six)
+        TestSupport.idleMain()
+        dock.maxApps = 4
+        TestSupport.idleMain()
+        assertEquals(4, dock.apps.size)
+        assertEquals(6, dock.resolvedEntriesFor(six)!!.size)
+        dock.maxApps = 6
+        TestSupport.idleMain()
+        assertEquals(6, dock.apps.size)
+    }
+
+    @Test fun labelsShownWhenOn() {
+        val d = portraitDock { showLabels = true }
+        assertEquals(8, d.labels.size)
+        assertEquals((1..6).map { "App $it" } + listOf("All apps", "Song Home"), d.labels.map { it.text.toString() })
+        for (l in d.labels) {
+            assertEquals(android.view.View.VISIBLE, l.visibility)
+            assertEquals(1, l.maxLines)
+            assertEquals(android.text.TextUtils.TruncateAt.END, l.ellipsize)
+            assertTrue(l.bottom <= d.height)
+            assertTrue(l.height > 0)
+        }
+        val icon56 = (56 * 1.5f).toInt()
+        for (v in kids(d).filter { it !in d.labels }) assertTrue(v.width <= icon56)
+        // The label sits under its icon.
+        assertTrue(d.labels[0].top >= kids(d)[0].bottom)
+    }
+
+    @Test fun verticalLayoutTopToBottom() {
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        val a = TestSupport.setUp(Activity::class.java).get()
+        for (i in 1..8) TestSupport.installApp(a, "app.n$i", label = "App $i")
+        val d = DockView(a)
+        d.vertical = true
+        a.setContentView(FrameLayout(a).apply { addView(d, 168, 1200) })
+        d.setApps((1..3).map { "app.n$it" })
+        TestSupport.idleMain()
+        d.editMode = true
+        layOut(d, 168, 1200)
+        val icons = kids(d).filter { it !in d.removeBadges }
+        assertEquals(8, icons.size) // 3 apps, 3 "+", All apps, settings
+        icons.zipWithNext { x, y -> assertTrue(x.bottom <= y.top) }
+        assertSame(d.allApps, icons[6])
+        assertSame(d.settingsButton, icons[7])
+        assertTrue(d.settingsButton.bottom <= 1200)
+        assertTrue(d.allApps.top > icons[5].bottom - 1)
+        for ((i, b) in d.removeBadges.withIndex()) {
+            val ic = icons[i]
+            assertTrue(b.left >= 0 && b.right <= 168 && b.top >= 0)
+            assertTrue(b.top <= ic.top && b.right >= ic.right - b.width / 2)
+        }
+    }
 }

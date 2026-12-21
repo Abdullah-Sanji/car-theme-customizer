@@ -645,6 +645,51 @@ abstract class HomeActivityTestBase {
         assertEquals(View.GONE, a.findViewById<ImageView>(R.id.wallpaper).visibility)
     }
 
+    private fun px(dp: Int) = Math.round(dp * app.resources.displayMetrics.density)
+
+    private fun dockHome(block: (Prefs) -> Unit = {}): HomeActivity {
+        prefsLoaded { it.firstRunDone = true; block(it) }
+        val a = create().start().resume().visible().get()
+        runBackground()
+        shadowOf(Looper.getMainLooper()).idle()
+        return a
+    }
+
+    @Test fun portraitLeftDockPlacesDockAtLeft() {
+        org.junit.Assume.assumeTrue(expectedOrientation == Configuration.ORIENTATION_PORTRAIT)
+        val a = dockHome { it.dockPortraitPosition = "left" }
+        val dock = a.findViewById<DockView>(R.id.dock)
+        val area = a.findViewById<HomePager>(R.id.home_pager)
+        assertEquals(0, dock.left)
+        assertEquals(px(112), dock.width)
+        assertTrue(dock.vertical)
+        assertEquals(dock.right, (area.parent as View).left)
+    }
+
+    @Test fun landscapeIgnoresLeftDock() {
+        org.junit.Assume.assumeTrue(expectedOrientation == Configuration.ORIENTATION_LANDSCAPE)
+        val a = dockHome { it.dockPortraitPosition = "left" }
+        val dock = a.findViewById<DockView>(R.id.dock)
+        assertFalse(dock.vertical)
+        assertEquals(0, dock.left)
+        assertEquals(px(112), dock.height)
+        assertEquals((dock.parent as View).height - px(112), dock.top)
+    }
+
+    @Test fun defaultFrameEqualsV05Geometry() {
+        val a = dockHome()
+        val dock = a.findViewById<DockView>(R.id.dock)
+        val frame = dock.parent as View
+        assertEquals(frame.height - px(112), dock.top)
+        assertEquals(px(112), dock.height)
+        assertEquals(frame.width, dock.width)
+        val area = a.findViewById<HomePager>(R.id.home_pager).parent as View
+        assertEquals(0, area.left)
+        assertEquals(frame.width, area.width)
+        assertEquals(6, dock.maxApps)
+        assertFalse(dock.showLabels)
+    }
+
     @Test fun wallpaperAppliedFromPrefs() {
         val pic = realPng()
         prefsLoaded { it.firstRunDone = true; it.setWallpaper(pic.path, isVideo = false) }
