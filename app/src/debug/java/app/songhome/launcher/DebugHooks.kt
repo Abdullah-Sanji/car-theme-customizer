@@ -17,6 +17,7 @@ import android.util.Log
  */
 object DebugHooks {
     const val ACTION_FREEZE = "app.songhome.launcher.DEBUG_FREEZE"
+    const val ACTION_OPEN_OTHER_HOME = "app.songhome.launcher.DEBUG_OPEN_OTHER_HOME"
     const val PROP_SHARE_DIR = "debug.songhome.sharedir"
 
     /**
@@ -58,5 +59,27 @@ object DebugHooks {
                 main.post { Thread.sleep(60_000) }
             }
         }, IntentFilter(ACTION_FREEZE), android.Manifest.permission.DUMP, main)
+        // Opens the first other launcher's HOME activity the way the driver would (through AppLauncher, so it is
+        // noted as deliberate): `adb shell am broadcast -a app.songhome.launcher.DEBUG_OPEN_OTHER_HOME`.
+        ctx.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val actx = c.applicationContext
+                app.songhome.launcher.Background.run {
+                    val t = app.songhome.launcher.home.OtherHomes.find(actx).firstOrNull()
+                    app.songhome.launcher.Background.post {
+                        if (t == null) {
+                            Log.d("SongHomeHB", "DEBUG_OPEN_OTHER_HOME: no other home found")
+                        } else {
+                            Log.d("SongHomeHB", "DEBUG_OPEN_OTHER_HOME: opening ${t.pkg}")
+                            app.songhome.launcher.apps.AppLauncher.start(
+                                actx,
+                                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                                    .setComponent(android.content.ComponentName(t.pkg, t.classes.first())),
+                            )
+                        }
+                    }
+                }
+            }
+        }, IntentFilter(ACTION_OPEN_OTHER_HOME), android.Manifest.permission.DUMP, main)
     }
 }

@@ -95,7 +95,10 @@ class ManifestTest {
         assertFalse(info.exported)
     }
 
-    /** Allowlist: Task 6 adds READ_EXTERNAL_STORAGE, the notification listener adds nothing here. */
+    /**
+     * Allowlist: Task 6 adds READ_EXTERNAL_STORAGE, the notification listener adds nothing here. The accessibility
+     * service's android:permission (BIND_ACCESSIBILITY_SERVICE) is a protection the binder caller must hold, not a uses-permission.
+     */
     @Test fun requestedPermissionsAreExactlyTheAllowlist() {
         val allowed = setOf("android.permission.READ_EXTERNAL_STORAGE")
         val perms = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
@@ -166,13 +169,47 @@ class ManifestTest {
         )
     }
 
-    /** Exported services: only the notification listener, which only the system can bind. */
-    @Test fun onlyExportedServiceIsTheSystemBoundListener() {
+    /** Exported services: only the two the system binds (notification listener, accessibility), each protected. */
+    @Test fun onlyExportedServicesAreSystemBound() {
         val services = pm.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SERVICES)
             .services.orEmpty()
-        val exported = services.filter { it.exported }
-        assertEquals(listOf("app.songhome.launcher.media.MediaListenerService"), exported.map { it.name })
-        assertEquals("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", exported.single().permission)
+        val exported = services.filter { it.exported }.associate { it.name to it.permission }
+        assertEquals(
+            mapOf(
+                "app.songhome.launcher.media.MediaListenerService" to "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+                "app.songhome.launcher.home.HomeButtonService" to "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            ),
+            exported,
+        )
+    }
+
+    @Test fun homeButtonServiceBindableOnlyByTheSystem() {
+        val cn = ComponentName(app, "app.songhome.launcher.home.HomeButtonService")
+        val info = pm.getServiceInfo(cn, PackageManager.GET_META_DATA)
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", info.permission)
+        assertEquals("app.songhome.launcher", info.processName)
+        assertTrue(info.exported)
+        val found = pm.queryIntentServices(Intent("android.accessibilityservice.AccessibilityService").setPackage(app.packageName), 0)
+        assertEquals(listOf("app.songhome.launcher.home.HomeButtonService"), found.map { it.serviceInfo.name })
+        assertEquals(R.xml.home_button_service, info.metaData.getInt("android.accessibilityservice"))
+    }
+
+    @Test fun accessibilityConfigIsMinimal() {
+        val ns = "http://schemas.android.com/apk/res/android"
+        val p = app.resources.getXml(R.xml.home_button_service)
+        while (p.eventType != org.xmlpull.v1.XmlPullParser.START_TAG) p.next()
+        assertEquals("accessibility-service", p.name)
+        val attrs = (0 until p.attributeCount).associate { p.getAttributeName(it) to p.getAttributeValue(it) }
+        assertEquals(
+            android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            p.getAttributeUnsignedIntValue(ns, "accessibilityEventTypes", 0),
+        )
+        for (a in listOf("canRetrieveWindowContent", "canRequestFilterKeyEvents", "canPerformGestures", "canRequestTouchExplorationMode")) {
+            assertFalse(a, p.getAttributeBooleanValue(ns, a, true))
+        }
+        assertEquals(android.accessibilityservice.AccessibilityServiceInfo.DEFAULT, p.getAttributeUnsignedIntValue(ns, "accessibilityFlags", -1))
+        assertFalse(attrs.containsKey("packageNames"))
+        assertFalse(attrs.containsKey("settingsActivity"))
     }
 
     @Test fun styleActivityIsNotExportedAndInSettingsTask() {

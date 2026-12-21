@@ -539,4 +539,7 @@
     <string name="share_uninstall_warning">قبل إلغاء تثبيت Song Home، افصل ذاكرة USB، أو استخدم حاسوباً لنسخ ملف النسخة الاحتياطية إلى مجلد باسم SongHome على الذاكرة. إلغاء التثبيت يحذف مجلد Song Home الخاص على الذاكرة الموصولة. أما التحديث فلا يحذفه أبداً.</string>
     <string name="share_saved_backup_note">قبل إلغاء تثبيت Song Home، افصل الذاكرة أو انسخ هذا الملف بحاسوب إلى مجلد باسم SongHome عليها.</string>
     <string name="lang_save_failed">تعذّر حفظ اللغة.</string>
+    <string name="hb_service_label">زر الرئيسية لـ Song Home</string>
+    <string name="hb_service_summary">يعيد Song Home عندما يفتح زر الرئيسية شاشة BYD الرئيسية.</string>
+    <string name="hb_service_description">يرى Song Home فقط التطبيق الذي يظهر في الواجهة. لا يقرأ الشاشة أو ما تكتبه أو الأزرار، ولا يفعل شيئاً للتطبيقات الأخرى.</string>
 </resources>

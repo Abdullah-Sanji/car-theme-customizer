@@ -539,4 +539,7 @@
     <string name="share_uninstall_warning">Before uninstalling Song Home, unplug the USB stick, or use a computer to copy the backup file into a folder named SongHome on the stick. Uninstalling deletes Song Home\'s own folder on a plugged-in stick. Updating never does.</string>
     <string name="share_saved_backup_note">Before uninstalling Song Home, unplug the stick or copy this file into a SongHome folder on it with a computer.</string>
     <string name="lang_save_failed">Could not save the language.</string>
+    <string name="hb_service_label">Song Home Home button</string>
+    <string name="hb_service_summary">Brings Song Home back when BYD\'s Home button opens BYD\'s home screen.</string>
+    <string name="hb_service_description">Song Home sees only which app comes to the front. It never reads the screen, what you type or your keys, and it does nothing to other apps.</string>
 </resources>
