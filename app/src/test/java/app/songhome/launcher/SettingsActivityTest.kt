@@ -21,6 +21,7 @@ import app.songhome.launcher.safety.SafetyEvent
 import app.songhome.launcher.safety.SafetyLog
 import app.songhome.launcher.settings.HomeOptionsActivity
 import app.songhome.launcher.settings.Lock
+import app.songhome.launcher.settings.PersonalActivity
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.Palette
 import org.junit.After
@@ -620,6 +621,17 @@ abstract class SettingsActivityTestBase {
         open.performClick()
         TestSupport.idleMain()
         assertEquals(StyleActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+    }
+
+    @Test fun personalRowOpensScreen() {
+        val a = open()
+        assertNotNull(find(a, "Greeting, quotes, timer, idle clock, valet mode"))
+        shadowOf(a).clearNextStartedActivities()
+        val label = find(a, "Personal")
+        val row = label.parent.parent as ViewGroup
+        texts(row).first { it.text.toString() == "Open" }.performClick()
+        TestSupport.idleMain()
+        assertEquals(PersonalActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
     }
 
     @Test fun lockedSettingsSafetyControlsStillWork() {

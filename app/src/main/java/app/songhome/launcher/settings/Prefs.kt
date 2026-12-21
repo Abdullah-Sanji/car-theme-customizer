@@ -276,6 +276,35 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
             changed()
         }
 
+    // ---- personal (v0.7) ----
+
+    /** The name on the greeting card: trimmed, at most [MAX_GREETING_NAME] characters. */
+    var greetingName: String
+        get() = (sp.safeString(KEY_GREETING_NAME, "") ?: "").trim().take(MAX_GREETING_NAME).trim()
+        set(v) {
+            val c = v.trim().take(MAX_GREETING_NAME).trim()
+            if (c == greetingName) return
+            putOption { putString(KEY_GREETING_NAME, c) }
+        }
+
+    /** The greeting card's second line: [LINE_NONE], [LINE_DATE] or [LINE_PRAYER]; anything else reads as date. */
+    var greetingLine: String
+        get() = sp.safeString(KEY_GREETING_LINE, LINE_DATE)?.takeIf { it in GREETING_LINES } ?: LINE_DATE
+        set(v) {
+            val c = v.takeIf { it in GREETING_LINES } ?: LINE_DATE
+            if (c == greetingLine) return
+            putOption { putString(KEY_GREETING_LINE, c) }
+        }
+
+    /** Which quotes the quote card draws from: [QUOTES_ALL], [QUOTES_EN] or [QUOTES_AR]; anything else reads as all. */
+    var quoteSet: String
+        get() = sp.safeString(KEY_QUOTE_SET, QUOTES_ALL)?.takeIf { it in QUOTE_SETS } ?: QUOTES_ALL
+        set(v) {
+            val c = v.takeIf { it in QUOTE_SETS } ?: QUOTES_ALL
+            if (c == quoteSet) return
+            putOption { putString(KEY_QUOTE_SET, c) }
+        }
+
     // ---- home screen options (v0.6): all opt-in, off by default ----
 
     /** Swipe up on the home screen opens the app list. */
@@ -401,6 +430,18 @@ class Prefs private constructor(private val sp: SharedPreferences, private val f
         private const val KEY_LAYOUT_LOCKED = "layoutLocked"
         private const val KEY_LOCK_PIN_HASH = "lockPinHash"
         private const val KEY_LOCK_PIN_SALT = "lockPinSalt"
+        private const val KEY_GREETING_NAME = "greetingName"
+        private const val KEY_GREETING_LINE = "greetingLine"
+        private const val KEY_QUOTE_SET = "quoteSet"
+        const val MAX_GREETING_NAME = 24
+        const val LINE_NONE = "none"
+        const val LINE_DATE = "date"
+        const val LINE_PRAYER = "prayer"
+        private val GREETING_LINES = setOf(LINE_NONE, LINE_DATE, LINE_PRAYER)
+        const val QUOTES_ALL = "all"
+        const val QUOTES_EN = "en"
+        const val QUOTES_AR = "ar"
+        private val QUOTE_SETS = setOf(QUOTES_ALL, QUOTES_EN, QUOTES_AR)
         const val SORT_AZ = "az"
         const val SORT_USED = "used"
         const val DOCK_BOTTOM = "bottom"

@@ -27,7 +27,11 @@ import app.songhome.launcher.layout.NavApp
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.layout.PageStore
+import app.songhome.launcher.note.NoteEditActivity
 import app.songhome.launcher.places.PlacesEditActivity
+import app.songhome.launcher.ui.cards.GreetingCardView
+import app.songhome.launcher.ui.cards.NoteCardView
+import app.songhome.launcher.ui.cards.QuoteCardView
 import app.songhome.launcher.media.NowPlaying
 import app.songhome.launcher.safety.RescueScanner
 import app.songhome.launcher.safety.UsbRescue
@@ -1253,8 +1257,8 @@ class EditControllerTest {
         start()
         enterEdit()
         overlay.addButton.performClick()
-        val content = edit.addMenu!!.contentView as android.view.ViewGroup
-        assertEquals(listOf("Clock", "Music", "Shortcuts", "Widget", "Destinations", "Prayer times"), texts(content))
+        val content = (edit.addMenu!!.contentView as android.widget.ScrollView).getChildAt(0)
+        assertEquals(listOf("Home", "Clock", "Music", "Shortcuts", "Widget", "Destinations", "Prayer times"), texts(content).take(7))
         assertEquals("Widget", (edit.addMenuItem(CardType.WIDGET) as android.widget.TextView).text.toString())
     }
 
@@ -1742,6 +1746,173 @@ class EditControllerTest {
         assertNotNull(edit.quickMenu)
         ctl.pause().stop()
         assertNull(edit.quickMenu)
+    }
+
+
+    // ---- v0.7 personal cards: add menu, sticky note ------------------------------------------------------
+
+    private val noteSeed = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+        Card("note", CardType.NOTE, 2, 0, 2, 1, text = "Buy bread"))
+
+    @Test fun addMenuHasHomeAndPersonalGroups() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        assertEquals(
+            listOf(
+                "Home", "Clock", "Music", "Shortcuts", "Widget", "Destinations", "Prayer times",
+                "Personal", "Favourite people", "Sticky note", "Timer", "Photo frame", "Greeting", "Quote of the day", "Music apps",
+            ),
+            edit.addMenuRowsForTest(),
+        )
+    }
+
+    @Test fun addMenuScrolls() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        assertTrue(edit.addMenu!!.contentView is android.widget.ScrollView)
+        assertNotNull(edit.addMenuItem(CardType.QUOTE))
+        assertNotNull(edit.addMenuItem(CardType.CLOCK))
+    }
+
+    private fun addAndCheck(type: CardType, w: Int, h: Int, label: String) {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.addButton.performClick()
+        edit.addMenuItem(type)!!.let {
+            assertEquals(label, (it as android.widget.TextView).text.toString())
+            it.performClick()
+        }
+        idle()
+        val added = edit.layout!!.cards.last()
+        assertEquals(type, added.type)
+        assertEquals(w to h, added.w to added.h)
+        assertEquals(edit.layout, stored())
+        assertNotNull(grid.viewFor(added.id))
+    }
+
+    @Test fun addNoteIs2x1() = addAndCheck(CardType.NOTE, 2, 1, "Sticky note")
+    @Test fun addGreetingIs4x1() = addAndCheck(CardType.GREETING, 4, 1, "Greeting")
+    @Test fun addQuoteIs4x1() = addAndCheck(CardType.QUOTE, 4, 1, "Quote of the day")
+    @Test fun addTimerIs2x2() = addAndCheck(CardType.TIMER, 2, 2, "Timer")
+    @Test fun addPhotosIs2x2() = addAndCheck(CardType.PHOTOS, 2, 2, "Photo frame")
+    @Test fun addContactsIs3x1() = addAndCheck(CardType.CONTACTS, 3, 1, "Favourite people")
+    @Test fun addSourcesIs3x1() = addAndCheck(CardType.SOURCES, 3, 1, "Music apps")
+
+    @Test fun noteGreetingAndQuoteRenderOnHome() {
+        Prefs.get(app)!!.greetingName = "Sami"
+        seed(HomeLayout(listOf(
+            Card("note", CardType.NOTE, 0, 0, 2, 1, text = "Buy bread"),
+            Card("greet", CardType.GREETING, 0, 1, 4, 1),
+            Card("quote", CardType.QUOTE, 0, 2, 4, 1),
+        ), emptyList()))
+        start()
+        val note = grid.viewFor("note") as NoteCardView
+        assertEquals("Buy bread", note.textView.text.toString())
+        val greet = grid.viewFor("greet") as GreetingCardView
+        assertTrue(greet.lines().first().endsWith(", Sami"))
+        assertTrue(grid.viewFor("quote") is QuoteCardView)
+    }
+
+    @Test fun editNotePillOpensEditor() {
+        seed(noteSeed)
+        start()
+        enterEdit()
+        val pill = overlay.decorFor("note")!!.editApps!!
+        assertEquals("Edit note", (pill as android.widget.TextView).text.toString())
+        pill.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(NoteEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals("note", req.intent.getStringExtra(NoteEditActivity.EXTRA_CARD_ID))
+        assertEquals("Buy bread", req.intent.getStringExtra(NoteEditActivity.EXTRA_TEXT))
+        assertEquals("LANDSCAPE", req.intent.getStringExtra(NoteEditActivity.EXTRA_ORIENTATION))
+        assertEquals(EditController.REQ_NOTE, req.requestCode)
+        assertEquals(0x5409, EditController.REQ_NOTE)
+    }
+
+    private fun noteResult(req: org.robolectric.shadows.ShadowActivity.IntentForResult, text: String, orientation: String = "LANDSCAPE") =
+        Intent(req.intent)
+            .putExtra(NoteEditActivity.EXTRA_TEXT, text)
+            .putExtra(NoteEditActivity.EXTRA_ORIENTATION, orientation)
+
+    @Test fun noteResultUpdatesCard() {
+        seed(noteSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("note")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, noteResult(req, "Pick up Sami"))
+        idle()
+        assertEquals("Pick up Sami", card("note").text)
+        assertEquals(edit.layout, stored())
+        assertTrue(edit.editing)
+        assertEquals("Pick up Sami", (grid.viewFor("note") as NoteCardView).textView.text.toString())
+    }
+
+    @Test fun noteResultIsClampedTo280() {
+        seed(noteSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("note")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, noteResult(req, "x".repeat(500)))
+        idle()
+        assertEquals(280, card("note").text.length)
+    }
+
+    @Test fun noteResultAfterRotationIgnoredWithToast() {
+        seed(noteSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("note")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        ctl.recreate()
+        idle()
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, noteResult(req, "late"))
+        idle()
+        assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
+        assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
+    }
+
+    @Test fun cancelledNoteResultChangesNothing() {
+        seed(noteSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("note")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_CANCELED, null)
+        idle()
+        assertEquals(noteSeed, edit.layout)
+    }
+
+    @Test fun quickOptionsForNoteHaveEditNote() {
+        seed(noteSeed)
+        start()
+        quickOn()
+        press(grid.viewFor("note")!!, 700)
+        assertFalse(edit.editing)
+        assertEquals(listOf("Edit home screen", "Style", "Edit note", "Remove card"), quickItems())
+        quickClick("Edit note")
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(NoteEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals(EditController.REQ_NOTE, req.requestCode)
+    }
+
+    @Test fun greetingAndQuoteHaveNoEditPill() {
+        seed(HomeLayout(listOf(
+            Card("clock", CardType.CLOCK, 0, 0, 2, 2),
+            Card("greet", CardType.GREETING, 0, 2, 4, 1),
+            Card("quote", CardType.QUOTE, 4, 2, 4, 1),
+        ), emptyList()))
+        start()
+        enterEdit()
+        assertNull(overlay.decorFor("greet")!!.editApps)
+        assertNull(overlay.decorFor("quote")!!.editApps)
     }
 
 }

@@ -17,6 +17,7 @@ object QuickOptions {
     const val STYLE = "Style"
     const val EDIT_APPS = "Edit apps"
     const val EDIT_PLACES = "Edit places"
+    const val EDIT_NOTE = "Edit note"
     const val REMOVE = "Remove card"
 
     interface Actions {
@@ -33,6 +34,7 @@ object QuickOptions {
         when (card.type) {
             CardType.SHORTCUTS -> EDIT_APPS
             CardType.PLACES -> EDIT_PLACES
+            CardType.NOTE -> EDIT_NOTE
             else -> null
         },
         REMOVE,
@@ -61,7 +63,7 @@ object QuickOptions {
                     when (label) {
                         EDIT -> actions.edit()
                         STYLE -> actions.style(card)
-                        EDIT_APPS, EDIT_PLACES -> actions.editApps(card)
+                        EDIT_APPS, EDIT_PLACES, EDIT_NOTE -> actions.editApps(card)
                         REMOVE -> actions.remove(card)
                     }
                 }

@@ -362,6 +362,10 @@ class SettingsActivity : Activity() {
             HOME_OPTIONS_ROW, HOME_OPTIONS_SUB,
             button("Open") { app.songhome.launcher.apps.AppLauncher.start(this, Intent(this, HomeOptionsActivity::class.java)) }
         ))
+        home.addView(row(
+            PERSONAL_ROW, PERSONAL_SUB,
+            button("Open") { startActivity(Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java)) }
+        ))
         col.addView(home, lp())
 
         // 2. Protection status
@@ -614,6 +618,8 @@ class SettingsActivity : Activity() {
         const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
         const val HOME_OPTIONS_ROW = "Home screen options"
         const val HOME_OPTIONS_SUB = "Pages, gestures, dock, app list, lock"
+        const val PERSONAL_ROW = "Personal"
+        const val PERSONAL_SUB = "Greeting, quotes, timer, idle clock, valet mode"
         const val STYLE_ROW = "Style"
         const val STYLE_SUB = "Card corners, glow, shadow, fonts, icons, day and night"
         const val HIJRI_SWITCH = "Hijri date on the clock"

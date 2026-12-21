@@ -18,6 +18,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import android.os.SystemClock
 import android.widget.Toast
@@ -35,6 +36,7 @@ import app.songhome.launcher.layout.PageSet
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
+import app.songhome.launcher.note.NoteEditActivity
 import app.songhome.launcher.places.PlacesEditActivity
 import app.songhome.launcher.Background
 import app.songhome.launcher.widgets.WidgetAdds
@@ -322,9 +324,16 @@ class EditController(
             }
             d.editApps?.setOnClickListener {
                 val card = layout?.cards?.firstOrNull { it.id == d.card.id } ?: return@setOnClickListener
-                if (card.type == CardType.PLACES) openPlaces(card) else openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
+                openEditor(card)
             }
         }
+    }
+
+    /** The "Edit ..." pill / quick option of [card]: the editor that belongs to its kind. */
+    private fun openEditor(card: Card) = when (card.type) {
+        CardType.PLACES -> openPlaces(card)
+        CardType.NOTE -> openNote(card)
+        else -> openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
     }
 
     // ---- add card ---------------------------------------------------------------------------------
@@ -336,22 +345,41 @@ class EditController(
         val rowH = activity.dpi(72)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Palette.placeholder, activity.dp(16f))
             setPadding(0, activity.dpi(8), 0, activity.dpi(8))
         }
-        for ((type, label) in ADD_ITEMS) {
+        for ((group, items) in ADD_GROUPS) {
             content.addView(TextView(activity).apply {
-                text = label
-                tag = type
-                setTextColor(Palette.textPrimary)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                text = group
+                setTextColor(Palette.textSecondary)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(activity.dpi(32), 0, activity.dpi(32), 0)
-                background = ripple(0f)
-                setOnClickListener { addCard(type) }
-            }, LinearLayout.LayoutParams(activity.dpi(260), rowH))
+            }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(40)))
+            for ((type, label) in items) {
+                content.addView(TextView(activity).apply {
+                    text = label
+                    tag = type
+                    setTextColor(Palette.textPrimary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(activity.dpi(32), 0, activity.dpi(32), 0)
+                    background = ripple(0f)
+                    setOnClickListener { addCard(type) }
+                }, LinearLayout.LayoutParams(activity.dpi(260), rowH))
+            }
         }
-        val popup = PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        // The list is longer than the screen is tall: a scrolling popup no taller than the room below the button.
+        val scroll = ScrollView(activity).apply {
+            background = roundRect(Palette.placeholder, activity.dp(16f))
+            addView(content)
+        }
+        val screenH = activity.resources.displayMetrics.heightPixels
+        val loc = IntArray(2)
+        overlay.addButton.getLocationOnScreen(loc)
+        val below = screenH - (loc[1] + overlay.addButton.height) - activity.dpi(24)
+        val height = maxOf(minOf(below, screenH * 85 / 100), activity.dpi(240))
+        val popup = PopupWindow(scroll, ViewGroup.LayoutParams.WRAP_CONTENT, height, true)
         popup.setOnDismissListener { if (addMenu === popup) addMenu = null }
         popup.elevation = activity.dp(8f)
         addMenu = popup
@@ -363,10 +391,19 @@ class EditController(
         }
     }
 
+    private fun addMenuContent(): ViewGroup? =
+        ((addMenu?.contentView as? ScrollView)?.getChildAt(0)) as? ViewGroup
+
     /** The "+ Add card" popup row for [type], while the popup is open. */
     fun addMenuItem(type: CardType): View? {
-        val content = addMenu?.contentView as? ViewGroup ?: return null
+        val content = addMenuContent() ?: return null
         return (0 until content.childCount).map { content.getChildAt(it) }.firstOrNull { it.tag == type }
+    }
+
+    /** Group headers and row labels of the open "+ Add card" popup, top to bottom (tests). */
+    fun addMenuRowsForTest(): List<String> {
+        val content = addMenuContent() ?: return emptyList()
+        return (0 until content.childCount).mapNotNull { (content.getChildAt(it) as? TextView)?.text?.toString() }
     }
 
     private fun addCard(type: CardType) {
@@ -835,8 +872,7 @@ class EditController(
         val actions = object : QuickOptions.Actions {
             override fun edit() = enter()
             override fun style(card: Card) = openStyle(card)
-            override fun editApps(card: Card) =
-                if (card.type == CardType.PLACES) openPlaces(card) else openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
+            override fun editApps(card: Card) = openEditor(card)
             override fun remove(card: Card) = removeCardWithConfirm(card.id)
         }
         try {
@@ -892,6 +928,42 @@ class EditController(
         } catch (e: ActivityNotFoundException) {
             Log.w("SongHome", "places editor missing", e)
         }
+    }
+
+    private fun openNote(card: Card) {
+        if (pickerOpen) return
+        val intent = Intent(activity, NoteEditActivity::class.java)
+            .putExtra(NoteEditActivity.EXTRA_TEXT, card.text)
+            .putExtra(NoteEditActivity.EXTRA_CARD_ID, card.id)
+            .putExtra(NoteEditActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_NOTE)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "note editor missing", e)
+        }
+    }
+
+    private fun onNoteResult(resultCode: Int, data: Intent?, requestCode: Int) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val text = (data.getStringExtra(NoteEditActivity.EXTRA_TEXT) ?: return).take(Card.MAX_TEXT)
+        val from = data.getStringExtra(NoteEditActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        val cardId = data.getStringExtra(NoteEditActivity.EXTRA_CARD_ID)
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (layout == null) {
+            pendingResult = Triple(requestCode, resultCode, data)
+            return
+        }
+        val at = pageOf(cardId)
+        val l = layouts[at]
+        if (l.cards.none { it.id == cardId && it.type == CardType.NOTE }) return
+        commitAt(at, l.copy(cards = l.cards.map {
+            if (it.id == cardId && it.type == CardType.NOTE) it.copy(text = text) else it
+        }))
     }
 
     private fun openStyle(card: Card) {
@@ -979,6 +1051,11 @@ class EditController(
         if (requestCode == REQ_PLACES) {
             pickerOpen = false
             onPlacesResult(resultCode, data, requestCode)
+            return true
+        }
+        if (requestCode == REQ_NOTE) {
+            pickerOpen = false
+            onNoteResult(resultCode, data, requestCode)
             return true
         }
         if (requestCode != REQ_SHORTCUTS && requestCode != REQ_DOCK) return false
@@ -1229,12 +1306,19 @@ class EditController(
         const val REQ_WIDGET_BIND = 0x5405
         const val REQ_WIDGET_CONFIGURE = 0x5406
         const val REQ_CARD_STYLE = 0x5407
+        const val REQ_NOTE = 0x5409
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"
         private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
         private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
-        private val ADD_ITEMS = listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.WIDGET to "Widget", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times")
+        private val ADD_GROUPS: List<Pair<String, List<Pair<CardType, String>>>> = listOf(
+            "Home" to listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.WIDGET to "Widget", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times"),
+            "Personal" to listOf(
+                CardType.CONTACTS to "Favourite people", CardType.NOTE to "Sticky note", CardType.TIMER to "Timer", CardType.PHOTOS to "Photo frame",
+                CardType.GREETING to "Greeting", CardType.QUOTE to "Quote of the day", CardType.SOURCES to "Music apps",
+            ),
+        )
     }
 }
 

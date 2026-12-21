@@ -190,6 +190,22 @@ class ManifestTest {
         assertEquals("app.songhome.launcher.settings", info.taskAffinity)
     }
 
+    @Test fun newEditorsNotExported() {
+        val note = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.note.NoteEditActivity"), 0)
+        assertFalse(note.exported)
+        assertEquals("Sticky note", note.loadLabel(pm).toString())
+        val personal = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.settings.PersonalActivity"), 0)
+        assertFalse(personal.exported)
+        assertEquals("app.songhome.launcher.settings", personal.taskAffinity)
+        assertEquals("Personal", personal.loadLabel(pm).toString())
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        for (n in listOf(".note.NoteEditActivity", ".settings.PersonalActivity")) {
+            val block = Regex("<activity[^>]*android:name=\"" + Regex.escape(n) + "\"[^>]*/>").find(xml)!!.value
+            assertTrue(n, block.contains("@style/Theme.SongHome.Drawer"))
+            assertFalse(n, block.contains("intent-filter"))
+        }
+    }
+
     @Test fun pinResetAliasDisabledNotExported() {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.PinReset"), PackageManager.MATCH_DISABLED_COMPONENTS)
         assertFalse(info.enabled)

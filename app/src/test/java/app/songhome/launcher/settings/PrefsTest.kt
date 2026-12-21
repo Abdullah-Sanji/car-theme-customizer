@@ -607,4 +607,63 @@ class PrefsTest {
         assertFalse(q.layoutLocked)
         assertEquals("", q.lockPinHash)
     }
+
+    // ---- v0.7 personal ----------------------------------------------------------------------------
+
+    @Test fun personalDefaults() {
+        val p = io { Prefs.load(app) }
+        assertEquals("", p.greetingName)
+        assertEquals("date", p.greetingLine)
+        assertEquals("all", p.quoteSet)
+    }
+
+    @Test fun personalValuesRoundTrip() {
+        val p = io { Prefs.load(app) }
+        p.greetingName = "Sami"
+        p.greetingLine = "prayer"
+        p.quoteSet = "ar"
+        Prefs.resetForTest()
+        val again = io { Prefs.load(app) }
+        assertEquals("Sami", again.greetingName)
+        assertEquals("prayer", again.greetingLine)
+        assertEquals("ar", again.quoteSet)
+    }
+
+    @Test fun invalidGreetingLineReadsDate() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("greetingLine", "bogus").putString("quoteSet", "bogus").commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals("date", p.greetingLine)
+        assertEquals("all", p.quoteSet)
+        p.greetingLine = "nonsense"
+        p.quoteSet = "nonsense"
+        assertEquals("date", p.greetingLine)
+        assertEquals("all", p.quoteSet)
+    }
+
+    @Test fun wrongTypedPersonalKeysReadDefaults() {
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putInt("greetingName", 5).putInt("greetingLine", 1).putBoolean("quoteSet", true).commit() }
+        val p = io { Prefs.load(app) }
+        assertEquals("", p.greetingName)
+        assertEquals("date", p.greetingLine)
+        assertEquals("all", p.quoteSet)
+    }
+
+    @Test fun nameTrimmedAndCapped24() {
+        val p = io { Prefs.load(app) }
+        p.greetingName = "  Sami  "
+        assertEquals("Sami", p.greetingName)
+        p.greetingName = "n".repeat(40)
+        assertEquals(24, p.greetingName.length)
+        io { app.getSharedPreferences(Prefs.NAME, 0).edit().putString("greetingName", " " + "z".repeat(40)).commit() }
+        Prefs.resetForTest()
+        assertEquals("z".repeat(24), io { Prefs.load(app) }.greetingName)
+    }
+
+    @Test fun settersBumpVersion() {
+        val p = io { Prefs.load(app) }
+        var v = Prefs.version
+        p.greetingName = "A"; assertTrue(Prefs.version > v); v = Prefs.version
+        p.greetingLine = "none"; assertTrue(Prefs.version > v); v = Prefs.version
+        p.quoteSet = "en"; assertTrue(Prefs.version > v)
+    }
 }

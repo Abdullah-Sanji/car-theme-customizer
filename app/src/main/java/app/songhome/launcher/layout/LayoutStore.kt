@@ -51,7 +51,7 @@ class LayoutStore(private val dir: File, private val lookup: app.songhome.launch
         val root = json.parseToJsonElement(text).jsonObject
         val cards = (root["cards"] as JsonArray).mapNotNull { el ->
             try {
-                json.decodeFromJsonElement(Card.serializer(), el)
+                clamp(json.decodeFromJsonElement(Card.serializer(), el))
             } catch (e: Exception) {
                 Log.w("SongHome", "skipping unreadable card", e)
                 if (skipped != null) skipped[0]++
@@ -63,6 +63,18 @@ class LayoutStore(private val dir: File, private val lookup: app.songhome.launch
             root["dock"] ?: throw IllegalArgumentException("no dock"),
         )
         return HomeLayout(cards, dock)
+    }
+
+    /** Keeps v0.7 fields inside their limits (a hand-edited or damaged file never reaches the views). Cards without them come back unchanged. */
+    private fun clamp(c: Card): Card {
+        val contacts = c.contacts.take(Contact.MAX).map {
+            val photo = if (it.photo.isEmpty() || Contact.PHOTO_NAME.matches(it.photo)) it.photo else ""
+            if (it.name.length <= Contact.MAX_NAME && it.number.length <= Contact.MAX_NUMBER && photo == it.photo) it
+            else it.copy(name = it.name.take(Contact.MAX_NAME), number = it.number.take(Contact.MAX_NUMBER), photo = photo)
+        }
+        val text = c.text.take(Card.MAX_TEXT)
+        val frame = if (c.frame.isEmpty() || Card.FRAME_NAME.matches(c.frame)) c.frame else ""
+        return if (contacts == c.contacts && text == c.text && frame == c.frame) c else c.copy(contacts = contacts, text = text, frame = frame)
     }
 
     /** Atomic: writes `<name>.tmp` in the same dir, then renames over the target. */

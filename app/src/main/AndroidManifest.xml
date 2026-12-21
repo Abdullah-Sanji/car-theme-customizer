@@ -87,6 +87,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".note.NoteEditActivity"
+            android:exported="false"
+            android:label="Sticky note"
+            android:theme="@style/Theme.SongHome.Drawer"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
             android:name=".widgets.WidgetPickerActivity"
             android:exported="false"
             android:label="Choose a widget"
@@ -107,6 +114,15 @@
             android:label="Home screen options"
             android:taskAffinity="${applicationId}.settings"
             android:theme="@style/Theme.SongHome.Drawer" />
+
+        <!-- Sub-screen of Settings (Personal): greeting, quotes and, later, timer, idle clock and valet mode. Same task as Settings. -->
+        <activity
+            android:name=".settings.PersonalActivity"
+            android:exported="false"
+            android:label="Personal"
+            android:taskAffinity="${applicationId}.settings"
+            android:theme="@style/Theme.SongHome.Drawer"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <!-- PIN recovery: disabled; `pm enable app.songhome.launcher/.PinReset` from Remote ADB Shell makes Song Home
              clear the lock and the PIN, then disable this again. Not exported, no intent filter. -->

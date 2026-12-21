@@ -26,8 +26,18 @@ object LayoutEngine {
         return replace(l, card, resized)
     }
 
-    fun defaultW(type: CardType): Int = 2
-    fun defaultH(type: CardType): Int = if (type == CardType.SHORTCUTS || type == CardType.PLACES) 1 else 2
+    fun defaultW(type: CardType): Int = when (type) {
+        CardType.CONTACTS, CardType.SOURCES -> 3
+        CardType.GREETING, CardType.QUOTE -> 4
+        else -> 2
+    }
+
+    fun defaultH(type: CardType): Int = when (type) {
+        CardType.SHORTCUTS, CardType.PLACES, CardType.CONTACTS, CardType.NOTE,
+        CardType.GREETING, CardType.QUOTE, CardType.SOURCES -> 1
+        else -> 2
+    }
+
     fun defaultSize(type: CardType): Pair<Int, Int> = defaultW(type) to defaultH(type)
 
     /** Places a new card at the first free slot (row-major scan), or null if none fits. */

@@ -224,4 +224,104 @@ class LayoutStoreTest {
         assertEquals(listOf(0 to 0), cards.map { it.col to it.row })
         assertEquals(listOf(2 to 2), cards.map { it.w to it.h })
     }
+
+    // ---- v0.7 personal cards ----------------------------------------------------------------------
+
+    private val json7 = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    /** v0.6 shape: types it knows only. */
+    @kotlinx.serialization.Serializable
+    private enum class V06Type { CLOCK, MUSIC, SHORTCUTS, PLACES, PRAYER, WIDGET }
+
+    @kotlinx.serialization.Serializable
+    private data class V06Card(val id: String, val type: V06Type, val col: Int, val row: Int, val w: Int, val h: Int)
+
+    private fun fileOf(dir: File) = File(dir, "layout-landscape.json")
+
+    @Test fun unchangedCardsSerializeIdentically() {
+        val dir = tmp.newFolder("u")
+        val v06 = """{"cards":[{"id":"c","type":"CLOCK","col":0,"row":0,"w":2,"h":2,"color":"navy","transparency":40,"face":"flip","zone2":"Asia/Tokyo"},""" +
+            """{"id":"s","type":"SHORTCUTS","col":0,"row":2,"w":4,"h":1,"apps":["a.b/a.b.Main"]},""" +
+            """{"id":"p","type":"PLACES","col":4,"row":2,"w":2,"h":1,"places":[{"label":"Home","icon":"🏠","query":"Abdali"}]}],"dock":["c.d/c.d.Main"]}"""
+        fileOf(dir).writeText(v06)
+        val s = LayoutStore(dir)
+        val loaded = s.load(Orientation.LANDSCAPE)
+        assertEquals(3, loaded.cards.size)
+        s.save(Orientation.LANDSCAPE, loaded)
+        assertEquals(v06, fileOf(dir).readText())
+    }
+
+    private val newCards = listOf(
+        Card("n", CardType.NOTE, 0, 0, 2, 1, text = "Buy bread"),
+        Card("g", CardType.GREETING, 0, 1, 4, 1),
+        Card("q", CardType.QUOTE, 0, 2, 4, 1),
+        Card("t", CardType.TIMER, 4, 0, 2, 2),
+        Card("c", CardType.CONTACTS, 4, 2, 3, 1, contacts = listOf(Contact("Sami", "+962790000000", "abcd1234.jpg", CallApp.WHATSAPP))),
+        Card("f", CardType.PHOTOS, 6, 0, 2, 2, frame = "abcd1234", seconds = 30),
+        Card("m", CardType.SOURCES, 0, 3, 3, 1, apps = listOf("com.spotify.music/.Main")),
+    )
+
+    @Test fun newCardsRoundTrip() {
+        val l = HomeLayout(newCards, emptyList())
+        val s = LayoutStore(tmp.newFolder("r"))
+        s.save(Orientation.LANDSCAPE, l)
+        assertEquals(l, s.load(Orientation.LANDSCAPE))
+    }
+
+    @Test fun noteTextClampedTo280() {
+        val dir = tmp.newFolder("t")
+        val s = LayoutStore(dir)
+        s.save(Orientation.LANDSCAPE, HomeLayout(listOf(Card("n", CardType.NOTE, 0, 0, 2, 1, text = "x".repeat(400))), emptyList()))
+        assertEquals(280, s.load(Orientation.LANDSCAPE).cards.single().text.length)
+    }
+
+    @Test fun contactsClampedToSixAndFieldsToLimits() {
+        val many = (1..9).map { Contact("n$it".padEnd(40, 'x'), "1".repeat(40)) }
+        val dir = tmp.newFolder("k")
+        val s = LayoutStore(dir)
+        s.save(Orientation.LANDSCAPE, HomeLayout(listOf(Card("c", CardType.CONTACTS, 0, 0, 3, 1, contacts = many)), emptyList()))
+        val c = s.load(Orientation.LANDSCAPE).cards.single().contacts
+        assertEquals(6, c.size)
+        assertEquals(24, c[0].name.length)
+        assertEquals(24, c[0].number.length)
+    }
+
+    @Test fun invalidFrameAndPhotoReadAsEmpty() {
+        val dir = tmp.newFolder("i")
+        val s = LayoutStore(dir)
+        s.save(Orientation.LANDSCAPE, HomeLayout(listOf(
+            Card("f", CardType.PHOTOS, 0, 0, 2, 2, frame = "../../etc"),
+            Card("c", CardType.CONTACTS, 2, 0, 3, 1, contacts = listOf(Contact("A", "1", "../x.jpg"), Contact("B", "2", "abcd1234.jpg"))),
+        ), emptyList()))
+        val l = s.load(Orientation.LANDSCAPE)
+        assertEquals("", l.cards[0].frame)
+        assertEquals(listOf("", "abcd1234.jpg"), l.cards[1].contacts.map { it.photo })
+    }
+
+    @Test fun invalidSecondsReadAs60() {
+        for (bad in listOf(0, 7, -5, 9999)) assertEquals(60, Card("f", CardType.PHOTOS, 0, 0, 2, 2, seconds = bad).frameSeconds())
+        for (ok in listOf(10, 30, 60, 300)) assertEquals(ok, Card("f", CardType.PHOTOS, 0, 0, 2, 2, seconds = ok).frameSeconds())
+    }
+
+    @Test fun olderDecoderSkipsNewTypes() {
+        val dir = tmp.newFolder("o")
+        val s = LayoutStore(dir)
+        val l = HomeLayout(listOf(Card("c", CardType.CLOCK, 0, 0, 2, 2), Card("n", CardType.NOTE, 2, 0, 2, 1, text = "hi")), listOf("x"))
+        s.save(Orientation.LANDSCAPE, l)
+        val root = json7.parseToJsonElement(fileOf(dir).readText()) as kotlinx.serialization.json.JsonObject
+        val known = (root["cards"] as kotlinx.serialization.json.JsonArray).mapNotNull {
+            try { json7.decodeFromJsonElement(V06Card.serializer(), it) } catch (e: Exception) { null }
+        }
+        assertEquals(listOf("c"), known.map { it.id })
+    }
+
+    @Test fun defaultSizes() {
+        val want = mapOf(
+            CardType.CONTACTS to (3 to 1), CardType.NOTE to (2 to 1), CardType.TIMER to (2 to 2), CardType.PHOTOS to (2 to 2),
+            CardType.GREETING to (4 to 1), CardType.QUOTE to (4 to 1), CardType.SOURCES to (3 to 1),
+        )
+        for ((t, wh) in want) assertEquals(t.name, wh, LayoutEngine.defaultSize(t))
+        assertEquals(2 to 2, LayoutEngine.defaultSize(CardType.CLOCK))
+        assertEquals(2 to 1, LayoutEngine.defaultSize(CardType.PLACES))
+    }
 }

@@ -457,6 +457,10 @@ class HomeActivity : Activity() {
         applyDockPrefs(prefs)
         val hijri = HijriSetting(prefs.showHijri, prefs.hijriAdjust)
         for (grid in allGrids()) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? ClockCardView)?.setHijri(hijri)
+        for (grid in allGrids()) for (i in 0 until grid.childCount) when (val v = grid.getChildAt(i)) { // prefs finished loading after the cards were built
+            is app.songhome.launcher.ui.cards.GreetingCardView -> v.configure(prefs.greetingName, prefs.greetingLine)
+            is app.songhome.launcher.ui.cards.QuoteCardView -> v.setSet(prefs.quoteSet)
+        }
         if (Palette.accent != appliedAccent || Palette.cardAlpha != appliedCardAlpha || Style.signature() != appliedStyle) {
             recreate()
             return
@@ -673,6 +677,14 @@ class HomeActivity : Activity() {
         CardType.PLACES -> app.songhome.launcher.ui.cards.PlacesCardView(this, card.places)
         CardType.PRAYER -> app.songhome.launcher.ui.cards.PrayerCardView(this)
         CardType.WIDGET -> app.songhome.launcher.ui.cards.WidgetCardView(this, card, startupState)
+        CardType.NOTE -> app.songhome.launcher.ui.cards.NoteCardView(this, card.text)
+        CardType.GREETING -> Prefs.get(this).let { app.songhome.launcher.ui.cards.GreetingCardView(this, it?.greetingName ?: "", it?.greetingLine ?: Prefs.LINE_DATE) }
+        CardType.QUOTE -> app.songhome.launcher.ui.cards.QuoteCardView(this, Prefs.get(this)?.quoteSet ?: Prefs.QUOTES_ALL)
+        // Built in later steps of v0.7.
+        CardType.CONTACTS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Favourite people")
+        CardType.TIMER -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Timer")
+        CardType.PHOTOS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Photo frame")
+        CardType.SOURCES -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Music apps")
     }
 
     private fun hijriSetting(): HijriSetting =

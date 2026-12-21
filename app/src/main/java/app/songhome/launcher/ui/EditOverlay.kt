@@ -80,6 +80,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                 editApps = when (c.type) {
                     CardType.SHORTCUTS -> pill("Edit apps", filled = false)
                     CardType.PLACES -> pill("Edit places", filled = false)
+                    CardType.NOTE -> pill("Edit note", filled = false)
                     else -> null
                 },
                 style = pill("Style", filled = false),
