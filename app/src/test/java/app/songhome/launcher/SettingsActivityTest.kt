@@ -570,7 +570,7 @@ abstract class SettingsActivityTestBase {
 
     @Test fun versionIsShown() {
         val a = open()
-        assertNotNull(find(a, "Song Home version 0.5.0"))
+        assertNotNull(find(a, "Song Home version 0.6.0"))
     }
 
     @Test fun accentChoiceIsSavedAndSetsPalette() {

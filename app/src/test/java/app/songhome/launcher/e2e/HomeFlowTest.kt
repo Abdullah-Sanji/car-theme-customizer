@@ -60,6 +60,14 @@ import app.songhome.launcher.settings.WallpaperFiles
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.app.Activity
+import app.songhome.launcher.apps.Folder
+import app.songhome.launcher.apps.Folders
+import app.songhome.launcher.layout.PageStore
+import app.songhome.launcher.ui.HomePager
+import app.songhome.launcher.ui.DockView
+import app.songhome.launcher.ui.cards.ShortcutsCardView
+import app.songhome.launcher.settings.Lock
+import app.songhome.launcher.ui.AppDrawerActivity
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -496,6 +504,82 @@ abstract class HomeFlowTestBase {
         assertEquals(1, pager.grids[1].childCount)
         assertTrue(pager.grids[1].getChildAt(0) is app.songhome.launcher.ui.cards.ClockCardView)
         assertEquals(before, stored(orientation))
+    }
+
+    /** v0.6: page 2 with a folder, gestures, 8-slot dock with labels, lock + PIN, all surviving a recreate. */
+    @Test fun moreSpaceFlow() {
+        TestSupport.installApp(app, "app.a", label = "A")
+        val folder = Folder("abcd1234", "Car", listOf("app.a/app.a.Main"))
+        TestSupport.writeFolders(app, listOf(folder))
+        Folders.resetForTest()
+        io {
+            val ps = PageStore(File(app.filesDir, "layouts"))
+            ps.savePage(orientation, "pagetwo1", HomeLayout(listOf(Card("shortcuts", CardType.SHORTCUTS, 0, 0, 4, 2, apps = listOf("folder:abcd1234"))), emptyList()))
+            ps.saveManifest(orientation, listOf("pagetwo1"))
+        }
+        val p = io { Prefs.load(app) }
+        p.swipeUpApps = true
+        p.doubleTapDim = true
+        p.dockSlots = 8
+        p.dockLabels = true
+        launch()
+        idle()
+        val pager = home.findViewById<HomePager>(R.id.home_pager)
+        assertEquals(2, pager.grids.size)
+        assertEquals(1, pager.grids[1].childCount)
+        val dock = home.findViewById<DockView>(R.id.dock)
+        assertEquals(8, dock.maxApps)
+        assertTrue(dock.showLabels)
+
+        // lock with a PIN, then restart: pages, folder tile, dock and lock all come back
+        Lock.setPin(app, "1234") { }
+        idle()
+        p.layoutLocked = true
+        ctl.recreate()
+        idle()
+        val pager2 = home.findViewById<HomePager>(R.id.home_pager)
+        assertEquals(2, pager2.grids.size)
+        assertTrue(pager2.grids[1].getChildAt(0) is ShortcutsCardView)
+        assertEquals(8, home.findViewById<DockView>(R.id.dock).maxApps)
+        assertTrue(Lock.isLocked(app))
+
+        // locked: long-press refused
+        val v = grid.viewFor("clock")!!
+        val loc = IntArray(2)
+        v.getLocationInWindow(loc)
+        val x = loc[0] + v.width / 2f
+        val y = loc[1] + v.height / 2f
+        val root = home.window.decorView
+        send(root, MotionEvent.ACTION_DOWN, x, y)
+        idleFor(700)
+        send(root, MotionEvent.ACTION_UP, x, y)
+        idle()
+        assertFalse(home.editController!!.editing)
+
+        // swipe up opens the app list (the gesture is not part of the lock)
+        val dp = app.resources.displayMetrics.density
+        val t0 = SystemClock.uptimeMillis()
+        fun ev(a: Int, t: Long, yy: Float) {
+            val e = MotionEvent.obtain(t0, t, a, x, yy, 0)
+            root.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        ev(MotionEvent.ACTION_DOWN, t0, y)
+        for (i in 1..8) ev(MotionEvent.ACTION_MOVE, t0 + 25L * i, y - 20f * dp * i)
+        ev(MotionEvent.ACTION_UP, t0 + 220, y - 160f * dp)
+        idle()
+        assertEquals(AppDrawerActivity::class.java.name,
+            shadowOf(app).nextStartedActivity?.component?.className)
+
+        // unlock through the PIN, then edit mode works
+        var result: Lock.Result? = null
+        Lock.checkPin(app, "1234") { result = it }
+        idle()
+        assertEquals(Lock.Result.OK, result)
+        p.layoutLocked = false
+        enterEdit()
+        Folders.resetForTest()
+        io { File(app.filesDir, "folders.json").delete() }
     }
 
     @Test fun liveCardsFlow() {

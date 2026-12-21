@@ -1,3 +1,5 @@
+> **Replaced by INSTALL-v0.6.md**
+
 # Song Home v0.5: install guide
 
 This guide replaces the v0.4 guide (and the v0.3.1, v0.3, v0.2 and v0.1 guides before it). It keeps everything from v0.1 to v0.4 that is still true. Section 2 says what is new in v0.5.
