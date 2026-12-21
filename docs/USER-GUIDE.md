@@ -3,7 +3,7 @@
 Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Details and install steps: `INSTALL-v0.9.md`.
 
 ## Install in one minute
-- Copy `SongHome-v0.8.apk` to a USB stick. In the car's **Remote ADB Shell** app: `cp /storage/*/SongHome-v0.8.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.8.apk`. (BYD's File Manager refuses home-screen apps.) Never uninstall first: updating keeps everything.
+- Copy `SongHome-v0.9.apk` to a USB stick. In the car's **Remote ADB Shell** app: `cp /storage/*/SongHome-v0.9.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.9.apk`. (BYD's File Manager refuses home-screen apps.) Never uninstall first: updating keeps everything.
 - BYD's Home button opens BYD's launcher, unless you turn on **Home button opens Song Home** (v0.9, see below). Otherwise **open Song Home from its icon** in BYD's app list.
 
 ## Home and edit mode
