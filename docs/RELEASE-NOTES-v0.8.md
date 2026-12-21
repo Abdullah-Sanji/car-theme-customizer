@@ -3,7 +3,7 @@
 Package `app.songhome.launcher`, versionName 0.8.0, versionCode 9. Android 10 (minSdk 29, targetSdk 29). Signed with the same project key as v0.1 to v0.7 (certificate SHA-256 `a29b8d3c…12d5`), so it installs over v0.7 with `pm install -r` (or `adb install -r`), keeping all data.
 Build: `./gradlew clean testDebugUnitTest lintRelease assembleRelease && scripts/sign-release.sh` writes `dist/SongHome-v0.8.apk` (the script drops the trailing ".0", as for v0.3 to v0.7) and adds its line to `dist/SHA256SUMS.txt` (older lines kept).
 Install guide: `docs/INSTALL-v0.8.md` (replaces the v0.7 guide). One-page summary of everything: `docs/USER-GUIDE.md`.
-Checksum: `83a0efc01b0b7458c689d8d5b9d027f36679ac6a49e015a9faf5e308a33f8447  SongHome-v0.8.apk`
+Checksum: `c0db84c0ac0384d05430bae54e9c12f2c13ceeff34d25aac4071d935c89287d4  SongHome-v0.8.apk`
 
 Install on the car the usual way: copy the file to a USB stick, in Remote ADB Shell run `cp /storage/*/SongHome-v0.8.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.8.apk`. BYD's Home button opens BYD's launcher; open Song Home from its icon.
 
