@@ -79,9 +79,11 @@ class HomeButtonService : AccessibilityService() {
             val c = conditions(ctx)
             Background.post {
                 try {
+                    val before = HomeButtonGate.policy.backedOff(clock())
                     if (HomeButtonGate.policy.shouldRedirect(gen, clock(), c)) {
                         redirect()
                     } else {
+                        if (!before && HomeButtonGate.policy.backedOff(clock())) Log.i(HomeButtonGate.LOG_TAG, "back-off: pausing 10 min")
                         Log.i(HomeButtonGate.LOG_TAG, "skip: front=${HomeButtonGate.policy.front} conditions=${c.all}")
                     }
                 } catch (t: Throwable) {

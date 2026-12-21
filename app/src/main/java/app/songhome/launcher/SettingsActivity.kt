@@ -413,7 +413,7 @@ class SettingsActivity : Activity() {
         home.addView(adbHint(getString(R.string.hb_adb_check), HomeButtonGate.ADB_A11Y_CHECK), rowLp().apply { topMargin = dpi(8) })
         home.addView(adbHint("", HomeButtonGate.ADB_A11Y_ON), rowLp())
         home.addView(adbHint("", HomeButtonGate.ADB_A11Y_ENABLE), rowLp())
-        home.addView(text(getString(R.string.hb_adb_append, Lang.ltr(this, HB_SERVICE)), 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(8) })
+        home.addView(text(getString(R.string.hb_adb_append, Lang.ltr(this, "settings put secure enabled_accessibility_services"), Lang.ltr(this, HB_SERVICE)), 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(8) })
         home.addView(adbHint(getString(R.string.hb_adb_off), HomeButtonGate.ADB_A11Y_OFF), rowLp().apply { bottomMargin = dpi(16) })
         col.addView(home, lp())
 
@@ -757,6 +757,7 @@ class SettingsActivity : Activity() {
         internal fun homeButtonStatus(ctx: Context): Pair<Int, String?> {
             val gate = HomeButtonGate
             return when {
+                Prefs.get(ctx)?.homeButtonRedirect != true -> R.string.hb_status_off to null
                 !gate.connected -> R.string.hb_status_no_access to null
                 gate.policy.backedOff(gate.clock()) -> R.string.hb_status_paused to null
                 !HomeSwitch.isOurHomeEnabled(ctx) || homeResolver(ctx) != ctx.packageName -> R.string.hb_status_not_home to null

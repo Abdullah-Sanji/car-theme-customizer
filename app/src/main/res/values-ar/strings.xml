@@ -541,6 +541,7 @@
     <string name="lang_save_failed">تعذّر حفظ اللغة.</string>
     <string name="hb_title">زر الرئيسية يفتح Song Home</string>
     <string name="hb_sub">زر الرئيسية في BYD يفتح شاشة BYD الرئيسية. عند التفعيل يعود Song Home إلى الواجهة. يحتاج إذن تسهيلات الاستخدام (بالأسفل).</string>
+    <string name="hb_status_off">متوقف: زر الرئيسية في BYD يفتح شاشة BYD الرئيسية. فعّل المفتاح بالأعلى لتغيير ذلك.</string>
     <string name="hb_status_no_access">إذن تسهيلات الاستخدام غير مفعّل. شغّل الأوامر بالأسفل.</string>
     <string name="hb_status_paused">متوقف لمدة 10 دقائق: شاشة BYD الرئيسية ظلت تعود.</string>
     <string name="hb_status_not_home">غير نشط: Song Home ليس شاشتك الرئيسية.</string>
@@ -550,8 +551,8 @@
     <string name="hb_open_access">فتح إعدادات تسهيلات الاستخدام</string>
     <string name="hb_blocked">هذه الشاشة غير متاحة. استخدم الأوامر بالأسفل.</string>
     <string name="hb_adb_check">تحقق أولاً مما هو مفعّل (Remote ADB Shell؛ على الكمبيوتر أضف &#x2066;adb shell&#x2069; في البداية). إذا ظهر &#x2066;null&#x2069; أو لا شيء، شغّل الأمرين التاليين.</string>
-    <string name="hb_adb_append">إذا أظهر الأمر الأول شيئاً آخر فاحتفظ به: اكتب ما ظهر ثم نقطتين (&#x2066;:&#x2069;) ثم %1$s</string>
-    <string name="hb_adb_off">لإيقافه تماماً (إذا أظهرت الخطوة 1 شيئاً آخر فأعده بدلاً من ذلك):</string>
+    <string name="hb_adb_append">إذا أظهر الأمر الأول شيئاً آخر فاحتفظ به: شغّل %1$s ثم اكتب بعده ما ظهر، ثم نقطتين (&#x2066;:&#x2069;) ثم %2$s</string>
+    <string name="hb_adb_off">لإيقافه تماماً (إذا أظهر الأمر الأول شيئاً آخر فأعده بدلاً من ذلك):</string>
     <string name="hb_service_label">زر الرئيسية لـ Song Home</string>
     <string name="hb_service_summary">يعيد Song Home عندما يفتح زر الرئيسية شاشة BYD الرئيسية.</string>
     <string name="hb_service_description">يرى Song Home فقط التطبيق الذي يظهر في الواجهة. لا يقرأ الشاشة أو ما تكتبه أو الأزرار، ولا يفعل شيئاً للتطبيقات الأخرى.</string>

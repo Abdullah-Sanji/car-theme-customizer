@@ -541,6 +541,7 @@
     <string name="lang_save_failed">Could not save the language.</string>
     <string name="hb_title">Home button opens Song Home</string>
     <string name="hb_sub">BYD\'s Home button opens BYD\'s home screen. With this on, Song Home comes back on top. Needs accessibility access (below).</string>
+    <string name="hb_status_off">Off. BYD\'s Home button opens BYD\'s home screen. Turn on the switch above to change that.</string>
     <string name="hb_status_no_access">Accessibility access is off. Run the commands below.</string>
     <string name="hb_status_paused">Paused for 10 minutes: BYD\'s home screen kept coming back.</string>
     <string name="hb_status_not_home">Not active: Song Home isn\'t your home screen.</string>
@@ -550,8 +551,8 @@
     <string name="hb_open_access">Open accessibility settings</string>
     <string name="hb_blocked">This screen isn\'t available. Use the commands below.</string>
     <string name="hb_adb_check">First check what is already on (Remote ADB Shell; on a computer put adb shell in front). If it shows null or nothing, run the next two commands.</string>
-    <string name="hb_adb_append">If the first command showed something else, keep it: type what it showed, a colon (:), then %1$s</string>
-    <string name="hb_adb_off">To turn it off completely (if step 1 showed something else, put that back instead):</string>
+    <string name="hb_adb_append">If the first command showed something else, keep it: run %1$s followed by what it showed, a colon (:), then %2$s</string>
+    <string name="hb_adb_off">To turn it off completely (if the first command showed something else, put that back instead):</string>
     <string name="hb_service_label">Song Home Home button</string>
     <string name="hb_service_summary">Brings Song Home back when BYD\'s Home button opens BYD\'s home screen.</string>
     <string name="hb_service_description">Song Home sees only which app comes to the front. It never reads the screen, what you type or your keys, and it does nothing to other apps.</string>

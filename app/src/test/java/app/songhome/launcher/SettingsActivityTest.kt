@@ -624,7 +624,7 @@ abstract class SettingsActivityTestBase {
 
     private fun hbStatus(a: SettingsActivity): String = a.getString(R.string.hb_status_no_access).let { _ ->
         val ids = listOf(R.string.hb_status_no_access, R.string.hb_status_paused, R.string.hb_status_not_home,
-            R.string.hb_status_safe_mode, R.string.hb_status_no_byd)
+            R.string.hb_status_safe_mode, R.string.hb_status_no_byd, R.string.hb_status_off)
         val all = texts(a.window.decorView).map { it.text.toString() }
         all.firstOrNull { t -> ids.any { t == a.getString(it) } || t.startsWith("Ready.") } ?: "<none> $all"
     }
@@ -649,13 +649,33 @@ abstract class SettingsActivityTestBase {
         assertEquals(v0, Prefs.version)
     }
 
+    @Test fun statusOffWhenSwitchOffEvenIfConnected() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        addHome("com.android.launcher3", "com.android.launcher3.Launcher")
+        val a = open()
+        assertEquals(a.getString(R.string.hb_status_off), hbStatus(a))
+    }
+
+    @Test fun statusLeavesOffWhenSwitchTurnedOn() {
+        hbGate.connected = true
+        SettingsActivity.homeResolver = { app.packageName }
+        addHome("com.android.launcher3", "com.android.launcher3.Launcher")
+        val a = open()
+        val sw = texts(a.window.decorView).filterIsInstance<android.widget.Switch>().first { it.text.toString() == "Home button opens Song Home" }
+        sw.performClick(); TestSupport.idleMain()
+        assertTrue(hbStatus(a), hbStatus(a).startsWith("Ready."))
+    }
+
     @Test fun statusNoAccessWhenServiceNotConnected() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = false
         val a = open()
         assertEquals(a.getString(R.string.hb_status_no_access), hbStatus(a))
     }
 
     @Test fun statusReadyShowsDetectedLauncher() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = true
         SettingsActivity.homeResolver = { app.packageName }
         addHome("com.android.launcher3", "com.android.launcher3.Launcher")
@@ -665,6 +685,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun statusNoBydWhenNoTarget() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = true
         SettingsActivity.homeResolver = { app.packageName }
         val a = open()
@@ -672,6 +693,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun statusNotHomeAfterHandBack() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = true
         HomeSwitch.handBackToByd(app, "x")
         SettingsActivity.homeResolver = { "com.byd.launcher" }
@@ -680,6 +702,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun statusSafeModeWithOneEvent() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = true
         SettingsActivity.homeResolver = { app.packageName }
         io { SafetyLog.forContext(app).record(SafetyEvent(EventKind.FREEZE, System.currentTimeMillis() - 1000)) }
@@ -688,6 +711,7 @@ abstract class SettingsActivityTestBase {
     }
 
     @Test fun statusPausedWhileBackedOff() {
+        Prefs.get(app)!!.homeButtonRedirect = true
         hbGate.connected = true
         SettingsActivity.homeResolver = { app.packageName }
         var now = 1_000_000L

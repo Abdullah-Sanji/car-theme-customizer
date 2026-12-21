@@ -1,10 +1,10 @@
 # Song Home: user guide (everything so far, v0.1–v0.9)
 
-Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Details and install steps: `INSTALL-v0.8.md`.
+Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Details and install steps: `INSTALL-v0.9.md`.
 
 ## Install in one minute
 - Copy `SongHome-v0.8.apk` to a USB stick. In the car's **Remote ADB Shell** app: `cp /storage/*/SongHome-v0.8.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.8.apk`. (BYD's File Manager refuses home-screen apps.) Never uninstall first: updating keeps everything.
-- BYD's Home button always opens BYD's launcher. **Open Song Home from its icon** in BYD's app list.
+- BYD's Home button opens BYD's launcher, unless you turn on **Home button opens Song Home** (v0.9, see below). Otherwise **open Song Home from its icon** in BYD's app list.
 
 ## Home and edit mode
 - Home is made of cards (clock, music, shortcuts, and more) and a dock. **Press and hold** a card to enter edit mode: move, resize, remove, add cards, change a card's style.
@@ -45,9 +45,13 @@ Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Deta
 ## Home button (v0.9)
 - BYD's Home button normally opens BYD's own home screen. Turn on **Settings → Home button opens Song Home** to make it open Song Home instead. It needs a one-time ADB step (the commands are in Settings, with Copy buttons, and in INSTALL-v0.9.md). It is **off** by default.
 - It only notices which app is in front. When BYD's home screen comes forward, and Song Home is your home screen and everything is normal, Song Home comes forward. It never touches other apps.
-- Status line: **Ready** (working); needs access (run the commands); **Paused for 10 minutes** (BYD kept taking over, it stops and tries again later); Song Home is not your home screen; safe mode; BYD home screen not found.
+- Status line: **Off** (switch is off); **Ready** (working, shown only once the switch is on); needs access (run the commands); **Paused for 10 minutes** (BYD kept taking over, it stops and tries again later); Song Home is not your home screen; safe mode; BYD home screen not found.
 - It leaves you alone after **Use BYD home screen** or a safety hand-back, and when you open BYD's home screen on purpose, until you go to another app.
-- **Turn off:** flip the switch. For good: `settings put secure enabled_accessibility_services ""`.
+- If you already had other accessibility services on, `settings get secure enabled_accessibility_services` shows them. Keep them with `settings put secure enabled_accessibility_services WHAT_IT_SHOWED:app.songhome.launcher/app.songhome.launcher.home.HomeButtonService` (replace `WHAT_IT_SHOWED` with the exact text it printed). Otherwise `settings put` would replace the list and switch those off.
+- **Turn off:** flip the switch. For good: `settings put secure enabled_accessibility_services ""`, or put back what `settings get` listed before (running `""` switches off every other listed service too).
+
+### If the Home button stops opening Song Home
+- Open **Settings** and read the status under **Home button opens Song Home**. If it says **Accessibility access is off**, Android switched the service off (this happens after **Force stop**, or after uninstalling and reinstalling Song Home). Repeat the enable commands. Updating with `pm install -r`, a restart of the car or a crash does **not** switch it off. If it says **Off**, turn the switch on.
 
 ## Language (v0.8)
 - **Settings → Language**: System, English or العربية; digits 123 or ١٢٣. Arabic reads right to left; cards, dock and music controls stay in place.

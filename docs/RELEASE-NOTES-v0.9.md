@@ -9,7 +9,7 @@ Install on the car the usual way: copy the file to a USB stick, in Remote ADB Sh
 ## What's new: BYD's Home button opens Song Home
 1. **Settings → Home button opens Song Home** (off by default). A small accessibility service notices when BYD's home screen comes to the front and, when everything is safe, brings Song Home's Home forward once.
 2. It needs a one-time ADB step (shown in Settings with Copy buttons, and in `INSTALL-v0.9.md`): check `settings get secure enabled_accessibility_services`, then switch the service on (keeping anything already listed).
-3. The status line under the switch says what is happening: Ready, needs access, Paused for 10 minutes, Song Home not home, safe mode, BYD home screen not found. English and Arabic.
+3. The status line under the switch says what is happening: Off (switch off), Ready, needs access, Paused for 10 minutes, Song Home not home, safe mode, BYD home screen not found. English and Arabic.
 
 ## Safety properties
 - Acts only on a move into BYD's launcher HOME screen, confirmed after a 0.4 s settle with no newer window. Never acts on any other app, and never starts anything except Song Home's own Home.

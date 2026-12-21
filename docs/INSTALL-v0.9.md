@@ -36,18 +36,30 @@ Do this once, parked. On a computer put `adb shell` in front of each command.
    - If it says `null` or nothing, run both of these:
      `settings put secure enabled_accessibility_services app.songhome.launcher/app.songhome.launcher.home.HomeButtonService`
      `settings put secure accessibility_enabled 1`
-   - If it shows something else, **keep it**: `settings put` replaces the whole list. Type what it showed, then a colon, then `app.songhome.launcher/app.songhome.launcher.home.HomeButtonService`, and run `settings put secure accessibility_enabled 1` too.
+   - If it shows something else, **keep it**: `settings put` replaces the whole list, so your command must contain what is already there plus ours, joined by a colon. The shape is:
+     `settings put secure enabled_accessibility_services WHAT_IT_SHOWED:app.songhome.launcher/app.songhome.launcher.home.HomeButtonService`
+     Replace `WHAT_IT_SHOWED` with the exact text the first command printed (no spaces). Example: if it printed `com.byd.example/com.byd.example.Svc`, run
+     `settings put secure enabled_accessibility_services com.byd.example/com.byd.example.Svc:app.songhome.launcher/app.songhome.launcher.home.HomeButtonService`
+     Then run `settings put secure accessibility_enabled 1` too. If you leave out what was already there, that BYD service is switched off.
    (In Song Home **Settings → Home button opens Song Home** these commands are shown with **Copy** buttons. **Open accessibility settings** tries Android's own screen, but BYD may block it; the commands always work.)
-3. In Song Home **Settings**, turn on **Home button opens Song Home**. The status line under it should say **Ready**.
+3. In Song Home **Settings**, turn on **Home button opens Song Home**. The status line under it says **Off** until you turn the switch on; after that it should say **Ready** (if it says *Accessibility access is off*, redo step 2).
 
-**Turning it off:** flip the switch off (the service stays installed but does nothing). For good: `settings put secure enabled_accessibility_services ""` (or put back the list you saw in step 2).
+**Turning it off:** flip the switch off (the service stays installed but does nothing). For good: `settings put secure enabled_accessibility_services ""` or put back the list you saw in step 2 (run the first command again beforehand to see it). Running `""` on a list that had other services in it switches those off too.
 
 **What it does and does not do**
 - It only sees which app is in front. It never reads the screen, never sees what you type, and never touches any other app. Song Home never changes Android's settings itself; only the commands you run do.
 - It acts **once**, only when BYD's home screen comes forward, after a short pause (0.4 s), and not more than once every 5 seconds. If BYD keeps pulling its own home screen back, Song Home gives up for **10 minutes** ("Paused for 10 minutes") and BYD's home stays.
 - It does nothing while you are in another app (maps, calls, the reverse camera), after **Use BYD home screen** or an automatic hand-back, in safe mode, or when Song Home is not Android's home screen.
 - If you open BYD's home screen on purpose from Song Home, or tap **Use BYD home screen**, it leaves you there until you go to another app.
-- The status line says what is wrong: needs the commands, paused, Song Home not home, safe mode, BYD home screen not found, or Ready.
+- The status line says what is wrong: **Off** (the switch is off), needs the commands, paused, Song Home not home, safe mode, BYD home screen not found, or Ready. If it says Ready but the Home button still opens BYD's screen, note the package name it shows and report it.
+
+### If the Home button stops opening Song Home
+1. Open Song Home **Settings** and read the status line under **Home button opens Song Home**.
+2. If it says **Accessibility access is off**, Android has switched the service off. Repeat step 2 above (check first, then the commands). This is what happens after **Force stop** in Android's app settings and possibly after a BYD memory clean-up that force-stops apps.
+3. If it says **Off**, turn the switch on.
+4. Other messages say why it is waiting (paused, not your home screen, safe mode).
+
+What we saw on the test phone (Android 10): installing a new Song Home over the old one with `pm install -r` keeps the service on and it reconnects by itself; restarting Song Home's process (a crash or kill) also reconnects; **Force stop** switches it off, and then step 2 is needed again. After uninstalling and reinstalling, do step 2 again.
 
 ### Installing over v0.8.1
 `pm install -r` (section 5), no uninstall. Every file you own is kept and none is changed on start (checked on the test emulator). The Home button switch is off after the update. Same signing key as before. **Going back to v0.8.1:** the setting is ignored there; if you switched the accessibility service on, switch it off first (command above), since v0.8.1 does not contain it.
@@ -286,7 +298,7 @@ v0.3.1 fixes the things the first test in the car found.
 - Song Home is switched off or not chosen as home (it handed back to BYD, or you tapped **Use BYD home screen**): tapping the icon opens **Song Home Settings**, with the **Use Song Home** button.
 - The old second icon, "Song Home Settings", is gone. BYD's list may need a moment (or a restart of the screen) before it stops showing it.
 - Song Home Settings now always opens as Settings. (Before, that icon could bring the home screen forward instead.)
-- BYD's own Home button still opens BYD's home screen. It ignores Android's choice of home screen. To reach Song Home, open it from its icon in BYD's app list.
+- BYD's own Home button opens BYD's home screen and ignores Android's choice, unless you turn on **Home button opens Song Home** (v0.9, off by default). Without it, open Song Home from its icon in BYD's app list.
 
 ### A Song Home settings button in the dock
 - At the end of the dock, after the "All apps" grid, there is a new rounded-square button with sliders on it, like "All apps". It opens **Song Home Settings**.
@@ -631,7 +643,7 @@ These could only be tried on an emulator, not on the car, so please look at them
 - Only one wallpaper is kept. Choosing a new one replaces the old one.
 - Card transparency applies to every card and the dock at once.
 - The **Copy** buttons only copy the command. Song Home cannot tell whether BYD blocked a screen, so the commands are shown whenever they could be needed.
-- BYD's own Home button always opens BYD's home screen. Use the **Song Home** icon in BYD's app list.
+- BYD's own Home button opens BYD's home screen unless **Home button opens Song Home** is switched on and working (v0.9; see section 2). Otherwise use the **Song Home** icon in BYD's app list.
 - A theme or backup file larger than 320 MB is refused. Files are only read from the app folder on the stick, the top of the stick and a `SongHome` folder.
 - Arabic is for Song Home's own screens; app names and the quotes are shown as they are. Safety texts stay English.
 - Prayer times are calculated, not the official announcement, and only for Amman. Hijri dates can differ from Jordan's sighting by a day (use the adjustment).
