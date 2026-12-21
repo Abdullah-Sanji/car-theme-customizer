@@ -144,6 +144,27 @@ object Lang {
     /** [s] kept left-to-right inside right-to-left text (a file name, a command): wrapped in isolates only when the UI is RTL. */
     fun ltr(ctx: Context, s: String): String = if (isRtl(ctx)) "\u2066$s\u2069" else s
 
+    /** Arabic-Indic (U+0660-0669) and Persian (U+06F0-06F9) digits become ASCII 0-9; everything else is unchanged. For PINs and phone numbers. */
+    fun asciiDigits(s: String): String {
+        if (s.none { it in '\u0660'..'\u0669' || it in '\u06F0'..'\u06F9' }) return s
+        val sb = StringBuilder(s.length)
+        for (ch in s) sb.append(
+            when (ch) {
+                in '\u0660'..'\u0669' -> '0' + (ch - '\u0660')
+                in '\u06F0'..'\u06F9' -> '0' + (ch - '\u06F0')
+                else -> ch
+            }
+        )
+        return sb.toString()
+    }
+
+    /** Typing filter for PIN and phone fields: Arabic digits from the keyboard turn into ASCII before the field's own key listener sees them. */
+    val asciiDigitsFilter = android.text.InputFilter { source, start, end, _, _, _ ->
+        val part = source.subSequence(start, end).toString()
+        val mapped = asciiDigits(part)
+        if (mapped == part) null else mapped
+    }
+
     fun number(ctx: Context, n: Int): String = digits(ctx, n.toString())
 
     /** Writes the file (temp + rename) off the main thread, then reloads the cache, bumps [Prefs.version] and calls [done] on main. */

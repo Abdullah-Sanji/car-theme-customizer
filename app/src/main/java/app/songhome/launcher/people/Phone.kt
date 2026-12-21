@@ -7,7 +7,7 @@ object Phone {
 
     /** What to hand to the dialer: a leading `+`, digits, `*` and `#`; everything else is dropped. */
     fun dialable(raw: String): String {
-        val t = raw.trim()
+        val t = app.songhome.launcher.util.Lang.asciiDigits(raw).trim()
         val sb = StringBuilder()
         for ((i, ch) in t.withIndex()) {
             when {
@@ -18,7 +18,7 @@ object Phone {
         return sb.toString()
     }
 
-    fun digitCount(raw: String): Int = raw.count { it in '0'..'9' }
+    fun digitCount(raw: String): Int = app.songhome.launcher.util.Lang.asciiDigits(raw).count { it in '0'..'9' }
 
     /**
      * The digits wa.me wants (country code first, no plus), or null when the number cannot be used. `+` and `00`
@@ -26,7 +26,7 @@ object Phone {
      * without a country code is refused rather than guessed.
      */
     fun whatsappDigits(raw: String): String? {
-        val t = raw.trim()
+        val t = app.songhome.launcher.util.Lang.asciiDigits(raw).trim()
         val digits = t.filter { it in '0'..'9' }
         val full = when {
             t.startsWith("+") -> digits

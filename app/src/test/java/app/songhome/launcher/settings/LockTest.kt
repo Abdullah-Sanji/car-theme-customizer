@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.util.Lang
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -53,6 +54,23 @@ class LockTest {
         Lock.checkPin(app, pin) { out = it }
         TestSupport.idleMain()
         return out!!
+    }
+
+    @Test fun pinTypedInArabicOrPersianDigitsIsTheSamePin() {
+        assertTrue(setPin("1234"))
+        assertEquals(Lock.Result.OK, check("١٢٣٤"))
+        assertEquals(Lock.Result.OK, check("۱۲۳۴"))
+        Lock.clearPin(app)
+        assertTrue(setPin("٤٣٢١"))
+        assertEquals(Lock.Result.OK, check("4321"))
+        assertTrue(Lock.isValidPin("٠٩٨٧"))
+        assertEquals(false, Lock.isValidPin("12٣"))
+    }
+
+    @Test fun pinTypedInArabicOrPersianDigitsIsTheSamePinHelper() {
+        assertEquals("0123456789", Lang.asciiDigits("٠١٢٣٤٥٦٧٨٩"))
+        assertEquals("0123456789", Lang.asciiDigits("۰۱۲۳۴۵۶۷۸۹"))
+        assertEquals("a1+b", Lang.asciiDigits("a١+b"))
     }
 
     @Test fun pinIsStoredHashedNotPlain() {

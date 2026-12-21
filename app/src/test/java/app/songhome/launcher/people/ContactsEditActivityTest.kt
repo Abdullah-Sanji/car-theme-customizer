@@ -88,6 +88,11 @@ class ContactsEditActivityTest {
         assertTrue(a.isFinishing)
     }
 
+    @Test fun arabicDigitNumberIsSavedAsAscii() {
+        val a = open(listOf(Contact("Sami", "٠٧٩١٢٣٤٥٦٧")))
+        assertEquals("0791234567", saved(a).single().number)
+    }
+
     @Test fun capsLengths() {
         val a = open()
         val r = a.rowsForTest()[0]

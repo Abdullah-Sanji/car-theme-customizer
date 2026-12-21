@@ -11,6 +11,13 @@ class PhoneTest {
         assertEquals("0791234567", Phone.dialable("(079) 123 4567"))
     }
 
+    @Test fun arabicDigitsAreDialedAndWhatsAppedAsAscii() {
+        assertEquals("+962791234567", Phone.dialable("+٩٦٢ ٧ ٩١٢٣-٤٥٦٧"))
+        assertEquals(12, Phone.digitCount("+٩٦٢٧٩١٢٣٤٥٦٧"))
+        assertEquals("962791234567", Phone.whatsappDigits("٠٧٩١٢٣٤٥٦٧"))
+        assertEquals("962791234567", Phone.whatsappDigits("+۹۶۲۷۹۱۲۳۴۵۶۷"))
+    }
+
     @Test fun plusOnlyKeptWhenFirst() {
         assertEquals("9627", Phone.dialable("962+7"))
     }

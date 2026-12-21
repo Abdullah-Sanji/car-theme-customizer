@@ -159,6 +159,7 @@ class ContactsEditActivity : Activity() {
         row.number = field(getString(R.string.people_hint_number), Contact.MAX_NUMBER).apply {
             inputType = InputType.TYPE_CLASS_PHONE
             ltrText() // a phone number is always left-to-right
+            filters = arrayOf(app.songhome.launcher.util.Lang.asciiDigitsFilter, InputFilter.LengthFilter(Contact.MAX_NUMBER))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -333,7 +334,7 @@ class ContactsEditActivity : Activity() {
         fun clean(list: List<Contact>): List<Contact> = list
             .filter { Phone.digitCount(it.number) > 0 }
             .map {
-                val number = it.number.trim().take(Contact.MAX_NUMBER)
+                val number = app.songhome.launcher.util.Lang.asciiDigits(it.number).trim().take(Contact.MAX_NUMBER)
                 Contact(
                     name = it.name.trim().ifBlank { number }.take(Contact.MAX_NAME),
                     number = number,

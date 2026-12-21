@@ -47,7 +47,7 @@ object Lock {
         return if (p.valetOn) LockReason.VALET else if (p.layoutLocked) LockReason.LAYOUT else LockReason.NONE
     }
 
-    fun isValidPin(pin: String) = PIN_RE.matches(pin)
+    fun isValidPin(pin: String) = PIN_RE.matches(app.songhome.launcher.util.Lang.asciiDigits(pin))
 
     /** PBKDF2WithHmacSHA1, 10 000 iterations, 256 bits, Base64 (NO_WRAP). Off the main thread only. */
     fun hashBlocking(pin: String, salt: ByteArray): String {
@@ -62,7 +62,8 @@ object Lock {
     }
 
     /** Stores a new PIN. [done] runs on the main thread: false for anything but four digits, or on failure. */
-    fun setPin(ctx: Context, pin: String, done: (Boolean) -> Unit) {
+    fun setPin(ctx: Context, rawPin: String, done: (Boolean) -> Unit) {
+        val pin = app.songhome.launcher.util.Lang.asciiDigits(rawPin) // typed in Arabic digits or ASCII: the same PIN
         if (!isValidPin(pin)) return done(false)
         val app = ctx.applicationContext
         Background.run(onError = { done(false) }) {
@@ -83,7 +84,8 @@ object Lock {
     }
 
     /** Checks [pin]; five wrong tries in a row make every try answer WAIT for 30 s. [done] runs on the main thread. */
-    fun checkPin(ctx: Context, pin: String, done: (Result) -> Unit) {
+    fun checkPin(ctx: Context, rawPin: String, done: (Result) -> Unit) {
+        val pin = app.songhome.launcher.util.Lang.asciiDigits(rawPin)
         if (now() < waitUntil) return done(Result.WAIT)
         val p = Prefs.get(ctx) ?: return done(Result.WRONG)
         val hash = p.lockPinHash

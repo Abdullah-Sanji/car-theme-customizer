@@ -71,7 +71,7 @@ object PinDialog {
     fun show(activity: Activity, mode: Mode, done: (String?) -> Unit): AlertDialog {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            filters = arrayOf(InputFilter.LengthFilter(4))
+            filters = arrayOf(app.songhome.launcher.util.Lang.asciiDigitsFilter, InputFilter.LengthFilter(4))
             textSize = 28f
             isSingleLine = true
             contentDescription = activity.getString(R.string.pin_field_desc)
@@ -132,7 +132,7 @@ object PinDialog {
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (busy) return@setOnClickListener
-            val pin = input.text.toString()
+            val pin = app.songhome.launcher.util.Lang.asciiDigits(input.text.toString())
             if (!Lock.isValidPin(pin)) return@setOnClickListener fail(if (mode == Mode.ENTER) WRONG else ENTER_4)
             when (mode) {
                 Mode.ENTER -> {
