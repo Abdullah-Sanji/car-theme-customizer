@@ -31,4 +31,4 @@ Going back to v0.5 is safe for page 1: v0.5 reads page 1's layout file as it is,
 
 ## Checksum
 SHA-256 of `SongHome-v0.6.apk`:
-`4f3c11ba72a296212db5ed9255175bb01938c34a90f735a225a4b32447ccd65e`
+`0b70399136d26f8ee9c996d9b5fd3b1dc3ddadeb4a8ba42b1e62a1790c8c428b`
