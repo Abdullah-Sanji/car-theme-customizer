@@ -610,3 +610,5 @@ These could only be tried on an emulator, not on the car, so please look at them
 - Going back to v0.6 drops the new personal cards from a page when you next edit it, and valet mode is ignored (see "Installing over v0.6").
 - Going back to v0.5 drops widgets that were on extra pages (see "Installing over v0.5").
 - A slideshow holds at most 30 pictures (copied smaller if they are big) and needs at least two. Day and night uses Amman's sunrise and sunset only.
+
+> Replaced by INSTALL-v0.9.md.

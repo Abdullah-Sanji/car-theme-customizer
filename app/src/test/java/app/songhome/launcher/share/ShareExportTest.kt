@@ -90,8 +90,8 @@ class ShareExportTest {
         val m = Json.parseToJsonElement(text(f, "manifest.json")).jsonObject
         assertEquals("songhome-theme", m["format"]!!.jsonPrimitive.content)
         assertEquals(1, m["formatVersion"]!!.jsonPrimitive.content.toInt())
-        assertEquals(10, m["appVersionCode"]!!.jsonPrimitive.content.toInt())
-        assertEquals("0.8.1", m["appVersion"]!!.jsonPrimitive.content)
+        assertEquals(11, m["appVersionCode"]!!.jsonPrimitive.content.toInt())
+        assertEquals("0.9.0", m["appVersion"]!!.jsonPrimitive.content)
         assertEquals("My theme", m["name"]!!.jsonPrimitive.content)
         assertTrue(m["created"]!!.jsonPrimitive.content.endsWith("Z"))
         val prefs = Json.parseToJsonElement(text(f, "prefs.json")).jsonObject

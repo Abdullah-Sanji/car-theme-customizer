@@ -82,6 +82,12 @@ import app.songhome.launcher.share.ShareSwap
 import app.songhome.launcher.share.ShareVolumes
 import app.songhome.launcher.share.UsbDir
 import app.songhome.launcher.util.Lang
+import app.songhome.launcher.home.HomeButtonGate
+import app.songhome.launcher.home.HomeButtonPolicy
+import app.songhome.launcher.home.HomeButtonService
+import app.songhome.launcher.home.HomeTarget
+import android.view.accessibility.AccessibilityEvent
+import org.robolectric.shadows.ShadowLooper
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -963,6 +969,68 @@ abstract class HomeFlowTestBase {
         assertTrue("Arabic is right-to-left", Lang.isRtl(home))
         assertEquals(View.LAYOUT_DIRECTION_LTR, grid.layoutDirection)
         assertEquals("grid geometry equal in Arabic", englishGeometry, geometry())
+    }
+
+    /** v0.9: service + real readConditions. Redirect only while Song Home is the chosen home. */
+    @Test fun homeButtonRedirectsOnlyWhileSongHomeIsHome() {
+        fun texts(v: View): List<TextView> =
+            if (v is TextView) listOf(v)
+            else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+        val l3 = "com.android.launcher3"
+        val l3Cls = "com.android.launcher3.Launcher"
+        val started = ArrayList<Intent>()
+        var now = 1_000_000L
+        HomeButtonGate.resetForTest()
+        HomeButtonGate.clock = { now }
+        HomeButtonService.findTargets = { setOf(HomeTarget(l3, setOf(l3Cls))) }
+        HomeButtonService.conditions = { HomeButtonService.readConditions(it) }
+        HomeButtonService.starter = { _, i -> started.add(i) }
+        try {
+            TestSupport.awaitPrefs(app)
+            Prefs.get(app)!!.homeButtonRedirect = true
+            val svc = Robolectric.setupService(HomeButtonService::class.java)
+            svc.onServiceConnected()
+            idle()
+            fun event(pkg: String, cls: String) {
+                val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                e.packageName = pkg
+                e.className = cls
+                svc.onAccessibilityEvent(e)
+            }
+            fun toLauncher3() {
+                now += 10_000 // past the redirect interval
+                event("com.waze", "com.waze.Main")
+                event(l3, l3Cls)
+                now += 500
+                ShadowLooper.idleMainLooper(HomeButtonPolicy.SETTLE_MS + 50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                idle()
+            }
+            assertTrue(aliasEnabled())
+            toLauncher3()
+            assertEquals(1, started.size)
+            assertEquals("app.songhome.launcher.HomeAlias", started.single().component!!.className)
+
+            // handed back: no redirect
+            HomeSwitch.handBackToByd(app, "test")
+            assertFalse(aliasEnabled())
+            started.clear()
+            toLauncher3()
+            assertTrue(started.isEmpty())
+
+            // "Use Song Home" (fake RescueScanner, no file): redirects again
+            val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent())
+            TestSupport.track(c).setup()
+            idle()
+            texts(c.get().window.decorView).first { it.text.toString() == "Use Song Home" }.performClick()
+            idle()
+            assertTrue(aliasEnabled())
+            started.clear()
+            toLauncher3()
+            assertEquals(1, started.size)
+        } finally {
+            HomeButtonService.resetForTest()
+            HomeButtonGate.resetForTest()
+        }
     }
 
     /** Some cell where the clock card can be dropped and end up different from where it is. */

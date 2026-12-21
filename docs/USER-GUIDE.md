@@ -1,4 +1,4 @@
-# Song Home: user guide (everything so far, v0.1–v0.8)
+# Song Home: user guide (everything so far, v0.1–v0.9)
 
 Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Details and install steps: `INSTALL-v0.8.md`.
 
@@ -41,6 +41,13 @@ Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Deta
 - **Settings → Personal → Quote of the day** has a new choice, **Quran verses** (آيات من القرآن الكريم): 31 verses, Arabic only, shown whole and right to left with the sura name and number below. **All** now includes them too. The day's verse stays the same all day.
 - On a small card a long verse shrinks to fit; if it still cannot fit, a shorter verse is shown instead. It is never cut. On a card too small for any verse, an Arabic proverb is shown that day.
 - Quran text: Tanzil Project (tanzil.net), Tanzil Quran Text (Simple, Version 1.1), unchanged.
+
+## Home button (v0.9)
+- BYD's Home button normally opens BYD's own home screen. Turn on **Settings → Home button opens Song Home** to make it open Song Home instead. It needs a one-time ADB step (the commands are in Settings, with Copy buttons, and in INSTALL-v0.9.md). It is **off** by default.
+- It only notices which app is in front. When BYD's home screen comes forward, and Song Home is your home screen and everything is normal, Song Home comes forward. It never touches other apps.
+- Status line: **Ready** (working); needs access (run the commands); **Paused for 10 minutes** (BYD kept taking over, it stops and tries again later); Song Home is not your home screen; safe mode; BYD home screen not found.
+- It leaves you alone after **Use BYD home screen** or a safety hand-back, and when you open BYD's home screen on purpose, until you go to another app.
+- **Turn off:** flip the switch. For good: `settings put secure enabled_accessibility_services ""`.
 
 ## Language (v0.8)
 - **Settings → Language**: System, English or العربية; digits 123 or ١٢٣. Arabic reads right to left; cards, dock and music controls stay in place.
