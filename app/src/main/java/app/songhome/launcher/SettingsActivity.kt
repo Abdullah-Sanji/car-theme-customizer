@@ -1,5 +1,6 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -72,6 +73,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
+        applyLanguageDirection()
         var asked = false
         if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_FIRST_RUN, false) == true && !storageGranted()) {
             asked = true
@@ -258,7 +260,7 @@ class SettingsActivity : Activity() {
                 busy = false
                 if (isDestroyed) return@post
                 if (blocked) {
-                    setHomeMessage(getString(R.string.set_rescue_remove_first, RescueScanner.RESCUE_FILE_NAME))
+                    setHomeMessage(getString(R.string.set_rescue_remove_first, Lang.ltr(this, RescueScanner.RESCUE_FILE_NAME)))
                 } else {
                     openHomeChooser()
                 }
@@ -386,7 +388,7 @@ class SettingsActivity : Activity() {
         prot.addView(row(getString(R.string.set_safety_log), getString(R.string.set_protection_sub), button(getString(R.string.btn_clear)) { clearLog() }))
         prot.addView(logText, rowLp())
         prot.addView(text(
-            getString(R.string.set_rescue_hint, RescueScanner.RESCUE_FILE_NAME),
+            getString(R.string.set_rescue_hint, Lang.ltr(this, RescueScanner.RESCUE_FILE_NAME)),
             18f, Palette.textSecondary
         ), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
         col.addView(prot, lp())
@@ -557,7 +559,7 @@ class SettingsActivity : Activity() {
         if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
 
-    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPaddingRelative(dpi(8), 0, 0, 0) }
 
     private fun group() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL

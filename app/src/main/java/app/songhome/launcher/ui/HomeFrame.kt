@@ -10,6 +10,7 @@ import android.view.ViewGroup
  * along the bottom, exactly as before; [dockLeft] puts it in a 112 dp column at the left with the cards to its right.
  */
 class HomeFrame @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : ViewGroup(ctx, attrs) {
+    init { forceLtr() } // the dock side ("left") and the whole home screen are the same in every language
     var dockLeft: Boolean = false
         set(value) {
             if (field == value) return

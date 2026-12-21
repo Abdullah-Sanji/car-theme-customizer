@@ -1,5 +1,8 @@
 package app.songhome.launcher.people
 
+import app.songhome.launcher.ui.applyLanguageDirection
+import app.songhome.launcher.ui.ltrText
+import app.songhome.launcher.ui.userText
 import app.songhome.launcher.R
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -111,7 +114,7 @@ class ContactsEditActivity : Activity() {
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(R.string.people_title)
@@ -137,6 +140,7 @@ class ContactsEditActivity : Activity() {
         }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
     }
 
     private fun buildRow(row: Row, c: Contact?): View {
@@ -154,7 +158,7 @@ class ContactsEditActivity : Activity() {
         row.name = field(getString(R.string.people_hint_name), Contact.MAX_NAME)
         row.number = field(getString(R.string.people_hint_number), Contact.MAX_NUMBER).apply {
             inputType = InputType.TYPE_CLASS_PHONE
-            textDirection = View.TEXT_DIRECTION_LTR
+            ltrText() // a phone number is always left-to-right
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -255,6 +259,7 @@ class ContactsEditActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         setSingleLine()
         inputType = InputType.TYPE_CLASS_TEXT
+        userText()
         filters = arrayOf(InputFilter.LengthFilter(max))
         background = roundRect(Palette.placeholder, dp(12f))
         setPadding(dpi(16), 0, dpi(16), 0)

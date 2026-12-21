@@ -1,5 +1,6 @@
 package app.songhome.launcher.widgets
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
@@ -41,7 +42,7 @@ class WidgetPickerActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(Widgets.PICKER_TITLE)
@@ -77,6 +78,7 @@ class WidgetPickerActivity : Activity() {
         }
         root.addView(empty, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
 
         val backend = Widgets.get(this)
         val dpi = resources.displayMetrics.densityDpi

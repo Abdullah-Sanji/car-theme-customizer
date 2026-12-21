@@ -47,7 +47,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     private val bar = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dpi(24), 0, dpi(16), 0)
+        setPaddingRelative(dpi(24), 0, dpi(16), 0)
         setBackgroundColor(Color.argb(0xF2, 0x0E, 0x11, 0x16))
         addView(TextView(ctx).apply {
             text = ctx.getString(R.string.edit_home)
@@ -65,6 +65,8 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
 
     init {
         addView(bar)
+        forceLtr() // card buttons sit on the (left-to-right) grid; only the top bar follows the language
+        bar.followLanguage()
         isClickable = true
     }
 

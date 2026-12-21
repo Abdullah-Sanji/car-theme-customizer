@@ -22,6 +22,8 @@ import kotlin.math.abs
  */
 class HomePager @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : ViewGroup(ctx, attrs) {
 
+    init { forceLtr() } // swiping left always goes to the next page
+
     val grids: List<CardGridView> get() = (0 until childCount).mapNotNull { getChildAt(it) as? CardGridView }
 
     var currentPage: Int = 0

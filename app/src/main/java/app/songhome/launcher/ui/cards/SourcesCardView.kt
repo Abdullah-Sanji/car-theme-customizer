@@ -57,7 +57,7 @@ class SourcesCardView(
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(8), dpi(4), dpi(12), dpi(4))
+            setPaddingRelative(dpi(8), dpi(4), dpi(12), dpi(4))
             background = ripple(ctx.dp(16f), roundRect(Palette.placeholder, ctx.dp(16f)))
             isClickable = true
             addView(icon, LayoutParams(dpi(36), dpi(36)))
@@ -171,7 +171,7 @@ class SourcesCardView(
         pills.forEachIndexed { i, v ->
             val x = pad + (i % cols) * (cellW + gap)
             val y = top + (i / cols) * (cellH + gap)
-            v.layout(x, y, x + cellW, y + cellH)
+            v.placeBox(x, y, cellW, cellH)
         }
     }
 

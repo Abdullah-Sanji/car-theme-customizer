@@ -1,5 +1,6 @@
 package app.songhome.launcher.photos
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import app.songhome.launcher.util.Lang
 import app.songhome.launcher.R
 import android.app.Activity
@@ -86,7 +87,7 @@ class PhotoFrameEditActivity : Activity() {
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(R.string.photos_title)
@@ -132,6 +133,7 @@ class PhotoFrameEditActivity : Activity() {
         body.addView(ScrollView(this).apply { addView(folderBox) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dpi(16) })
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
 
         showCount(newFrame ?: originalFrame)
     }
@@ -177,7 +179,7 @@ class PhotoFrameEditActivity : Activity() {
         folderRows.clear()
         for ((dir, n) in folders) {
             val row = TextView(this).apply {
-                text = Lang.digits(this@PhotoFrameEditActivity, getString(R.string.wp_folder_row, dir.name, dir.parentFile?.path ?: "", n))
+                text = Lang.format(this@PhotoFrameEditActivity, R.string.wp_folder_row, dir.name, Lang.ltr(this@PhotoFrameEditActivity, dir.parentFile?.path ?: ""), n)
                 setTextColor(Palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 gravity = Gravity.CENTER_VERTICAL

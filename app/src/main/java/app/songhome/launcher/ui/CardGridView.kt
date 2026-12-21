@@ -24,6 +24,8 @@ import app.songhome.launcher.layout.LayoutEngine
  */
 class CardGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : ViewGroup(ctx, attrs) {
 
+    init { forceLtr() } // the grid is the same in every language: column 0 is on the left
+
     var grid: GridSpec = GridSpec.LANDSCAPE
         set(value) {
             if (field == value) return

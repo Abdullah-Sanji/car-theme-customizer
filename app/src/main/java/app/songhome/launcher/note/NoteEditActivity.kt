@@ -1,5 +1,7 @@
 package app.songhome.launcher.note
 
+import app.songhome.launcher.ui.applyLanguageDirection
+import app.songhome.launcher.ui.userText
 import app.songhome.launcher.util.Lang
 import app.songhome.launcher.R
 import android.app.Activity
@@ -51,7 +53,7 @@ class NoteEditActivity : Activity() {
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(R.string.note_title)
@@ -78,7 +80,7 @@ class NoteEditActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setMaxLines(8)
             gravity = Gravity.TOP or Gravity.START
-            textDirection = android.view.View.TEXT_DIRECTION_FIRST_STRONG
+            userText()
             filters = arrayOf(InputFilter.LengthFilter(Card.MAX_TEXT))
             background = roundRect(Palette.placeholder, dp(12f))
             setPadding(dpi(16), dpi(12), dpi(16), dpi(12))
@@ -100,6 +102,7 @@ class NoteEditActivity : Activity() {
         showCount()
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
         root.requestFocus()
     }
 

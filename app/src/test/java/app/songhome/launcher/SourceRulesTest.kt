@@ -52,6 +52,35 @@ class SourceRulesTest {
         assertTrue("use marginStart/marginEnd/Gravity.START/END:\n" + bad.joinToString("\n"), bad.isEmpty())
     }
 
+    /** `setPadding(a, b, c, d)` with a different start and end must be `setPaddingRelative` so it mirrors. */
+    @Test fun noAsymmetricSetPadding() {
+        val bad = ArrayList<String>()
+        for ((path, lines) in sources()) {
+            if (path in ALLOW_LTR) continue
+            lines.forEachIndexed { i, l ->
+                if (!code(l)) return@forEachIndexed
+                var from = 0
+                while (true) {
+                    val at = Regex("""(?<![A-Za-z])setPadding\(""").find(l, from) ?: break
+                    var depth = 0
+                    val args = ArrayList<String>()
+                    var cur = StringBuilder()
+                    var j = at.range.last + 1
+                    while (j < l.length) {
+                        val c = l[j]
+                        if (c == '(') depth++
+                        if (c == ')') { if (depth == 0) { args.add(cur.toString().trim()); break } else depth-- }
+                        if (c == ',' && depth == 0) { args.add(cur.toString().trim()); cur = StringBuilder() } else cur.append(c)
+                        j++
+                    }
+                    if (args.size == 4 && args[0] != args[2]) bad.add("$path:${i + 1}: ${l.trim()}")
+                    from = j
+                }
+            }
+        }
+        assertTrue("use setPaddingRelative when start and end differ:\n" + bad.joinToString("\n"), bad.isEmpty())
+    }
+
     /** `String.format(...)` and `"...".format(...)` need an explicit Locale; DateFormat objects are locale-bound already. */
     @Test fun noLocalelessFormat() {
         val rule = Regex("""String\.format\((?!\s*(java\.util\.)?Locale)|"\.format\((?!\s*(java\.util\.)?Locale)""")

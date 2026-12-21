@@ -19,6 +19,8 @@ import app.songhome.launcher.look.ClockZones
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
+import app.songhome.launcher.ui.forceLtr
+import app.songhome.launcher.ui.ltrText
 import app.songhome.launcher.ui.fitTextSize
 import app.songhome.launcher.util.Lang
 import java.time.Instant
@@ -58,6 +60,7 @@ class ClockCardView(
         maxLines = 1
         gravity = Gravity.START
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        ltrText() // 12:05 reads the same in every language
     }
     val dateView = TextView(ctx).apply {
         typeface = Style.typeface(typeface)
@@ -81,8 +84,8 @@ class ClockCardView(
         ellipsize = android.text.TextUtils.TruncateAt.END
         visibility = View.GONE
     }
-    val dial = AnalogDialView(ctx).apply { visibility = View.GONE }
-    val flip = FlipClockView(ctx).apply { visibility = View.GONE }
+    val dial = AnalogDialView(ctx).apply { visibility = View.GONE; forceLtr() }
+    val flip = FlipClockView(ctx).apply { visibility = View.GONE; forceLtr() }
 
     private val timeMaxPx = Style.sp(ctx, 96f)
     private val dateMaxPx = Style.sp(ctx, 24f)

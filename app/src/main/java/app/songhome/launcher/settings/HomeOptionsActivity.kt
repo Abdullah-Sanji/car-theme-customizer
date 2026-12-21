@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -42,6 +43,7 @@ class HomeOptionsActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
+        applyLanguageDirection()
         setPrefsControls(false)
         Prefs.whenLoaded(this) {
             if (isDestroyed) return@whenLoaded
@@ -350,7 +352,7 @@ class HomeOptionsActivity : Activity() {
         checkPinReset()
     }
 
-    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPaddingRelative(dpi(8), 0, 0, 0) }
 
     private fun group() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL

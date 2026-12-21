@@ -7,6 +7,7 @@ import android.view.ViewOutlineProvider
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
+import app.songhome.launcher.ui.followLanguage
 
 /**
  * Base of every card: a rounded surface (#1A1F27, 24 dp corners unless styled, see [CardSurface]). [pad] is 24 dp on normal cards and shrinks
@@ -23,7 +24,11 @@ abstract class CardView(ctx: Context) : ViewGroup(ctx) {
     init {
         background = CardSurface.build(ctx, null)
         clipToPadding = false
+        followLanguage() // the home grid is left-to-right; what is inside a card follows the app language
     }
+
+    /** The card's content runs right-to-left: [place], [placeBox] and [placeRow] mirror x about the card's centre. */
+    protected val rtl: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
 
     /** The card this view was last styled for (tests). */
     var styledCard: Card? = null
@@ -55,7 +60,23 @@ abstract class CardView(ctx: Context) : ViewGroup(ctx) {
     protected fun View.measureWrap(maxW: Int) =
         measure(MeasureSpec.makeMeasureSpec(maxOf(0, maxW), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
 
-    protected fun View.place(x: Int, y: Int) = layout(x, y, x + measuredWidth, y + measuredHeight)
+    protected fun View.place(x: Int, y: Int) = placeBox(x, y, measuredWidth, measuredHeight)
+
+    /** Puts the view in the box whose left-to-right x is [x] (mirrored in a right-to-left card). */
+    protected fun View.placeBox(x: Int, y: Int, w: Int, h: Int) {
+        val left = if (rtl) this@CardView.width - x - w else x
+        layout(left, y, left + w, y + h)
+    }
+
+    /** A group that stays left-to-right inside (media buttons): the group is anchored by [x] like [place], its order never flips. */
+    protected fun placeRow(views: List<View>, x: Int, y: Int, step: (View) -> Int = { it.measuredWidth }) {
+        val total = views.sumOf(step)
+        var left = if (rtl) width - x - total else x
+        for (v in views) {
+            v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
+            left += step(v)
+        }
+    }
 
     /** Edit mode started or ended; the edit buttons are drawn over the card by the edit overlay. */
     open fun onEditModeChanged(editing: Boolean) {}

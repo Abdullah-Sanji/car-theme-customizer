@@ -84,7 +84,7 @@ class AppPickerActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(if (musicGroup) R.string.picker_choose_music else if (multi) R.string.picker_choose_apps else R.string.picker_choose_app)
@@ -126,6 +126,7 @@ class AppPickerActivity : Activity() {
         }
         root.addView(errorView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
 
         Background.run(onError = { if (!isDestroyed) showError() }) {
             val apps = catalog.launchable()

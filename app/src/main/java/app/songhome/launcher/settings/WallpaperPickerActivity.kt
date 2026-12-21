@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import app.songhome.launcher.util.Lang
 import app.songhome.launcher.R
 import android.app.Activity
@@ -71,6 +72,7 @@ class WallpaperPickerActivity : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
 
         val finder = WallpaperFiles.factory()
         Background.run(onError = { if (!isDestroyed) status.text = getString(R.string.wp_read_failed) }) {
@@ -303,7 +305,7 @@ class WallpaperPickerActivity : Activity() {
             val row = (convertView as? Row) ?: Row(ctx).apply { layoutParams = AbsListViewLP(ctx) }
             if (showingFolders) {
                 val (dir, n) = folders[position]
-                row.title.text = Lang.digits(ctx, ctx.getString(R.string.wp_folder_row, dir.name, dir.parentFile?.path ?: "", n))
+                row.title.text = Lang.format(ctx, R.string.wp_folder_row, dir.name, Lang.ltr(ctx, dir.parentFile?.path ?: ""), n)
                 row.videoTag.visibility = View.GONE
                 return row
             }

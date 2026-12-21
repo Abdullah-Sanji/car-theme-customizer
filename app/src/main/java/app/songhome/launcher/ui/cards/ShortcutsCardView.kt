@@ -167,7 +167,7 @@ class ShortcutsCardView(
         fun cell(i: Int, v: View) {
             val x = pad + offset + (i % cols) * cellW
             val y = pad + (i / cols) * cellH
-            v.layout(x, y, x + cellW, y + cellH)
+            v.placeBox(x, y, cellW, cellH)
         }
         tiles.forEachIndexed { i, tile -> if (i < visibleTiles) cell(i, tile) else tile.layout(0, 0, 0, 0) }
         if (more.visibility == View.VISIBLE) cell(visibleTiles, more) else more.layout(0, 0, 0, 0)

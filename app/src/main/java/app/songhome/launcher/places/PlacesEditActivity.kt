@@ -1,5 +1,7 @@
 package app.songhome.launcher.places
 
+import app.songhome.launcher.ui.applyLanguageDirection
+import app.songhome.launcher.ui.userText
 import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
@@ -81,7 +83,7 @@ class PlacesEditActivity : Activity() {
         }
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
+            setPaddingRelative(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
             text = getString(R.string.places_title)
@@ -107,6 +109,7 @@ class PlacesEditActivity : Activity() {
         }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
     }
 
     private fun buildRow(row: Row, p: Place?): View {
@@ -165,6 +168,7 @@ class PlacesEditActivity : Activity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         setSingleLine()
         inputType = InputType.TYPE_CLASS_TEXT
+        userText()
         filters = arrayOf(InputFilter.LengthFilter(max))
         background = roundRect(Palette.placeholder, dp(12f))
         setPadding(dpi(16), 0, dpi(16), 0)

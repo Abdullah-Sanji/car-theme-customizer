@@ -84,6 +84,7 @@ class CardStyleActivity : Activity() {
             zone2 = card.zone2
         }
         setContentView(buildUi())
+        applyLanguageDirection()
         refresh()
         Prefs.whenLoaded(this) { if (!isDestroyed) refresh() }
     }

@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.TextView
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.userText
 import app.songhome.launcher.ui.sp
 
 /**
@@ -24,13 +25,12 @@ class NoteCardView(ctx: Context, val text: String) : CardView(ctx) {
 
     val textView = TextView(ctx).apply {
         typeface = Style.typeface(typeface)
-        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         gravity = Gravity.TOP or Gravity.START
         includeFontPadding = false
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(if (empty) Palette.textSecondary else Palette.textPrimary)
         setText(if (empty) ctx.getString(HINT) else this@NoteCardView.text)
+        if (!empty) userText() // the note's own first strong letter decides which side it sits on
     }
 
     init { addView(textView) }

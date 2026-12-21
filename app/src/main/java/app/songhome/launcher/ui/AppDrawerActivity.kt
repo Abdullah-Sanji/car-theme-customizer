@@ -92,6 +92,7 @@ class AppDrawerActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            userText()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dpi(24), 0, dpi(24), 0)
             background = roundRect(Palette.placeholder, dp(32f))
@@ -128,6 +129,7 @@ class AppDrawerActivity : Activity() {
         body.addView(emptyView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        applyLanguageDirection()
         root.requestFocus()
 
         Background.run {
@@ -284,6 +286,7 @@ class AppDrawerActivity : Activity() {
             setSelectAllOnFocus(true)
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT
+            userText()
         }
         showDialog(
             AlertDialog.Builder(this).setTitle(R.string.folder_name_title).setView(input)

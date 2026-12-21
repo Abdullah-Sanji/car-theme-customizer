@@ -1,5 +1,6 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -61,6 +62,7 @@ class StyleActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
+        applyLanguageDirection()
         setPrefsControls(false)
         showSunTimes()
         Prefs.whenLoaded(this) {
@@ -405,7 +407,7 @@ class StyleActivity : Activity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
-    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPaddingRelative(dpi(8), 0, 0, 0) }
 
     private fun group() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL

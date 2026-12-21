@@ -6,6 +6,7 @@ import android.text.format.DateFormat
 import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
+import app.songhome.launcher.util.Lang
 import java.util.Date
 
 /**
@@ -133,8 +134,11 @@ class IdleClock(
         val ctx = root.context
         val now = wall()
         val at = Date(now)
-        root.findViewById<TextView>(app.songhome.launcher.R.id.idle_time)?.text = DateFormat.getTimeFormat(ctx).format(at)
-        root.findViewById<TextView>(app.songhome.launcher.R.id.idle_date)?.text = DateFormat.getLongDateFormat(ctx).format(at)
+        root.findViewById<TextView>(app.songhome.launcher.R.id.idle_time)?.apply {
+            ltrText() // 12:05, never 05:12, in every language
+            text = Lang.digits(ctx, DateFormat.getTimeFormat(ctx).format(at))
+        }
+        root.findViewById<TextView>(app.songhome.launcher.R.id.idle_date)?.text = Lang.digits(ctx, DateFormat.getLongDateFormat(ctx).format(at))
         val (dx, dy) = SHIFTS[Math.floorMod(now / MINUTE_MS, SHIFTS.size.toLong()).toInt()]
         text?.let { it.translationX = ctx.dp(dx.toFloat()); it.translationY = ctx.dp(dy.toFloat()) }
     }

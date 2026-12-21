@@ -14,6 +14,7 @@ import kotlin.math.abs
  * in [Palette.textSecondary]. GONE with fewer than two pages. Tapping a dot calls [onDot].
  */
 class PageDots @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
+    init { forceLtr() }
     private var count = 0
     private var current = 0
     var onDot: (Int) -> Unit = {}

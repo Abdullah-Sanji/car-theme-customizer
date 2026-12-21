@@ -184,7 +184,7 @@ class ContactsCardView(ctx: Context, contacts: List<Contact>) : CardView(ctx) {
         faces.forEachIndexed { i, v ->
             val x = pad + (i % cols) * (cellW + gap)
             val y = pad + (i / cols) * (cellH + gap)
-            v.layout(x, y, x + cellW, y + cellH)
+            v.placeBox(x, y, cellW, cellH)
         }
     }
 

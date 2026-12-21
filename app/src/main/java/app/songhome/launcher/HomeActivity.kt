@@ -1,5 +1,6 @@
 package app.songhome.launcher
 
+import app.songhome.launcher.ui.applyLanguageDirection
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -237,6 +238,8 @@ class HomeActivity : Activity() {
         Background.run { app.songhome.launcher.settings.Lock.checkResetBlocking(ctx) }
 
         setContentView(R.layout.activity_home)
+
+        applyLanguageDirection()
         banner = findViewById(R.id.safe_banner)
         videoView = findViewById(R.id.video_wallpaper)
         homeBackground = findViewById<SceneView>(R.id.scene_wallpaper)?.let {

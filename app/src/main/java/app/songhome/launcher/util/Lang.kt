@@ -127,6 +127,23 @@ object Lang {
         return sb.toString()
     }
 
+    /**
+     * `getString(id, args)` with the digit choice applied to the template and the numbers only: String arguments (folder names, paths
+     * the driver typed or the file system holds) come through untouched.
+     */
+    fun format(ctx: Context, @androidx.annotation.StringRes id: Int, vararg args: Any): String {
+        val keep = ArrayList<String>()
+        val marked = args.map { a ->
+            if (a is CharSequence) { keep.add(a.toString()); "\uE000${'a' + keep.size - 1}\uE001" } else a
+        }
+        var out = digits(ctx, ctx.getString(id, *marked.toTypedArray()))
+        keep.forEachIndexed { i, s -> out = out.replace("\uE000${'a' + i}\uE001", s) }
+        return out
+    }
+
+    /** [s] kept left-to-right inside right-to-left text (a file name, a command): wrapped in isolates only when the UI is RTL. */
+    fun ltr(ctx: Context, s: String): String = if (isRtl(ctx)) "\u2066$s\u2069" else s
+
     fun number(ctx: Context, n: Int): String = digits(ctx, n.toString())
 
     /** Writes the file (temp + rename) off the main thread, then reloads the cache, bumps [Prefs.version] and calls [done] on main. */

@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.toBitmap
 import app.songhome.launcher.Background
 import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.ui.FolderIcon
+import app.songhome.launcher.util.Lang
 import java.text.Collator
 
 data class AppEntry(val component: String, val label: String)
@@ -41,7 +42,7 @@ class AppCatalog(
     fun launchable(): List<AppEntry> {
         blockingCall()
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val collator = Collator.getInstance()
+        val collator = collatorFactory(context?.let { Lang.locale(it) } ?: java.util.Locale.getDefault())
         return pm.queryIntentActivities(intent, 0)
             .mapNotNull { ri ->
                 val ai = ri.activityInfo ?: return@mapNotNull null
@@ -173,6 +174,9 @@ class AppCatalog(
     private fun blockingCall() { onBlockingCall?.invoke() }
 
     companion object {
+        /** The collator for a locale; a test seam (default: [Collator.getInstance]). */
+        @Volatile internal var collatorFactory: (java.util.Locale) -> Collator = { Collator.getInstance(it) }
+
         /** Test tripwire: called at the start of every PackageManager-touching method. */
         @Volatile
         internal var onBlockingCall: (() -> Unit)? = null

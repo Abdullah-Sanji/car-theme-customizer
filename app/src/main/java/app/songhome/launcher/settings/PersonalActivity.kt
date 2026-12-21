@@ -1,5 +1,7 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.ui.applyLanguageDirection
+import app.songhome.launcher.ui.userText
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
@@ -59,6 +61,7 @@ class PersonalActivity : Activity() {
         super.onCreate(savedInstanceState)
         Prefs.ensureLoading(this)
         setContentView(buildUi())
+        applyLanguageDirection()
         setPrefsControls(false)
         Prefs.whenLoaded(this) {
             if (isDestroyed) return@whenLoaded
@@ -190,6 +193,7 @@ class PersonalActivity : Activity() {
             textSize = 20f
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            userText()
             filters = arrayOf(InputFilter.LengthFilter(Prefs.MAX_GREETING_NAME))
             background = roundRect(Palette.placeholder, dpi(16).toFloat())
             setPadding(dpi(16), 0, dpi(16), 0)
@@ -373,7 +377,7 @@ class PersonalActivity : Activity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
-    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPadding(dpi(8), 0, 0, 0) }
+    private fun sectionTitle(s: String) = text(s, 22f, Palette.textSecondary, bold = true).apply { setPaddingRelative(dpi(8), 0, 0, 0) }
 
     private fun group() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL

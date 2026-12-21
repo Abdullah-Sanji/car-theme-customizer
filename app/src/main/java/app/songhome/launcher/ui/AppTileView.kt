@@ -5,6 +5,7 @@ import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
@@ -32,6 +33,7 @@ class AppTileView(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, labelSp)
         if (labelTypeface != null) typeface = labelTypeface
         gravity = Gravity.CENTER_HORIZONTAL
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG // an app or folder name: its own first letter decides
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }

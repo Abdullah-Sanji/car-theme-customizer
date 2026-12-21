@@ -26,6 +26,9 @@ import app.songhome.launcher.media.NowPlayingState
 import app.songhome.launcher.settings.Valet
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
+import app.songhome.launcher.ui.forceLtr
+import app.songhome.launcher.ui.ltrText
+import app.songhome.launcher.ui.userText
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
@@ -47,8 +50,8 @@ class MusicCardView(
         }
         clipToOutline = true
     }
-    val title = text(28f, Palette.textPrimary).apply { typeface = Style.typeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
-    val artist = text(20f, Palette.textSecondary)
+    val title = text(28f, Palette.textPrimary).apply { typeface = Style.typeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); userText() }
+    val artist = text(20f, Palette.textSecondary).apply { userText() }
     val hint = text(20f, Palette.textSecondary).apply {
         text = ctx.getString(NO_ACCESS)
         maxLines = 3
@@ -59,8 +62,8 @@ class MusicCardView(
 
     val sourceIcon = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
     val sourceLabel = text(16f, Palette.textSecondary).apply { visibility = View.GONE }
-    val progress = ProgressBarView(ctx).apply { visibility = View.GONE }
-    val times = text(16f, Palette.textSecondary).apply { visibility = View.GONE }
+    val progress = ProgressBarView(ctx).apply { visibility = View.GONE; forceLtr() }
+    val times = text(16f, Palette.textSecondary).apply { visibility = View.GONE; ltrText() }
 
     /** True when the card is big enough (outer 560 x 220 dp) for the rich layout. */
     var rich = false
@@ -290,11 +293,7 @@ class MusicCardView(
             y += artist.measuredHeight
         }
         y += space
-        var bx = pad
-        for (bt in listOf(previous, playPause, next)) {
-            bt.place(bx, y)
-            bx += btnW
-        }
+        placeRow(listOf(previous, playPause, next), pad, y) // media buttons keep their order in every language
     }
 
     // ---- rich layout: big art, source row, title, artist, progress + times, 80 dp buttons ----
@@ -417,11 +416,7 @@ class MusicCardView(
         }
         y += space
         val iconInset = (btn - dpi(40)) / 2
-        var bx = maxOf(x - minOf(iconInset, gap), pad)
-        for (bt in listOf(previous, playPause, next)) {
-            bt.place(bx, y)
-            bx += btn
-        }
+        placeRow(listOf(previous, playPause, next), maxOf(x - minOf(iconInset, gap), pad), y)
     }
 
     override fun measureContent(w: Int, h: Int) {
@@ -494,10 +489,7 @@ class MusicCardView(
         val iconInset = (btn - dpi(40)) / 2
         var bx = maxOf(pad + colX - minOf(iconInset, gap), pad)
         if (artSize == 0) bx = pad
-        for (bt in listOf(previous, playPause, next)) {
-            bt.place(bx, y)
-            bx += btn
-        }
+        placeRow(listOf(previous, playPause, next), bx, y)
     }
 
     private fun text(sp: Float, color: Int) = TextView(context).apply {
@@ -509,6 +501,7 @@ class MusicCardView(
     }
 
     private fun button(icon: Int, desc: String, action: () -> Unit) = ImageButton(context).apply {
+        forceLtr() // previous / play / next never swap places
         setImageResource(icon)
         contentDescription = desc
         scaleType = ImageView.ScaleType.FIT_CENTER

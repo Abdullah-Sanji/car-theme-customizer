@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.ui.ltrText
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputFilter
@@ -74,7 +75,7 @@ object PinDialog {
             textSize = 28f
             isSingleLine = true
             contentDescription = activity.getString(R.string.pin_field_desc)
-            textDirection = View.TEXT_DIRECTION_LTR
+            ltrText() // the PIN is digits, left-to-right
         }
         val error = TextView(activity).apply { textSize = 18f; setTextColor(0xFFFF5A5F.toInt()); visibility = View.GONE }
         val extra = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }

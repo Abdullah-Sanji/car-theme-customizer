@@ -159,6 +159,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private var request = 0
 
     init {
+        forceLtr()
         setBackgroundColor(Palette.dockColor())
         addView(allApps)
         addView(settingsButton)
