@@ -76,6 +76,12 @@ import app.songhome.launcher.ui.AppPickerActivity
 import app.songhome.launcher.ui.cards.PhotoFrameCardView
 import app.songhome.launcher.ui.cards.TimerCardView
 import app.songhome.launcher.timer.TimerState
+import app.songhome.launcher.share.ShareExport
+import app.songhome.launcher.share.ShareImport
+import app.songhome.launcher.share.ShareSwap
+import app.songhome.launcher.share.ShareVolumes
+import app.songhome.launcher.share.UsbDir
+import app.songhome.launcher.util.Lang
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -849,6 +855,114 @@ abstract class HomeFlowTestBase {
         } finally {
             io { frames.deleteRecursively() }
         }
+    }
+
+    /** v0.8: seed a look and personal data, back up and save a theme, wipe like a reinstall, restore, then switch to Arabic. */
+    @Test fun shareAndLanguageFlow() {
+        val files = io { app.filesDir }
+        fun jpeg(w: Int, h: Int, color: Int): ByteArray = io {
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+            java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }.toByteArray()
+        }
+        fun write(rel: String, bytes: ByteArray) = io { File(files, rel).apply { parentFile!!.mkdirs(); writeBytes(bytes) } }
+        val land = """{"cards":[{"id":"clock","type":"CLOCK","col":0,"row":0,"w":3,"h":2,"color":"navy"},""" +
+            """{"id":"note","type":"NOTE","col":3,"row":0,"w":3,"h":2,"text":"Buy milk"},""" +
+            """{"id":"widget","type":"WIDGET","col":0,"row":2,"w":4,"h":2,"widgetId":42,"provider":"com.example.clock/com.example.clock.Widget"}],""" +
+            """"dock":["app.a/app.a.Main","folder:abc12345"]}"""
+        val port = """{"cards":[{"id":"clock","type":"CLOCK","col":0,"row":0,"w":4,"h":2}],"dock":[]}"""
+        val page2 = """{"cards":[{"id":"p2clock","type":"CLOCK","col":0,"row":0,"w":2,"h":2}],"dock":[]}"""
+        TestSupport.installApp(app, "app.a", label = "A")
+        TestSupport.installApp(app, "app.b", label = "B")
+        write("wallpaper", jpeg(640, 360, 0xFF102030.toInt()))
+        write("layouts/layout-landscape.json", land.toByteArray())
+        write("layouts/layout-portrait.json", port.toByteArray())
+        write("layouts/pages-landscape.json", """{"pages":["page0002"]}""".toByteArray())
+        write("layouts/page-landscape-page0002.json", page2.toByteArray())
+        write("folders.json", """{"folders":[{"id":"abc12345","name":"Tools","apps":["app.b/app.b.Main"]}]}""".toByteArray())
+        write("people/pppp0001.jpg", jpeg(192, 192, 0xFF0000FF.toInt()))
+        write("frames/ffff0002/slide-00.jpg", jpeg(320, 200, 0xFF00FFFF.toInt()))
+        write("language.json", """{"lang":"en","digits":"latn"}""".toByteArray())
+        io {
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear()
+                .putBoolean("firstRunDone", true)
+                .putString("wallpaperPath", File(files, "wallpaper").path)
+                .putInt("accent", 0xFF3D8BFF.toInt()).putInt("cardTransparency", 35).putBoolean("cardGlow", true)
+                .putString("greetingName", "Layla").putString("lockPinHash", "HASH").putString("lockPinSalt", "SALT")
+                .putBoolean("layoutLocked", false).putInt("videoFailures", 2)
+                .commit()
+        }
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+
+        fun snapshot(): Map<String, String> = io {
+            val sh = java.security.MessageDigest.getInstance("MD5")
+            files.walkTopDown().filter { it.isFile && !it.relativeTo(files).path.startsWith("share") }
+                .associate { it.relativeTo(files).path to sh.digest(it.readBytes()).joinToString("") { b -> "%02x".format(b) } }
+        }
+        val never = setOf("lockPinHash", "lockPinSalt", "layoutLocked", "valetOn", "timers", "videoFailures", "videoDisabled",
+            "videoDeaths", "firstRunDone", "wallpaperPath", "wallpaperIsVideo", "nightWallpaperPath")
+        fun prefsNoNever(): Map<String, Any?> = io { HashMap(app.getSharedPreferences(Prefs.NAME, 0).all).filterKeys { it !in never } }
+
+        val usb = io { File(tmp.root, "usb").apply { mkdirs() } }
+        val dir = UsbDir(usb, "USB")
+        val backup = io { ShareExport.exportBackup(app, dir, java.time.Instant.now(), {}, { false }) }
+        val backupFile = (backup as ShareExport.Result.Saved).file
+        val theme = io { ShareExport.exportTheme(app, "Night blue", dir, {}, { false }) }
+        assertTrue(theme is ShareExport.Result.Saved)
+        val zipText = io { java.util.zip.ZipFile(backupFile).use { z -> z.entries().asSequence().joinToString("\n") { it.name } } }
+        assertFalse("no PIN in a backup", zipText.contains("lock"))
+
+        val layoutsBefore = snapshot().filterKeys { it.startsWith("layouts/") || it == "folders.json" || it.startsWith("people/") || it.startsWith("frames/") || it == "language.json" }
+        val prefsBefore = prefsNoNever()
+
+        // simulated reinstall: files and prefs gone
+        TestSupport.reset()
+        io {
+            files.listFiles()!!.forEach { it.deleteRecursively() }
+            app.getSharedPreferences(Prefs.NAME, 0).edit().clear().commit()
+        }
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        assertTrue(snapshot().isEmpty())
+
+        val staged = io { ShareImport.stage(app, backupFile, ShareVolumes.Kind.BACKUP, true, {}, { false }) }
+        assertTrue(staged is ShareImport.Staged)
+        assertTrue(io { ShareSwap.apply(app, staged as ShareImport.Staged, ShareSwap.Op.RESTORE) })
+
+        val after = snapshot()
+        val layoutsAfter = after.filterKeys { it.startsWith("layouts/") || it == "folders.json" || it.startsWith("people/") || it.startsWith("frames/") || it == "language.json" }
+        // the widget id is dropped on export, so only that file differs
+        // pictures are decoded and re-encoded on import, so people photos and frames match by name
+        for ((k, v) in layoutsBefore) {
+            if (k == "layouts/layout-landscape.json" || k.startsWith("people/") || k.startsWith("frames/")) assertNotNull(k, layoutsAfter[k])
+            else assertEquals(k, v, layoutsAfter[k])
+        }
+        assertEquals(layoutsBefore.keys, layoutsAfter.keys)
+        assertEquals(prefsBefore.filterKeys { it != "wallpaper.kind" }, prefsNoNever().filterKeys { it in prefsBefore.keys })
+        assertNull("PIN not restored", io { app.getSharedPreferences(Prefs.NAME, 0).getString("lockPinHash", null) })
+        val restored = io { LayoutStore(File(files, "layouts")).load(Orientation.LANDSCAPE) }
+        val w = restored.cards.first { it.type == CardType.WIDGET }
+        assertEquals("widget id dropped (placeholder)", 0, w.widgetId)
+        assertEquals("com.example.clock/com.example.clock.Widget", w.provider)
+        assertEquals("Buy milk", restored.cards.first { it.id == "note" }.text)
+
+        // Home shows it, then Arabic: RTL text, same grid geometry
+        Prefs.resetForTest()
+        TestSupport.syncBackground()
+        val h1 = launch()
+        idle()
+        fun geometry() = (0 until grid.childCount).map { val v = grid.getChildAt(it); listOf(v.left, v.top, v.width, v.height) }
+        val englishGeometry = geometry()
+        assertFalse(Lang.isRtl(h1))
+        var saved = false
+        Lang.save(app, Lang.Choice.AR, Lang.Digits.WESTERN) { saved = true }
+        idle()
+        assertTrue(saved)
+        ctl.recreate()
+        idle()
+        assertTrue("Arabic is right-to-left", Lang.isRtl(home))
+        assertEquals(View.LAYOUT_DIRECTION_LTR, grid.layoutDirection)
+        assertEquals("grid geometry equal in Arabic", englishGeometry, geometry())
     }
 
     /** Some cell where the clock card can be dropped and end up different from where it is. */
