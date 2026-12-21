@@ -365,6 +365,10 @@ class SettingsActivity : Activity() {
             getString(PERSONAL_ROW), getString(PERSONAL_SUB),
             button(getString(R.string.btn_open)) { startActivity(Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java)) }
         ))
+        home.addView(row(
+            getString(R.string.set_share_row), getString(R.string.set_share_sub),
+            button(getString(R.string.btn_open)) { startActivity(Intent(this, app.songhome.launcher.share.ShareActivity::class.java)) }
+        ))
         col.addView(home, lp())
 
         // 1b. Language (not behind the prefs load, the lock or valet: it never touches layouts or the safety controls)

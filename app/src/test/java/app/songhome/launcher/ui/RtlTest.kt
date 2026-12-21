@@ -282,7 +282,7 @@ abstract class RtlBase {
 
 @Config(sdk = [29], qualifiers = "w1280dp-h720dp-land-hdpi")
 class RtlTest : RtlBase() {
-    /** Settings rows recorded from the v0.7 English screen (left, top relative to the first title, right, bottom). */
+    /** Settings rows recorded from the v0.7 English screen (v0.8 Task 5 added the Themes and backup row above Language) (left, top relative to the first title, right, bottom). */
     @Test fun englishLayoutUnchanged() {
         setLanguage("en")
         val a = TestSupport.setUp(SettingsActivity::class.java).get()
@@ -299,7 +299,7 @@ class RtlTest : RtlBase() {
         }
         val all = texts(a.window.decorView).filter { it.text.isNotEmpty() && it.width > 0 }
         val t0 = abs(all[0]).top
-        val got = all.take(14).associate {
+        val got = all.take(18).associate {
             val r = abs(it); it.text.toString().take(30).replace("\n", " ") to listOf(r.left, r.top - t0, r.right, r.bottom - t0)
         }
         for ((k, v) in GOLDEN) assertEquals(k, v, got[k])
@@ -313,10 +313,11 @@ class RtlTest : RtlBase() {
             "Home screen options" to listOf(420, 389, 1332, 430),
             "Pages, gestures, dock, app lis" to listOf(420, 430, 1332, 471),
             "Personal" to listOf(420, 497, 1332, 538),
-            "Language" to listOf(390, 628, 1530, 669),
-            "System" to listOf(420, 705, 486, 789),
-            "English" to listOf(498, 705, 565, 789),
-            "العربية" to listOf(577, 705, 644, 789),
+            "Themes and backup" to listOf(420, 605, 1332, 646),
+            "Language" to listOf(390, 736, 1530, 777),
+            "System" to listOf(420, 813, 486, 897),
+            "English" to listOf(498, 813, 565, 897),
+            "العربية" to listOf(577, 813, 644, 897),
         )
     }
 }

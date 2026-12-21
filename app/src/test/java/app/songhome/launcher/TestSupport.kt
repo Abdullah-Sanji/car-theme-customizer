@@ -90,6 +90,8 @@ object TestSupport {
         app.songhome.launcher.ui.AppDrawerActivity.resetForTest()
         app.songhome.launcher.settings.Lock.resetForTest()
         app.songhome.launcher.util.Lang.resetForTest()
+        app.songhome.launcher.share.ShareJobs.resetForTest()
+        app.songhome.launcher.share.ShareVolumes.overrideForTest = null
     }
 
     /** Writes folders.json as the app would (test setup; the folders load from it). */

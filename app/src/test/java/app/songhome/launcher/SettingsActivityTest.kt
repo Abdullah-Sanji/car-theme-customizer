@@ -122,6 +122,12 @@ abstract class SettingsActivityTestBase {
         )
     }
 
+    @Test fun shareRowIsInTheHomeScreenSection() {
+        val a = open()
+        assertNotNull(find(a, "Themes and backup"))
+        assertNotNull(find(a, "Save your look, share it, back up everything to USB"))
+    }
+
     @Test fun useBydHandsBack() {
         val a = open()
         click(a, "Use BYD home screen")

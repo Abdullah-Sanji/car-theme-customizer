@@ -6,4 +6,6 @@ import android.content.Context
 object DebugHooks {
     @Suppress("UNUSED_PARAMETER")
     fun install(ctx: Context) = Unit
+
+    fun shareDirOverride(): java.io.File? = null
 }

@@ -17,6 +17,21 @@ import android.util.Log
  */
 object DebugHooks {
     const val ACTION_FREEZE = "app.songhome.launcher.DEBUG_FREEZE"
+    const val PROP_SHARE_DIR = "debug.songhome.sharedir"
+
+    /**
+     * `adb shell setprop debug.songhome.sharedir <path>` makes Themes and backup use that folder as its USB stick (for an
+     * emulator without a USB volume). Reads the property with a short `getprop` child process: off the main thread only
+     * (the share screen scans on Background). Null when unset or unreadable.
+     */
+    fun shareDirOverride(): java.io.File? = try {
+        val p = ProcessBuilder("getprop", PROP_SHARE_DIR).redirectErrorStream(true).start()
+        val v = p.inputStream.bufferedReader().use { it.readText() }.trim()
+        p.waitFor()
+        if (v.startsWith("/")) java.io.File(v).takeIf { it.isDirectory || it.mkdirs() } else null
+    } catch (e: Exception) {
+        null
+    }
 
     // Export flags don't exist on API 29; the DUMP broadcast permission is what restricts senders.
     @SuppressLint("UnspecifiedRegisterReceiverFlag")

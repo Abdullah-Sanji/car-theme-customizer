@@ -241,4 +241,12 @@ class ManifestTest {
         val block = Regex("<activity-alias[^>]*PinReset[^>]*?(/>|>.*?</activity-alias>)", RegexOption.DOT_MATCHES_ALL).find(xml)!!.value
         assertFalse(block.contains("intent-filter"))
     }
+
+    @Test fun shareActivityNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.share.ShareActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("app.songhome.launcher.settings", info.taskAffinity)
+        assertEquals("Themes and backup", info.loadLabel(pm).toString())
+        assertTrue(ours(Intent(Intent.ACTION_MAIN)).none { it.activityInfo.name.endsWith("ShareActivity") })
+    }
 }
