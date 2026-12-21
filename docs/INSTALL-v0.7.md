@@ -55,7 +55,7 @@ Add **Music apps**, then **Edit apps** and tick up to six music apps (Anghami, S
 For when someone else drives the car.
 1. **First set a PIN:** Settings → Home screen options → Lock → **Set PIN…**.
 2. Open **Settings → Personal → Valet mode**, choose which cards and which apps to hide (by default WhatsApp, favourite people, photo frame, sticky note, greeting and destinations), and switch **Valet mode** on.
-Valet hides those cards and apps everywhere (home, dock, app list, shortcuts), shows a **Valet** badge, and locks the layout. Nothing is deleted. **Settings, "Use BYD home screen" and the safety rows are never hidden.** Turning valet on needs no PIN; turning it **off**, or changing its lists, asks for the PIN.
+Valet hides those cards and apps everywhere (home, dock, app list, shortcuts, and the WhatsApp button on Favourite people), shows a **Valet** badge, and locks the layout. Nothing is deleted. **Settings, "Use BYD home screen" and the safety rows are never hidden.** Turning valet on needs no PIN; turning it **off**, or changing its lists, asks for the PIN.
 **Forgotten PIN:** tap **Unlock settings**, then **Forgot PIN?**, and hold the button for 10 seconds. That clears the PIN and also turns valet mode off. (The command `pm enable app.songhome.launcher/.PinReset` does the same when your shell allows it.)
 
 ### Idle clock
@@ -63,7 +63,7 @@ Off by default. In **Settings → Personal → Idle clock** choose 1, 5, 10 or 3
 
 ### Installing over v0.6
 v0.7 installs over v0.6 without uninstalling (`pm install -r`, section 5). It keeps your layout, pages, folders, wallpaper, styles and settings, and changes none of those files when it starts. (Checked on the test emulator: every file was identical before and after the update, the home screen looked the same, no Valet badge, and no people or photo folders were created.) It is signed with the same key as v0.1 to v0.6. After the update, if Song Home is not the home screen, run the first command in section 6 again.
-**Going back to v0.6:** v0.6 does not know the new cards, so it does not show them, and the next time you edit that page they are dropped from it. Valet mode turns off. Note any personal cards you care about first.
+**Going back to v0.6:** v0.6 does not know the new cards, so it does not show them, and the next time you edit that page they are dropped from it. Valet mode is ignored by v0.6 and comes back if you install v0.7 again. Note any personal cards you care about first.
 
 ## 2c. What v0.6 added (still true): more space
 
@@ -561,6 +561,6 @@ These could only be tried on an emulator, not on the car, so please look at them
 - Up to 5 pages per screen direction and 20 folders (12 apps each, one level). Cards cannot be moved between pages. Folder panels show at most 12 apps.
 - The layout lock and PIN are for accidents and curious fingers, not a safe: the PIN guards only the Lock section, and a forgotten PIN can be cleared by holding a button for 10 seconds.
 - The "Most used" order counts only apps you start from Song Home.
-- Going back to v0.6 drops the new personal cards from a page when you next edit it, and valet mode turns off (see "Installing over v0.6").
+- Going back to v0.6 drops the new personal cards from a page when you next edit it, and valet mode is ignored (see "Installing over v0.6").
 - Going back to v0.5 drops widgets that were on extra pages (see "Installing over v0.5").
 - A slideshow holds at most 30 pictures (copied smaller if they are big) and needs at least two. Day and night uses Amman's sunrise and sunset only.

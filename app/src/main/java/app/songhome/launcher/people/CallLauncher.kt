@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import app.songhome.launcher.layout.CallApp
 import app.songhome.launcher.layout.Contact
+import app.songhome.launcher.settings.Valet
 
 /**
  * Opens the phone app's dialer with the number filled in (ACTION_DIAL: nothing is ever dialled without the
@@ -41,7 +42,10 @@ object CallLauncher {
 
     private fun openWhatsApp(ctx: Context, c: Contact) {
         val digits = Phone.whatsappDigits(c.number) ?: return toast(ctx, BAD_WA_NUMBER)
-        for (pkg in WA_PACKAGES) {
+        // Valet mode hides some apps from every Song Home surface: never open one of those from here either.
+        val allowed = WA_PACKAGES.filterNot { Valet.hidesPackage(ctx, it) }
+        if (allowed.isEmpty()) return toast(ctx, Valet.VALET_ON)
+        for (pkg in allowed) {
             try {
                 ctx.startActivity(waIntent(digits, pkg))
                 return

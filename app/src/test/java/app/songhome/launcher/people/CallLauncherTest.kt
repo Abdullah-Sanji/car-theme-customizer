@@ -7,6 +7,8 @@ import android.content.pm.ResolveInfo
 import androidx.test.core.app.ApplicationProvider
 import app.songhome.launcher.layout.CallApp
 import app.songhome.launcher.layout.Contact
+import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.settings.Valet
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,7 +31,7 @@ class CallLauncherTest {
         ShadowToast.reset()
     }
 
-    @After fun tearDown() = ShadowToast.reset()
+    @After fun tearDown() { ShadowToast.reset(); Prefs.resetForTest() }
 
     private fun resolves(intent: Intent) {
         val info = ResolveInfo().apply { activityInfo = ActivityInfo().apply { packageName = "x.y"; name = "x.y.Main" } }
@@ -89,5 +91,31 @@ class CallLauncherTest {
         CallLauncher.open(app, Contact("Ali", "12345", app = CallApp.WHATSAPP))
         assertEquals("This number can't be used with WhatsApp", ShadowToast.getTextOfLatestToast())
         assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    private fun valet(apps: Set<String>) {
+        val t = Thread {
+            val p = Prefs.load(app)
+            p.valetOn = true
+            p.valetApps = apps
+        }
+        t.start(); t.join()
+    }
+
+    @Test fun valetHiddenWhatsAppIsNotOpened() {
+        resolves(CallLauncher.waIntent("962791234567", "com.whatsapp"))
+        resolves(CallLauncher.waIntent("962791234567", "com.whatsapp.w4b"))
+        valet(setOf("com.whatsapp", "com.whatsapp.w4b"))
+        CallLauncher.open(app, Contact("Ali", "+962791234567", app = CallApp.WHATSAPP))
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertEquals(Valet.VALET_ON, ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun valetSkipsOnlyHiddenWhatsAppPackage() {
+        resolves(CallLauncher.waIntent("962791234567", "com.whatsapp"))
+        resolves(CallLauncher.waIntent("962791234567", "com.whatsapp.w4b"))
+        valet(setOf("com.whatsapp"))
+        CallLauncher.open(app, Contact("Ali", "+962791234567", app = CallApp.WHATSAPP))
+        assertEquals("com.whatsapp.w4b", shadowOf(app).nextStartedActivity.`package`)
     }
 }

@@ -153,6 +153,22 @@ class PhotoFrameCardViewTest {
         assertEquals(PhotoFrameCardView.index(now, 60, 3), v.shownIndex())
     }
 
+    @Test fun stopsWhenAnAncestorIsHidden() {
+        inlineBackground()
+        val v = card(frame(3))
+        assertTrue(v.pendingForTest())
+        val parent = v.parent as View
+        parent.visibility = View.INVISIBLE // off-screen pager page / idle clock covering Home
+        assertFalse(v.pendingForTest())
+        val before = decoded.size
+        now += 600_000
+        idleFor(600_000)
+        assertEquals(before, decoded.size)
+        parent.visibility = View.VISIBLE
+        idleFor(1000)
+        assertTrue(v.pendingForTest())
+    }
+
     @Test fun decodeOffMain() {
         card(frame(3))
         assertTrue(decodeThreads.isNotEmpty())

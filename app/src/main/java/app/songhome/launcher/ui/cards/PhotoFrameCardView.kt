@@ -74,7 +74,7 @@ class PhotoFrameCardView(
         evaluate()
     }
 
-    private fun active() = isAttachedToWindow && windowShown && visibility == View.VISIBLE && state == StartupState.NORMAL
+    private fun active() = isAttachedToWindow && windowShown && isShown && state == StartupState.NORMAL
 
     // ---- running -------------------------------------------------------------------------------
 
@@ -227,7 +227,7 @@ class PhotoFrameCardView(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (changedView === this && isAttachedToWindow) evaluate()
+        if (isAttachedToWindow) evaluate() // also when an ancestor (pager page, idle clock) is hidden
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {

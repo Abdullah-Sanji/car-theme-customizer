@@ -234,6 +234,29 @@ class PersonalActivityTest {
         assertFalse(a.valetSwitchForTest().isChecked)
     }
 
+    @Test fun holdToClearRefreshesSwitches() {
+        io { Prefs.load(app).valetOn = true }
+        Prefs.resetForTest()
+        setPin("1234")
+        val a = open()
+        assertTrue(a.valetSwitchForTest().isChecked)
+        a.valetSwitchForTest().isChecked = false
+        TestSupport.idleMain()
+        val d = dialog()
+        texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }.performClick()
+        val hold = texts(d.window!!.decorView).first { it.text.toString() == "Hold for 10 seconds to clear the PIN" }
+        fun touch(action: Int) {
+            val e = android.view.MotionEvent.obtain(0, 0, action, 1f, 1f, 0)
+            hold.dispatchTouchEvent(e); e.recycle()
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        TestSupport.idleMain()
+        assertFalse(Prefs.get(app)!!.valetOn)
+        assertFalse("switch follows prefs", a.valetSwitchForTest().isChecked)
+    }
+
     @Test fun valetOffCancelKeepsItOn() {
         io { Prefs.load(app).valetOn = true }
         Prefs.resetForTest()

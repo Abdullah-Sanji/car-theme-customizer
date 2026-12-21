@@ -118,7 +118,10 @@ class PersonalActivity : Activity() {
     /** Asks for the PIN; runs [then] only when it was right (and unlocks the rest of the valet controls). */
     private fun askPin(then: () -> Unit = {}) {
         PinDialog.show(this, PinDialog.Mode.ENTER) { pin ->
-            if (pin != null && !isDestroyed) { unlocked = true; then(); refresh() }
+            if (isDestroyed) return@show
+            // null = cancelled, or the hold-to-clear rescue already turned valet/PIN off: either way re-read the prefs.
+            if (pin != null) { unlocked = true; then() }
+            refresh()
         }
     }
 

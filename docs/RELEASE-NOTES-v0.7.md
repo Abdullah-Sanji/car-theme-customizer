@@ -11,7 +11,7 @@ Checksum: `c71618371c19238a2e515e90a541624801f8e0662a8ea8373387ef9eac860abe  Son
 3. **Timer.** 15/30/60 minutes or custom 1–180, +5 min, flash and three beeps — only while Song Home is on the screen; "Done" shown quietly if it ended while you were away.
 4. **Photo frame.** Copy a folder once from USB (the stick can then be removed); a slideshow card every 10 s to 5 min. Two frames per screen direction.
 5. **Greeting.** Good morning / afternoon / evening with your name, and the date or next prayer.
-6. **Quote of the day.** 40 English sayings and 20 Arabic proverbs (right to left), one per day.
+6. **Quote of the day.** 40 English sayings and 18 Arabic proverbs and 2 lines by Al-Mutanabbi (right to left), one per day.
 7. **Music apps.** Up to six music-app buttons.
 8. **Valet mode.** Hides chosen cards and apps and locks the layout; the PIN guards turning it off.
 9. **Idle clock.** Optional dim clock after 1/5/10/30 minutes without a touch; touch wakes it.
@@ -22,7 +22,7 @@ New screen: **Settings → Personal** (greeting, quotes, timer beep, idle clock,
 Nothing changes until you add or turn on something: with no new card and no new setting, v0.7 looks and touches exactly like v0.6. Checked on the emulator: md5 of every file under `files/` and `shared_prefs/` was identical before and after `adb install -r` over the v0.6.0 release (two pages, a folder in the dock, a styled card, a photo wallpaper), the home screen looked the same, there was no Valet badge, and no `files/people` or `files/frames` folder was created.
 
 ## Downgrade note
-Going back to v0.6 is safe: v0.6 does not know the new card kinds, so it does not show them, and when you next edit that page they are dropped from it. Everything else is kept. Valet mode turns off (v0.6 has no valet). The new settings are ignored. Photo and people files stay on disk, unused.
+Going back to v0.6 is safe: v0.6 does not know the new card kinds, so it does not show them, and when you next edit that page they are dropped from it. Everything else is kept. Valet mode is ignored by v0.6 (it has no valet) and comes back if you install v0.7 again. The new settings are ignored. Photo and people files stay on disk, unused.
 
 ## Why there are no Quran verses yet
 The build had no internet and no authoritative source to check Arabic Quran text letter by letter; one wrong letter is not acceptable, and common English translations are copyrighted. The quote list is proverbs and sayings only. A later version can add verified, licensed text if you agree.
