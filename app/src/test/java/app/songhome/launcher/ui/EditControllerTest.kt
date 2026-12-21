@@ -28,6 +28,13 @@ import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.note.NoteEditActivity
+import app.songhome.launcher.layout.CallApp
+import app.songhome.launcher.layout.Contact
+import app.songhome.launcher.people.ContactsEditActivity
+import app.songhome.launcher.ui.cards.ContactsCardView
+import app.songhome.launcher.ui.cards.SourcesCardView
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import app.songhome.launcher.places.PlacesEditActivity
 import app.songhome.launcher.ui.cards.GreetingCardView
 import app.songhome.launcher.ui.cards.NoteCardView
@@ -1888,6 +1895,169 @@ class EditControllerTest {
         shadowOf(home).receiveResult(req.intent, Activity.RESULT_CANCELED, null)
         idle()
         assertEquals(noteSeed, edit.layout)
+    }
+
+    // ---- v0.7 task 3: favourite people and music apps ----
+
+    private val people = listOf(
+        Contact("Mum", "+962791234567"),
+        Contact("Ali", "0791234567", app = CallApp.WHATSAPP),
+    )
+    private val peopleSeed = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+        Card("people", CardType.CONTACTS, 0, 2, 3, 1, contacts = people))
+
+    @Test fun editPeopleOpensEditor() {
+        seed(peopleSeed)
+        start()
+        enterEdit()
+        val pill = overlay.decorFor("people")!!.editApps!!
+        assertEquals("Edit people", (pill as android.widget.TextView).text.toString())
+        pill.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(ContactsEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals("people", req.intent.getStringExtra(ContactsEditActivity.EXTRA_CARD_ID))
+        assertEquals("LANDSCAPE", req.intent.getStringExtra(ContactsEditActivity.EXTRA_ORIENTATION))
+        assertEquals(people, Json.decodeFromString(
+            ListSerializer(Contact.serializer()),
+            req.intent.getStringExtra(ContactsEditActivity.EXTRA_CONTACTS)!!))
+        assertEquals(EditController.REQ_CONTACTS, req.requestCode)
+        assertEquals(0x5408, EditController.REQ_CONTACTS)
+        assertEquals(0x540B, EditController.REQ_CONTACT_PHOTO)
+    }
+
+    private fun contactsResult(req: org.robolectric.shadows.ShadowActivity.IntentForResult, list: List<Contact>, orientation: String = "LANDSCAPE") =
+        Intent(req.intent)
+            .putExtra(ContactsEditActivity.EXTRA_CONTACTS, Json.encodeToString(
+                ListSerializer(Contact.serializer()), list))
+            .putExtra(ContactsEditActivity.EXTRA_ORIENTATION, orientation)
+
+    @Test fun contactsResultUpdatesCard() {
+        seed(peopleSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("people")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val one = listOf(Contact("Dad", "+962791111111", photo = "abcd1234.jpg"))
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, contactsResult(req, one))
+        idle()
+        assertEquals(one, card("people").contacts)
+        assertEquals(edit.layout, stored())
+        assertTrue(edit.editing)
+        assertEquals(1, (grid.viewFor("people") as ContactsCardView).facesForTest().size)
+    }
+
+    @Test fun contactsResultIsSanitised() {
+        seed(peopleSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("people")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val many = (1..9).map { Contact("N$it".padEnd(40, 'x'), "+96279123456$it".padEnd(40, '0'), photo = if (it == 1) "../evil.jpg" else "") }
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, contactsResult(req, many))
+        idle()
+        val got = card("people").contacts
+        assertEquals(6, got.size)
+        assertTrue(got.all { it.name.length <= 24 && it.number.length <= 24 })
+        assertEquals("", got[0].photo)
+    }
+
+    @Test fun contactsResultAfterRotationIgnored() {
+        seed(peopleSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("people")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        RuntimeEnvironment.setQualifiers("w720dp-h1280dp-port-hdpi")
+        ctl.recreate()
+        idle()
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, contactsResult(req, emptyList()))
+        idle()
+        assertEquals("Screen rotated — please choose again", ShadowToast.getTextOfLatestToast())
+        assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
+    }
+
+    @Test fun cancelledContactsResultChangesNothing() {
+        seed(peopleSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("people")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_CANCELED, null)
+        idle()
+        assertEquals(peopleSeed, edit.layout)
+    }
+
+    @Test fun quickOptionsForPeopleHaveEditPeople() {
+        seed(peopleSeed)
+        start()
+        quickOn()
+        press(grid.viewFor("people")!!, 700)
+        assertEquals(listOf("Edit home screen", "Style", "Edit people", "Remove card"), quickItems())
+        quickClick("Edit people")
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(ContactsEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals(EditController.REQ_CONTACTS, req.requestCode)
+    }
+
+    private val sourcesSeed = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+        Card("music-apps", CardType.SOURCES, 0, 2, 3, 1, apps = listOf("app.a/app.a.Main")))
+
+    @Test fun editAppsOnSourcesOpensPickerWithMusicGroup() {
+        seed(sourcesSeed)
+        start()
+        enterEdit()
+        val pill = overlay.decorFor("music-apps")!!.editApps!!
+        assertEquals("Edit apps", (pill as android.widget.TextView).text.toString())
+        pill.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(AppPickerActivity::class.java.name, req.intent.component?.className)
+        assertTrue(req.intent.getBooleanExtra(AppPickerActivity.EXTRA_GROUP_MUSIC, false))
+        assertEquals(6, req.intent.getIntExtra(AppPickerActivity.EXTRA_LIMIT, 0))
+        assertTrue(req.intent.getBooleanExtra(AppPickerActivity.EXTRA_MULTI, false))
+        assertEquals("music-apps", req.intent.getStringExtra(AppPickerActivity.EXTRA_CARD_ID))
+        assertEquals(arrayListOf("app.a/app.a.Main"), req.intent.getStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED))
+    }
+
+    @Test fun shortcutsPickerHasNoMusicGroupOrLimit() {
+        seed(seeded)
+        start()
+        enterEdit()
+        overlay.decorFor("shortcuts")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertFalse(req.intent.getBooleanExtra(AppPickerActivity.EXTRA_GROUP_MUSIC, false))
+        assertEquals(0, req.intent.getIntExtra(AppPickerActivity.EXTRA_LIMIT, 0))
+    }
+
+    @Test fun sourcesResultUpdatesApps() {
+        seed(sourcesSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("music-apps")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val picked = (1..8).map { "app.m$it/app.m$it.Main" }
+        val data = Intent(req.intent).putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, ArrayList(picked))
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, data)
+        idle()
+        assertEquals(picked.take(6), card("music-apps").apps)
+        assertEquals(edit.layout, stored())
+    }
+
+    @Test fun quickOptionsForSourcesHaveEditApps() {
+        seed(sourcesSeed)
+        start()
+        quickOn()
+        press(grid.viewFor("music-apps")!!, 700)
+        assertEquals(listOf("Edit home screen", "Style", "Edit apps", "Remove card"), quickItems())
+    }
+
+    @Test fun peopleAndSourcesRenderOnHome() {
+        seed(HomeLayout(listOf(
+            Card("people", CardType.CONTACTS, 0, 0, 3, 1, contacts = people),
+            Card("music-apps", CardType.SOURCES, 3, 0, 3, 1, apps = listOf("app.a/app.a.Main")),
+        ), emptyList()))
+        start()
+        assertTrue(grid.viewFor("people") is ContactsCardView)
+        assertTrue(grid.viewFor("music-apps") is SourcesCardView)
     }
 
     @Test fun quickOptionsForNoteHaveEditNote() {

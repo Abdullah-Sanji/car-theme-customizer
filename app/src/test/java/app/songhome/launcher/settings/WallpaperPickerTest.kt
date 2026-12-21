@@ -575,4 +575,37 @@ class WallpaperPickerTest {
         assertTrue(File(filesDir, "wallpaper.night").isFile)
         assertEquals("/x/wallpaper", prefs.wallpaperPath)
     }
+
+    // ---- v0.7 task 3: pick a picture for a favourite person ----
+
+    private fun openPicking(): WallpaperPickerActivity {
+        val intent = android.content.Intent().putExtra(WallpaperPickerActivity.EXTRA_TARGET, "pickPicture")
+        val c = TestSupport.track(org.robolectric.Robolectric.buildActivity(WallpaperPickerActivity::class.java, intent).setup())
+        TestSupport.idleMain()
+        return c.get()
+    }
+
+    @Test fun pickPictureModeReturnsPath() {
+        val prefs = io { Prefs.load(app) }
+        prefs.setWallpaper("/x/wallpaper", false)
+        val before = app.getSharedPreferences(Prefs.NAME, 0).all.toMap()
+        val pic = png("storage/ABCD-1234/a.png", 32, 16)
+        mp4("storage/ABCD-1234/b.mp4")
+        val a = openPicking()
+        val all = texts(a.window.decorView)
+        assertTrue(all.contains("Choose a picture"))
+        assertFalse(all.contains("Moving gradient"))
+        assertFalse(all.contains("Slideshow from a folder…"))
+        assertEquals(listOf(pic), a.adapter.files)
+        assertEquals(1, a.adapter.count)
+        a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
+        TestSupport.idleMain()
+        assertTrue(a.isFinishing)
+        assertEquals(android.app.Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertEquals(pic.path, shadowOf(a).resultIntent.getStringExtra(WallpaperPickerActivity.EXTRA_PICKED_PATH))
+        assertFalse(File(filesDir, "wallpaper.night").exists())
+        assertFalse(File(filesDir, "wallpaper").exists())
+        assertEquals(before, app.getSharedPreferences(Prefs.NAME, 0).all.toMap())
+        assertEquals("/x/wallpaper", prefs.wallpaperPath)
+    }
 }

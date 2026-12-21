@@ -317,7 +317,7 @@ class HomeActivity : Activity() {
         if (app.songhome.launcher.apps.Folders.version != foldersSeen) { // a folder changed in the app list
             foldersSeen = app.songhome.launcher.apps.Folders.version
             findViewById<DockView>(R.id.dock)?.refresh()
-            for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+            for (grid in allGrids()) for (k in 0 until grid.childCount) refreshAppCards(grid.getChildAt(k))
         }
     }
 
@@ -729,6 +729,12 @@ class HomeActivity : Activity() {
         videoShown = false
     }
 
+    /** Re-resolves the apps of a shortcuts or music-apps card (an install, update, uninstall, icon pack or folder change). */
+    private fun refreshAppCards(v: View?) {
+        (v as? ShortcutsCardView)?.refresh()
+        (v as? app.songhome.launcher.ui.cards.SourcesCardView)?.refresh()
+    }
+
     private fun createCard(card: Card): View = buildCard(card).also { (it as? CardView)?.applyStyle(card) }
 
     private fun buildCard(card: Card): View = when (card.type) {
@@ -742,12 +748,12 @@ class HomeActivity : Activity() {
         CardType.GREETING -> Prefs.get(this).let { app.songhome.launcher.ui.cards.GreetingCardView(this, it?.greetingName ?: "", it?.greetingLine ?: Prefs.LINE_DATE) }
         CardType.QUOTE -> app.songhome.launcher.ui.cards.QuoteCardView(this, Prefs.get(this)?.quoteSet ?: Prefs.QUOTES_ALL)
         // Built in later steps of v0.7.
-        CardType.CONTACTS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Favourite people")
+        CardType.CONTACTS -> app.songhome.launcher.ui.cards.ContactsCardView(this, card.contacts)
         CardType.TIMER -> app.songhome.launcher.ui.cards.TimerCardView(
             this, card.id, timers, { clock() }, { isForeground }, { Prefs.get(this)?.timerBeep ?: true }, { idle?.let { it.poke(); it.wake() } }, // a timer ending counts as activity and takes the idle clock away
         )
         CardType.PHOTOS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Photo frame")
-        CardType.SOURCES -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Music apps")
+        CardType.SOURCES -> app.songhome.launcher.ui.cards.SourcesCardView(this, card.apps)
     }
 
     private fun hijriSetting(): HijriSetting =
@@ -757,7 +763,7 @@ class HomeActivity : Activity() {
     private fun refreshIcons() {
         AppCatalog.get(this).invalidate(null)
         findViewById<DockView>(R.id.dock)?.refresh()
-        for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+        for (grid in allGrids()) for (k in 0 until grid.childCount) refreshAppCards(grid.getChildAt(k))
     }
 
     // ---- day and night ------------------------------------------------------------------------------------
@@ -824,7 +830,7 @@ class HomeActivity : Activity() {
                 if (packChanged) IconPacks.drop(pkg!!) // before the refresh, so no pack icon is reused
                 AppCatalog.get(c).invalidate(if (packChanged) null else pkg)
                 dock.refresh()
-                for (grid in allGrids()) for (k in 0 until grid.childCount) (grid.getChildAt(k) as? ShortcutsCardView)?.refresh()
+                for (grid in allGrids()) for (k in 0 until grid.childCount) refreshAppCards(grid.getChildAt(k))
                 homeWidgets?.onPackageChanged(pkg)
                 if (packChanged && !safeMode) IconPacks.ensureLoaded(c, pkg!!) { if (!isFinishing && !isDestroyed) refreshIcons() }
             }

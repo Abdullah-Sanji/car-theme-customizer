@@ -24,6 +24,7 @@ import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.AppEntry
 import app.songhome.launcher.apps.Folder
 import app.songhome.launcher.apps.Folders
+import app.songhome.launcher.apps.MusicApps
 import app.songhome.launcher.apps.ShortcutResolver
 
 /**
@@ -46,6 +47,8 @@ class AppPickerActivity : Activity() {
         private set
 
     private var multi = true
+    private var musicGroup = false
+    private var limit = 0
     private val chosen = ArrayList<String>()
     /** Entries the list does not contain; returned unchanged after [chosen]. */
     private val kept = ArrayList<String>()
@@ -61,6 +64,8 @@ class AppPickerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         multi = intent.getBooleanExtra(EXTRA_MULTI, true)
+        musicGroup = intent.getBooleanExtra(EXTRA_GROUP_MUSIC, false)
+        limit = intent.getIntExtra(EXTRA_LIMIT, 0)
         val restored = savedInstanceState?.getStringArrayList(STATE_SELECTED)
         savedInstanceState?.getStringArrayList(STATE_KEPT)?.let { kept.addAll(it) }
         val initial = restored ?: intent.getStringArrayListExtra(EXTRA_SELECTED) ?: arrayListOf()
@@ -79,7 +84,7 @@ class AppPickerActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = if (multi) "Choose apps" else "Choose an app"
+            text = if (musicGroup) "Choose music apps" else if (multi) "Choose apps" else "Choose an app"
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -121,8 +126,10 @@ class AppPickerActivity : Activity() {
 
         Background.run(onError = { if (!isDestroyed) showError() }) {
             val apps = catalog.launchable()
-            val folders = try { Folders.ensureLoaded(applicationContext) } catch (e: RuntimeException) { emptyList() }
-            Background.post { if (!isDestroyed) show(apps, folders, initial, restored != null) }
+            // Folders are not music apps: the music picker lists apps only.
+            val folders = if (musicGroup) emptyList() else try { Folders.ensureLoaded(applicationContext) } catch (e: RuntimeException) { emptyList() }
+            val music = if (musicGroup) try { MusicApps.listBlocking(applicationContext) } catch (e: RuntimeException) { emptySet() } else emptySet()
+            Background.post { if (!isDestroyed) show(apps, folders, initial, restored != null, music) }
         }
     }
 
@@ -134,7 +141,7 @@ class AppPickerActivity : Activity() {
         errorView.visibility = View.VISIBLE
     }
 
-    private fun show(apps: List<AppEntry>, folders: List<Folder>, initial: List<String>, alreadyMatched: Boolean) {
+    private fun show(apps: List<AppEntry>, folders: List<Folder>, initial: List<String>, alreadyMatched: Boolean, music: Set<String> = emptySet()) {
         chosen.clear()
         if (alreadyMatched) chosen.addAll(initial) else {
             val (listed, unlisted) = match(initial, apps, folders)
@@ -145,7 +152,7 @@ class AppPickerActivity : Activity() {
         loaded = true
         saveButton.isEnabled = true
         saveButton.alpha = 1f
-        adapter.set(apps, folders)
+        adapter.set(apps, folders, music)
     }
 
     /**
@@ -173,7 +180,13 @@ class AppPickerActivity : Activity() {
             else -> return // the "Folders" header
         }
         if (!multi) return finishWith(listOf(c))
-        if (!chosen.remove(c)) chosen.add(c)
+        if (!chosen.remove(c)) {
+            if (limit > 0 && chosen.size >= limit) {
+                android.widget.Toast.makeText(this, "Up to $limit apps", android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            chosen.add(c)
+        }
         adapter.notifyDataSetChanged()
     }
 
@@ -222,9 +235,14 @@ class AppPickerActivity : Activity() {
         var rows: List<Any> = emptyList()
             private set
 
-        fun set(list: List<AppEntry>, folders: List<Folder> = emptyList()) {
+        fun set(list: List<AppEntry>, folders: List<Folder> = emptyList(), music: Set<String> = emptySet()) {
             apps = list
-            rows = if (folders.isEmpty()) list else listOf<Any>(FOLDERS) + folders + list
+            val musicApps = if (music.isEmpty()) emptyList() else list.filter { it.component.substringBefore('/') in music }
+            rows = when {
+                musicApps.isNotEmpty() -> listOf<Any>(MUSIC_APPS) + musicApps + listOf<Any>(ALL_APPS) + list.filter { it !in musicApps }
+                folders.isEmpty() -> list
+                else -> listOf<Any>(FOLDERS) + folders + list
+            }
             notifyDataSetChanged()
         }
 
@@ -311,6 +329,12 @@ class AppPickerActivity : Activity() {
         const val EXTRA_SELECTED = "app.songhome.launcher.extra.SELECTED"
         const val EXTRA_CARD_ID = "app.songhome.launcher.extra.CARD_ID"
         const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
+        /** true: list the music apps first, under a "Music apps" header (the Music apps card). */
+        const val EXTRA_GROUP_MUSIC = "app.songhome.launcher.extra.GROUP_MUSIC"
+        /** More than 0: the most apps that can be checked. */
+        const val EXTRA_LIMIT = "app.songhome.launcher.extra.LIMIT"
+        const val MUSIC_APPS = "Music apps"
+        const val ALL_APPS = "All apps"
         private const val STATE_SELECTED = "selected"
         private const val STATE_KEPT = "kept"
         const val FOLDERS = "Folders"

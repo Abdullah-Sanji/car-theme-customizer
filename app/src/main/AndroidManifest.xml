@@ -87,6 +87,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".people.ContactsEditActivity"
+            android:exported="false"
+            android:label="Favourite people"
+            android:theme="@style/Theme.SongHome.Drawer"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
             android:name=".note.NoteEditActivity"
             android:exported="false"
             android:label="Sticky note"

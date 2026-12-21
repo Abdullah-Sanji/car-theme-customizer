@@ -35,7 +35,10 @@ import app.songhome.launcher.layout.PageRef
 import app.songhome.launcher.layout.PageSet
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.layout.Orientation
+import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.layout.Place
+import app.songhome.launcher.people.ContactsEditActivity
+import app.songhome.launcher.ui.cards.SourcesCardView
 import app.songhome.launcher.note.NoteEditActivity
 import app.songhome.launcher.places.PlacesEditActivity
 import app.songhome.launcher.Background
@@ -337,6 +340,8 @@ class EditController(
     private fun openEditor(card: Card) = when (card.type) {
         CardType.PLACES -> openPlaces(card)
         CardType.NOTE -> openNote(card)
+        CardType.CONTACTS -> openContacts(card)
+        CardType.SOURCES -> openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true, music = true)
         else -> openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
     }
 
@@ -905,10 +910,11 @@ class EditController(
 
     // ---- app picker -------------------------------------------------------------------------------
 
-    private fun openPicker(request: Int, cardId: String?, selected: List<String>, multi: Boolean) {
+    private fun openPicker(request: Int, cardId: String?, selected: List<String>, multi: Boolean, music: Boolean = false) {
         if (pickerOpen) return
         val intent = Intent(activity, AppPickerActivity::class.java)
             .putExtra(AppPickerActivity.EXTRA_MULTI, multi)
+            .apply { if (music) putExtra(AppPickerActivity.EXTRA_GROUP_MUSIC, true).putExtra(AppPickerActivity.EXTRA_LIMIT, SourcesCardView.MAX) }
             .putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, ArrayList(selected))
             .putExtra(AppPickerActivity.EXTRA_CARD_ID, cardId)
             .putExtra(AppPickerActivity.EXTRA_ORIENTATION, orientation.name)
@@ -932,6 +938,48 @@ class EditController(
         } catch (e: ActivityNotFoundException) {
             Log.w("SongHome", "places editor missing", e)
         }
+    }
+
+    private fun openContacts(card: Card) {
+        if (pickerOpen) return
+        val intent = Intent(activity, ContactsEditActivity::class.java)
+            .putExtra(ContactsEditActivity.EXTRA_CONTACTS, Json.encodeToString(CONTACTS_SER, card.contacts))
+            .putExtra(ContactsEditActivity.EXTRA_CARD_ID, card.id)
+            .putExtra(ContactsEditActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_CONTACTS)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "people editor missing", e)
+        }
+    }
+
+    private fun onContactsResult(resultCode: Int, data: Intent?, requestCode: Int) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val contacts = try {
+            Json { ignoreUnknownKeys = true }.decodeFromString(CONTACTS_SER, data.getStringExtra(ContactsEditActivity.EXTRA_CONTACTS) ?: return)
+        } catch (e: Exception) {
+            Log.w("SongHome", "bad contacts result", e)
+            return
+        }
+        val from = data.getStringExtra(ContactsEditActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        val cardId = data.getStringExtra(ContactsEditActivity.EXTRA_CARD_ID)
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (layout == null) {
+            pendingResult = Triple(requestCode, resultCode, data)
+            return
+        }
+        val clean = ContactsEditActivity.clean(contacts)
+        val at = pageOf(cardId)
+        val l = layouts[at]
+        if (l.cards.none { it.id == cardId && it.type == CardType.CONTACTS }) return
+        commitAt(at, l.copy(cards = l.cards.map {
+            if (it.id == cardId && it.type == CardType.CONTACTS) it.copy(contacts = clean) else it
+        }))
     }
 
     private fun openNote(card: Card) {
@@ -1062,6 +1110,11 @@ class EditController(
             onNoteResult(resultCode, data, requestCode)
             return true
         }
+        if (requestCode == REQ_CONTACTS) {
+            pickerOpen = false
+            onContactsResult(resultCode, data, requestCode)
+            return true
+        }
         if (requestCode != REQ_SHORTCUTS && requestCode != REQ_DOCK) return false
         pickerOpen = false
         if (resultCode != Activity.RESULT_OK || data == null) return true
@@ -1081,7 +1134,14 @@ class EditController(
         if (requestCode == REQ_SHORTCUTS) {
             val at = pageOf(cardId)
             val cur = layouts[at]
-            commitAt(at, cur.copy(cards = cur.cards.map { if (it.id == cardId && it.type == CardType.SHORTCUTS) it.copy(apps = picked) else it }))
+            commitAt(at, cur.copy(cards = cur.cards.map {
+                when {
+                    it.id != cardId -> it
+                    it.type == CardType.SHORTCUTS -> it.copy(apps = picked)
+                    it.type == CardType.SOURCES -> it.copy(apps = picked.take(SourcesCardView.MAX))
+                    else -> it
+                }
+            }))
             return true
         }
         val app = picked.firstOrNull() ?: return true
@@ -1310,11 +1370,15 @@ class EditController(
         const val REQ_WIDGET_BIND = 0x5405
         const val REQ_WIDGET_CONFIGURE = 0x5406
         const val REQ_CARD_STYLE = 0x5407
+        const val REQ_CONTACTS = 0x5408
         const val REQ_NOTE = 0x5409
+        /** Used by the people editor itself (it starts the picture picker); listed here so every request code is in one place. */
+        const val REQ_CONTACT_PHOTO = 0x540B
         const val NO_SPACE = "No free space — remove or shrink a card"
         const val ALREADY_IN_DOCK = "Already in the dock"
         const val ROTATED = "Screen rotated — please choose again"
         private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
+        private val CONTACTS_SER = kotlinx.serialization.builtins.ListSerializer(Contact.serializer())
         private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
         private val ADD_GROUPS: List<Pair<String, List<Pair<CardType, String>>>> = listOf(
             "Home" to listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.WIDGET to "Widget", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times"),

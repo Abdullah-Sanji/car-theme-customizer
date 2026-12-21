@@ -206,6 +206,18 @@ class ManifestTest {
         }
     }
 
+    @Test fun contactsEditorNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.people.ContactsEditActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("Favourite people", info.loadLabel(pm).toString())
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        val block = Regex("<activity[^>]*android:name=\"\\.people\\.ContactsEditActivity\"[^>]*/>").find(xml)!!.value
+        assertTrue(block.contains("@style/Theme.SongHome.Drawer"))
+        assertFalse(block.contains("intent-filter"))
+        assertFalse(xml.contains("READ_CONTACTS"))
+        assertFalse(xml.contains("CALL_PHONE"))
+    }
+
     @Test fun pinResetAliasDisabledNotExported() {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.PinReset"), PackageManager.MATCH_DISABLED_COMPONENTS)
         assertFalse(info.enabled)

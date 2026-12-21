@@ -168,4 +168,60 @@ class AppPickerActivityTest {
         c.get().toggle(1) // unchecks the folder
         assertEquals(listOf("b.app/b.app.Main", "folder:gone0000"), c.get().selected)
     }
+
+    private fun installMediaApp(pkg: String, label: String) {
+        TestSupport.installApp(app, pkg, label = label)
+        val cn = android.content.ComponentName(pkg, "$pkg.Service")
+        val spm = shadowOf(app.packageManager)
+        spm.addOrUpdateService(android.content.pm.ServiceInfo().apply {
+            packageName = pkg; name = cn.className
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = pkg }
+        })
+        spm.addIntentFilterForService(cn, android.content.IntentFilter("android.media.browse.MediaBrowserService"))
+    }
+
+    private fun musicIntent(multi: Boolean = true, limit: Int = 0) = intent(multi, emptyList())
+        .putExtra(AppPickerActivity.EXTRA_GROUP_MUSIC, true)
+        .also { if (limit > 0) it.putExtra(AppPickerActivity.EXTRA_LIMIT, limit) }
+
+    @Test fun musicGroupFirst() {
+        installMediaApp("q.radio", "Radio")
+        TestSupport.installApp(app, "com.anghami", label = "Anghami")
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, musicIntent()).setup())
+        TestSupport.idleMain()
+        val rows = c.get().adapter.rows
+        assertEquals("Music apps", rows[0])
+        assertEquals(listOf("Anghami", "Radio"), rows.subList(1, 3).map { (it as AppEntry).label })
+        assertEquals("All apps", rows[3])
+        assertEquals(listOf("alpha", "Beta", "Song Home", "Zeta"), rows.drop(4).map { (it as AppEntry).label })
+        assertEquals(6, c.get().adapter.apps.size)
+    }
+
+    @Test fun noMusicAppsNoMusicHeader() {
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, musicIntent()).setup())
+        TestSupport.idleMain()
+        assertTrue(c.get().adapter.rows.all { it is AppEntry })
+    }
+
+    @Test fun plainPickerHasNoMusicGroup() {
+        installMediaApp("q.radio", "Radio")
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, emptyList())).setup())
+        TestSupport.idleMain()
+        assertTrue(c.get().adapter.rows.all { it is AppEntry })
+    }
+
+    @Test fun limitSix() {
+        for (i in 1..8) TestSupport.installApp(app, "x.app$i", label = "X$i")
+        val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, musicIntent(limit = 6)).setup())
+        TestSupport.idleMain()
+        val p = c.get()
+        val first = p.adapter.rows.indexOfFirst { it is AppEntry && it.label == "X1" }
+        for (k in 0 until 8) p.toggle(first + k)
+        assertEquals(6, p.selected.size)
+        assertEquals((1..6).map { "x.app$it/x.app$it.Main" }, p.selected)
+        p.toggle(first) // unchecking frees a slot
+        p.toggle(first + 6)
+        assertEquals(6, p.selected.size)
+        assertTrue("x.app7/x.app7.Main" in p.selected)
+    }
 }

@@ -20,7 +20,8 @@ import java.io.File
  * Lists images and MP4 videos on USB drives and in Pictures; tapping one makes it the wallpaper (videos are
  * checked against [VideoRules] first). Above the files: the animated backgrounds and "Slideshow from a folder…"
  * (which lists the folders with at least two pictures). With [EXTRA_TARGET] = "night" it picks the night picture
- * instead: pictures only, nothing else. Last choice wins: Back (leaving this screen) while a pick is still being
+ * instead: pictures only, nothing else. With "pickPicture" ([TARGET_PICK]) it also lists pictures only and just
+ * returns the tapped file's path ([EXTRA_PICKED_PATH]); the caller copies it. Last choice wins: Back (leaving this screen) while a pick is still being
  * checked or copied cancels it, and nothing is applied; Default wallpaper in Settings, or a newer pick, also
  * supersedes it. The wallpaper is recorded only by the install itself, once its choice is still current.
  */
@@ -31,7 +32,9 @@ class WallpaperPickerActivity : Activity() {
     private lateinit var title: TextView
     val adapter = Adapter()
     private var busy = false
-    private val night by lazy { intent?.getStringExtra(EXTRA_TARGET) == TARGET_NIGHT }
+    private val pick by lazy { intent?.getStringExtra(EXTRA_TARGET) == TARGET_PICK }
+    /** Pictures only, no scenes or slideshow rows: the night picture and the "pick a picture" mode. */
+    private val night by lazy { intent?.getStringExtra(EXTRA_TARGET) == TARGET_NIGHT || pick }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +45,7 @@ class WallpaperPickerActivity : Activity() {
             setPadding(dpi(40), dpi(24), dpi(40), dpi(16))
         }
         title = TextView(this).apply {
-            text = if (night) TITLE_NIGHT else TITLE
+            text = if (pick) TITLE_PICK else if (night) TITLE_NIGHT else TITLE
             setTextColor(Palette.textPrimary)
             textSize = 28f
         }
@@ -82,6 +85,7 @@ class WallpaperPickerActivity : Activity() {
             files.isEmpty() -> "No pictures found. Put .jpg, .png, .webp" + (if (night) "" else " or .mp4") +
                 " files on a USB drive (top level or one folder down) " +
                 "or in the Pictures folder. If you have, check the storage permission in Settings."
+            pick -> "Tap a picture to use it."
             night -> "Tap a picture to use it at night."
             else -> "Tap a picture or video to use it."
         }
@@ -90,6 +94,7 @@ class WallpaperPickerActivity : Activity() {
     private fun onRowClick(pos: Int) {
         when {
             adapter.showingFolders -> adapter.folders.getOrNull(pos)?.let { chooseFolder(it.first, it.second) }
+            pick -> adapter.files.getOrNull(pos)?.let { returnPicked(it) }
             night -> adapter.files.getOrNull(pos)?.let { chooseNight(it) }
             pos < Scenes.IDS.size -> chooseScene(Scenes.IDS[pos])
             pos == Scenes.IDS.size -> openFolders()
@@ -150,6 +155,14 @@ class WallpaperPickerActivity : Activity() {
         }
     }
 
+    /** Hands the picture's path back to the caller; nothing is copied or installed here. */
+    private fun returnPicked(file: File) {
+        if (busy) return
+        busy = true
+        setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_PICKED_PATH, file.path))
+        finish()
+    }
+
     private fun chooseNight(file: File) {
         if (busy) return
         busy = true
@@ -194,7 +207,7 @@ class WallpaperPickerActivity : Activity() {
      * The pick in progress is process-wide state, so this also works after the picker was recreated (rotation).
      */
     override fun onDestroy() {
-        if (isFinishing) WallpaperFiles.cancelPendingPick()
+        if (isFinishing && !pick) WallpaperFiles.cancelPendingPick()
         super.onDestroy()
     }
 
@@ -347,6 +360,10 @@ class WallpaperPickerActivity : Activity() {
         /** Intent extra: "night" picks the night picture instead of the wallpaper. */
         const val EXTRA_TARGET = "target"
         const val TARGET_NIGHT = "night"
+        /** Pictures only; tapping one returns its path in [EXTRA_PICKED_PATH] and installs nothing. */
+        const val TARGET_PICK = "pickPicture"
+        const val EXTRA_PICKED_PATH = "app.songhome.launcher.extra.PICKED_PATH"
+        const val TITLE_PICK = "Choose a picture"
         const val TITLE = "Choose wallpaper"
         const val TITLE_NIGHT = "Choose night picture"
         const val TITLE_FOLDER = "Choose a folder"
