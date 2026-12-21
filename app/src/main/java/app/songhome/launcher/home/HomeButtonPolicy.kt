@@ -28,6 +28,7 @@ class HomeButtonPolicy(private val ownPackage: String) {
     private var backoffUntil = NEVER
     private var noteAt = NEVER
     private var deliberate = false
+    private var frontClass: String? = null
 
     @get:Synchronized var front: String? = null
         private set
@@ -47,12 +48,15 @@ class HomeButtonPolicy(private val ownPackage: String) {
         if (p in transient) return NO_ACTION
         val t = targets
         val targetPkg = t.any { it.pkg == p }
+        val c = cls?.toString()
+        // Transient windows (status bar, IME) neither change `front` nor cancel a pending redirect (deliberate).
+        if (p == front && c == frontClass) return NO_ACTION // exact re-report (rotation): neither cancels nor re-triggers
         val previous = front
         front = p
+        frontClass = c
         if (!targetPkg) deliberate = false
+        generation++ // any other window (even inside the launcher's package) cancels a pending redirect
         if (previous == p) return NO_ACTION // same app still in front: not a transition
-        generation++
-        val c = cls?.toString()
         if (c == null || t.none { it.pkg == p && c in it.classes }) return NO_ACTION
         if (deliberate) return NO_ACTION
         if (noteAt != NEVER && now - noteAt <= GRACE_MS) {
@@ -78,7 +82,8 @@ class HomeButtonPolicy(private val ownPackage: String) {
         if (gen != generation || gen == NO_ACTION) return false
         if (!c.all) return false
         val f = front ?: return false
-        if (targets.none { it.pkg == f } || deliberate || backedOff(now)) return false
+        val fc = frontClass ?: return false
+        if (targets.none { it.pkg == f && fc in it.classes } || deliberate || backedOff(now)) return false
         if (lastRedirectAt != NEVER && now - lastRedirectAt < MIN_INTERVAL_MS) return false
         redirects.removeAll { now - it >= BURST_WINDOW_MS }
         if (redirects.size >= BURST_MAX) {

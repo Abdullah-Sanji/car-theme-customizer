@@ -46,7 +46,9 @@ class OtherHomesTest {
     @Test fun excludesSongHomeAndFallbackHome() {
         addHome(app.packageName, "app.songhome.launcher.HomeAlias")
         addHome("com.android.settings", "com.android.settings.FallbackHome")
+        addHome("com.android.launcher3", "com.android.launcher3.Launcher")
         val pkgs = OtherHomes.find(app).map { it.pkg }
+        assertTrue(pkgs.contains("com.android.launcher3"))
         assertFalse(pkgs.contains(app.packageName))
         assertFalse(pkgs.contains("com.android.settings"))
     }

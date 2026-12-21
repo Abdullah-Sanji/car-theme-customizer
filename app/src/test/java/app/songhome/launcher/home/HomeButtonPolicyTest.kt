@@ -147,6 +147,28 @@ class HomeButtonPolicyTest {
         assertTrue(launcher(10_001) >= 0)
     }
 
+    @Test fun otherWindowInLauncherPackageCancelsPending() {
+        maps(0)
+        val g = launcher(1000)
+        assertEquals(no, ev(byd, "com.byd.launcher.AllApps", 1100))
+        assertFalse(p.shouldRedirect(g, 1400, ok))
+    }
+
+    @Test fun exactReReportKeepsPendingAndDoesNotRetrigger() {
+        maps(0)
+        val g = launcher(1000)
+        assertEquals(no, launcher(1100))
+        assertTrue(p.shouldRedirect(g, 1400, ok))
+    }
+
+    @Test fun deliberateSessionSurvivesInLauncherWindows() {
+        p.targets = setOf(HomeTarget(byd, setOf(bydCls)), HomeTarget("com.other", setOf("com.other.Home")))
+        p.noteDeliberate(0)
+        assertEquals(no, launcher(1000))
+        assertEquals(no, ev("com.other", "com.other.Home", 2000)) // target-to-target stays deliberate
+        assertEquals(no, launcher(3000))
+    }
+
     @Test fun emptyTargetsInert() {
         p.targets = emptySet()
         maps(0)
