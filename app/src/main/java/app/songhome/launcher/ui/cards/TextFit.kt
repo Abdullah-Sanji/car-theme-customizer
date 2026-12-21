@@ -25,6 +25,7 @@ internal object TextFit {
         val p = TextPaint(paint).apply { textSize = sizePx }
         return StaticLayout.Builder.obtain(text, 0, text.length, p, maxOf(1, w))
             .setIncludePad(false)
+            .setUseLineSpacingFromFallbacks(true) // as TextView does: matters for Arabic with diacritics
             .setEllipsize(null)
             .build().height
     }

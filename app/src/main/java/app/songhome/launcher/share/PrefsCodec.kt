@@ -78,7 +78,7 @@ object PrefsCodec {
         Key("hiddenApps", Type.STRING_SET, Scope.BACKUP, strings(2000) { it.length in 1..400 }),
         Key("greetingName", Type.STRING, Scope.BACKUP) { (it as? String)?.trim()?.take(24)?.trim() },
         Key("greetingLine", Type.STRING, Scope.BACKUP, oneOf(listOf("none", "date", "prayer"))),
-        Key("quoteSet", Type.STRING, Scope.BACKUP, oneOf(listOf("all", "en", "ar"))),
+        Key("quoteSet", Type.STRING, Scope.BACKUP, oneOf(listOf("all", "en", "ar", "quran"))),
         Key("timerBeep", Type.BOOL, Scope.BACKUP, bool()),
         Key("idleMinutes", Type.INT, Scope.BACKUP, ints(setOf(0, 1, 5, 10, 30))),
         Key("valetApps", Type.STRING_SET, Scope.BACKUP, strings(500) { PACKAGE.matches(it) }),

@@ -453,6 +453,8 @@
     <string name="quotes_all">All</string>
     <string name="quotes_english">English</string>
     <string name="quotes_arabic">Arabic proverbs</string>
+    <string name="quotes_quran">Quran verses</string>
+    <string name="quotes_quran_credit">Quran text: Tanzil Project (tanzil.net)</string>
     <string name="personal_timer_beep">Beep when a timer ends</string>
     <string name="personal_idle_after">Show a dim clock after</string>
     <string name="personal_idle_caption">Only while Song Home is on screen. Touch to wake.</string>

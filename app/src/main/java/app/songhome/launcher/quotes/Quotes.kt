@@ -3,7 +3,10 @@ package app.songhome.launcher.quotes
 import java.time.LocalDate
 
 /** One saying. [arabic] is set for the Arabic items (then [text] is their English meaning). */
-data class Quote(val text: String, val by: String, val arabic: String = "")
+data class Quote(val text: String, val by: String, val arabic: String = "", val sura: Int = 0, val ayah: Int = 0) {
+    /** A Quran verse: [arabic] is the Tanzil text, [text] is empty (Arabic only) and [by] is the sura name. */
+    val isQuran: Boolean get() = sura > 0
+}
 
 /** The built-in quotes of the day: a constant list (no file reads). One is chosen per date, the same all day. */
 object Quotes {
@@ -71,13 +74,26 @@ object Quotes {
         Quote("Not everything a person wishes for is attained.", "Al-Mutanabbi", "ما كل ما يتمنى المرء يدركه"),
     )
 
-    /** `set` is "en" (no Arabic items), "ar" (only Arabic items); anything else means all. */
-    fun forDate(date: LocalDate, set: String): Quote {
-        val list = when (set) {
-            "en" -> ALL.filter { it.arabic.isEmpty() }
-            "ar" -> ALL.filter { it.arabic.isNotEmpty() }
-            else -> ALL
-        }
-        return list[Math.floorMod(date.toEpochDay(), list.size.toLong()).toInt()]
+    /** The Quran verses (from [QuranVerses]), in display order. */
+    val QURAN: List<Quote> = QuranVerses.ALL.map { Quote("", it.suraName, it.text, it.sura, it.ayah) }
+
+    /** Everything the "all" set draws from: the proverbs, then the verses. */
+    val EVERYTHING: List<Quote> = ALL + QURAN
+
+    private val ENGLISH = ALL.filter { it.arabic.isEmpty() }
+    private val ARABIC = ALL.filter { it.arabic.isNotEmpty() }
+
+    /** The items of [set]: "en" (no Arabic items), "ar" (Arabic proverbs), "quran" (verses); anything else means all. */
+    fun pool(set: String): List<Quote> = when (set) {
+        "en" -> ENGLISH
+        "ar" -> ARABIC
+        "quran" -> QURAN
+        else -> EVERYTHING
     }
+
+    fun forDate(date: LocalDate, set: String): Quote = pick(pool(set), date)
+
+    /** The deterministic pick of [date] from [list]: the same item all day. */
+    fun pick(list: List<Quote>, date: LocalDate): Quote =
+        list[Math.floorMod(date.toEpochDay(), list.size.toLong()).toInt()]
 }

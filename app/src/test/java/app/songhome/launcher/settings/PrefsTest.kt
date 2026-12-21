@@ -621,12 +621,16 @@ class PrefsTest {
         val p = io { Prefs.load(app) }
         p.greetingName = "Sami"
         p.greetingLine = "prayer"
-        p.quoteSet = "ar"
+        p.quoteSet = "quran"
         Prefs.resetForTest()
         val again = io { Prefs.load(app) }
+        assertEquals("quran", again.quoteSet)
+        again.quoteSet = "ar"
+        Prefs.resetForTest()
+        val again2 = io { Prefs.load(app) }
+        assertEquals("ar", again2.quoteSet)
         assertEquals("Sami", again.greetingName)
         assertEquals("prayer", again.greetingLine)
-        assertEquals("ar", again.quoteSet)
     }
 
     @Test fun invalidGreetingLineReadsDate() {

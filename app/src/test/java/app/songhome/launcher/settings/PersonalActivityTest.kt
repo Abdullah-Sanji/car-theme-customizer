@@ -112,8 +112,16 @@ class PersonalActivityTest {
         chip(a, "Quote of the day", "Arabic proverbs").performClick()
         assertEquals("ar", Prefs.get(app)!!.quoteSet)
         assertTrue(chip(a, "Quote of the day", "Arabic proverbs").isSelected)
+        chip(a, "Quote of the day", "Quran verses").performClick()
+        assertEquals("quran", Prefs.get(app)!!.quoteSet)
+        assertTrue(chip(a, "Quote of the day", "Quran verses").isSelected)
         chip(a, "Quote of the day", "All").performClick()
         assertEquals("all", Prefs.get(app)!!.quoteSet)
+    }
+
+    @Test fun quranCreditCaptionShown() {
+        val a = open()
+        assertTrue(texts(a.window.decorView).any { it.text.toString() == "Quran text: Tanzil Project (tanzil.net)" })
     }
 
     @Test fun chipChangeBumpsVersion() {

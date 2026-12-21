@@ -453,6 +453,8 @@
     <string name="quotes_all">الكل</string>
     <string name="quotes_english">الإنجليزية</string>
     <string name="quotes_arabic">أمثال عربية</string>
+    <string name="quotes_quran">آيات من القرآن الكريم</string>
+    <string name="quotes_quran_credit">نص القرآن: مشروع تنزيل (&#x2066;tanzil.net&#x2069;)</string>
     <string name="personal_timer_beep">تنبيه صوتي عند انتهاء المؤقّت</string>
     <string name="personal_idle_after">إظهار ساعة خافتة بعد</string>
     <string name="personal_idle_caption">فقط أثناء ظهور Song Home على الشاشة. المس الشاشة للتنبيه.</string>

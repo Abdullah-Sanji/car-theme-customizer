@@ -37,6 +37,11 @@ Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4). Deta
 - **Undo last change** after any apply or restore.
 - Before uninstalling Song Home, unplug the USB stick, or use a computer to copy the backup file into a folder named `SongHome` on the stick. Uninstalling deletes Song Home's own folder on a plugged-in stick. Updating never does. After a reinstall, grant the storage permission again first (Settings → Storage permission → Grant), then restore.
 
+## Quran verses (v0.8.1)
+- **Settings → Personal → Quote of the day** has a new choice, **Quran verses** (آيات من القرآن الكريم): 31 short verses, Arabic only, shown whole and right to left with the sura name and number below. **All** now includes them too. The day's verse stays the same all day.
+- On a small card a long verse shrinks to fit; if it still cannot fit, a shorter verse is shown instead. It is never cut.
+- Quran text: Tanzil Project (tanzil.net), Tanzil Quran Text (Simple, Version 1.1), unchanged.
+
 ## Language (v0.8)
 - **Settings → Language**: System, English or العربية; digits 123 or ١٢٣. Arabic reads right to left; cards, dock and music controls stay in place.
 

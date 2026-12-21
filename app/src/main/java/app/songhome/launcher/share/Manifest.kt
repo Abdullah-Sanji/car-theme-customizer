@@ -9,8 +9,8 @@ import java.time.temporal.ChronoUnit
 object ShareManifest {
     const val FORMAT_THEME = "songhome-theme"
     const val FORMAT_BACKUP = "songhome-backup"
-    const val APP_VERSION = "0.8.0"
-    const val APP_VERSION_CODE = 9
+    const val APP_VERSION = "0.8.1"
+    const val APP_VERSION_CODE = 10
     const val MAX_NAME = 40
 
     fun json(format: String, name: String, now: Instant): String = JsonObject(

@@ -12,7 +12,7 @@ object ShareFixtures {
     fun manifest(format: String = ShareManifest.FORMAT_THEME, version: Int? = 1, name: String = "Test"): ByteArray =
         (
             "{\"format\":\"$format\"" + (if (version != null) ",\"formatVersion\":$version" else "") +
-                ",\"appVersion\":\"0.8.0\",\"appVersionCode\":9,\"created\":\"2026-12-21T08:05:00Z\",\"name\":\"$name\"}"
+                ",\"appVersion\":\"0.8.1\",\"appVersionCode\":10,\"created\":\"2026-12-21T08:05:00Z\",\"name\":\"$name\"}"
             ).toByteArray()
 
     fun zip(out: File, entries: List<Pair<String, ByteArray>>): File {

@@ -219,9 +219,10 @@ class PersonalActivity : Activity() {
         col.addView(sectionTitle(getString(SECTION_QUOTE)), lp(top = 0, bottom = 8))
         val quote = group()
         quote.addView(
-            chipRow(getString(SECTION_QUOTE), listOf(getString(CHIP_ALL) to Prefs.QUOTES_ALL, getString(CHIP_EN) to Prefs.QUOTES_EN, getString(CHIP_AR) to Prefs.QUOTES_AR), { it.quoteSet }) { p, v -> p.quoteSet = v },
+            chipRow(getString(SECTION_QUOTE), listOf(getString(CHIP_ALL) to Prefs.QUOTES_ALL, getString(CHIP_EN) to Prefs.QUOTES_EN, getString(CHIP_AR) to Prefs.QUOTES_AR, getString(CHIP_QURAN) to Prefs.QUOTES_QURAN), { it.quoteSet }) { p, v -> p.quoteSet = v },
             rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) },
         )
+        quote.addView(text(getString(CAPTION_QURAN), 16f, Palette.textSecondary), rowLp().apply { bottomMargin = dpi(16) })
         col.addView(quote, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
@@ -397,6 +398,8 @@ class PersonalActivity : Activity() {
         val CHIP_ALL = R.string.quotes_all
         val CHIP_EN = R.string.quotes_english
         val CHIP_AR = R.string.quotes_arabic
+        val CHIP_QURAN = R.string.quotes_quran
+        val CAPTION_QURAN = R.string.quotes_quran_credit
         val SECTION_TIMER = R.string.personal_sec_timer
         val ROW_BEEP = R.string.personal_timer_beep
         val SECTION_IDLE = R.string.personal_sec_idle

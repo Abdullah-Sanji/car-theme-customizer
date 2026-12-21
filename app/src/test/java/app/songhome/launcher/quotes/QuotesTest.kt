@@ -72,7 +72,27 @@ class QuotesTest {
 
     @Test fun indexIsEpochDayModSize() {
         val d = LocalDate.of(2026, 12, 21)
-        assertEquals(Quotes.ALL[Math.floorMod(d.toEpochDay(), 60L).toInt()], Quotes.forDate(d, "all"))
-        assertEquals(Quotes.ALL[Math.floorMod(LocalDate.of(1969, 12, 31).toEpochDay(), 60L).toInt()], Quotes.forDate(LocalDate.of(1969, 12, 31), "all"))
+        assertEquals(Quotes.EVERYTHING[Math.floorMod(d.toEpochDay(), 91L).toInt()], Quotes.forDate(d, "all"))
+        assertEquals(Quotes.EVERYTHING[Math.floorMod(LocalDate.of(1969, 12, 31).toEpochDay(), 91L).toInt()], Quotes.forDate(LocalDate.of(1969, 12, 31), "all"))
+        assertEquals(Quotes.QURAN[Math.floorMod(d.toEpochDay(), 31L).toInt()], Quotes.forDate(d, "quran"))
+    }
+
+    @Test fun quranSetIsOnlyVerses() {
+        assertEquals(31, Quotes.QURAN.size)
+        assertEquals(91, Quotes.EVERYTHING.size)
+        var d = LocalDate.of(2026, 1, 1)
+        repeat(100) {
+            val q = Quotes.forDate(d, "quran")
+            assertTrue(q.isQuran && q.text.isEmpty() && q.arabic.isNotEmpty())
+            assertTrue(Quotes.forDate(d, "ar").let { !it.isQuran && it.arabic.isNotEmpty() })
+            assertTrue(!Quotes.forDate(d, "en").isQuran)
+            d = d.plusDays(1)
+        }
+    }
+
+    @Test fun allIncludesVersesAndVersesAreNotProverbs() {
+        assertEquals(60, Quotes.ALL.size) // proverbs unchanged
+        assertTrue(Quotes.EVERYTHING.any { it.isQuran })
+        assertEquals(1, Quotes.QURAN.count { it.sura == 21 && it.ayah == 87 })
     }
 }

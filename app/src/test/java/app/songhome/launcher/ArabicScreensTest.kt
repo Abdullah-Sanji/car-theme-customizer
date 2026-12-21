@@ -196,7 +196,7 @@ class ArabicScreensTest {
         assertEquals("Up to 4 widgets — remove one first", app.getString(Widgets.MAX_WIDGETS_MSG))
         assertEquals("Prayer times · Amman · calculated", app.getString(R.string.prayer_header_calculated))
         assertEquals("Card transparency  35%", app.getString(R.string.set_transparency_value, 35))
-        assertEquals("Song Home version 0.8.0", app.getString(R.string.set_version, "0.8.0"))
+        assertEquals("Song Home version 0.8.1", app.getString(R.string.set_version, "0.8.1"))
         assertEquals("Android will not ask again. Grant it from a computer:\n", app.getString(R.string.set_storage_denied))
         assertEquals("1 Ramadan 1446 AH", Hijri.format(app, HijriDate(1446, 9, 1)))
     }

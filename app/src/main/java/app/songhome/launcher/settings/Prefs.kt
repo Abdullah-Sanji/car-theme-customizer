@@ -300,7 +300,7 @@ class Prefs private constructor(
             putOption { putString(KEY_GREETING_LINE, c) }
         }
 
-    /** Which quotes the quote card draws from: [QUOTES_ALL], [QUOTES_EN] or [QUOTES_AR]; anything else reads as all. */
+    /** Which quotes the quote card draws from: [QUOTES_ALL], [QUOTES_EN], [QUOTES_AR] or [QUOTES_QURAN]; anything else reads as all. */
     var quoteSet: String
         get() = sp.safeString(KEY_QUOTE_SET, QUOTES_ALL)?.takeIf { it in QUOTE_SETS } ?: QUOTES_ALL
         set(v) {
@@ -496,7 +496,8 @@ class Prefs private constructor(
         const val QUOTES_ALL = "all"
         const val QUOTES_EN = "en"
         const val QUOTES_AR = "ar"
-        private val QUOTE_SETS = setOf(QUOTES_ALL, QUOTES_EN, QUOTES_AR)
+        const val QUOTES_QURAN = "quran"
+        private val QUOTE_SETS = setOf(QUOTES_ALL, QUOTES_EN, QUOTES_AR, QUOTES_QURAN)
         const val SORT_AZ = "az"
         const val SORT_USED = "used"
         const val DOCK_BOTTOM = "bottom"
