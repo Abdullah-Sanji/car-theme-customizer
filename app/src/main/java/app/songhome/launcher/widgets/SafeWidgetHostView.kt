@@ -1,5 +1,6 @@
 package app.songhome.launcher.widgets
 
+import app.songhome.launcher.R
 import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.graphics.Canvas
@@ -53,7 +54,7 @@ class SafeWidgetHostView(ctx: Context) : AppWidgetHostView(ctx) {
     private var frameworkError: View? = null
 
     private fun errorText(): View = TextView(context).apply {
-        text = Widgets.WIDGET_ERROR
+        text = context.getString(Widgets.WIDGET_ERROR)
         setTextColor(Palette.textSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         gravity = Gravity.CENTER

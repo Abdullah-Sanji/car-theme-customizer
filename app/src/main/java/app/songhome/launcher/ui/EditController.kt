@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -123,7 +124,7 @@ class EditController(
         if (lockedToastAt != Long.MIN_VALUE && t - lockedToastAt < LOCKED_TOAST_GAP_MS) return
         lockedToastAt = t
         val valet = app.songhome.launcher.settings.Lock.lockedBy(activity) == app.songhome.launcher.settings.Lock.LockReason.VALET
-        Toast.makeText(activity, if (valet) VALET_ON else LOCKED, Toast.LENGTH_SHORT).show()
+        if (valet) Toast.makeText(activity, VALET_ON, Toast.LENGTH_SHORT).show() else Toast.makeText(activity, LOCKED, Toast.LENGTH_SHORT).show()
     }
 
     /** Called when edit mode is entered (Home clears the dim layer). */
@@ -371,7 +372,7 @@ class EditController(
         }
         for ((group, items) in ADD_GROUPS) {
             content.addView(TextView(activity).apply {
-                text = group
+                text = activity.getString(group)
                 setTextColor(Palette.textSecondary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -380,7 +381,7 @@ class EditController(
             }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(40)))
             for ((type, label) in items) {
                 content.addView(TextView(activity).apply {
-                    text = label
+                    text = activity.getString(label)
                     tag = type
                     setTextColor(Palette.textPrimary)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -527,7 +528,7 @@ class EditController(
             orientation = LinearLayout.VERTICAL
             setPadding(activity.dpi(24), activity.dpi(16), activity.dpi(24), 0)
             addView(TextView(activity).apply {
-                text = Widgets.BIND_HINT
+                text = activity.getString(Widgets.BIND_HINT)
                 setTextColor(Palette.textSecondary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             })
@@ -544,9 +545,9 @@ class EditController(
             android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(Widgets.BIND_TITLE)
                 .setView(body)
-                .setPositiveButton("Ask Android", null)
-                .setNeutralButton("Copy", null)
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton(R.string.widget_ask_android, null)
+                .setNeutralButton(R.string.btn_copy, null)
+                .setNegativeButton(R.string.btn_cancel, null)
                 .create()
         } catch (e: RuntimeException) {
             Log.w("SongHome", "bind dialog failed", e)
@@ -753,10 +754,10 @@ class EditController(
             }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(72)))
         }
         for (i in layouts.indices) {
-            row("Page ${i + 1}" + if (i == currentPage) " ✓" else "") { goToPage(i) }
+            row(activity.getString(R.string.page_n, i + 1) + if (i == currentPage) " ✓" else "") { goToPage(i) }
         }
-        row("Add page", enabled = canAddPage()) { addPage() }
-        if (currentPage > 0) row("Remove this page") { confirmRemovePage() }
+        row(activity.getString(R.string.page_add), enabled = canAddPage()) { addPage() }
+        if (currentPage > 0) row(activity.getString(R.string.page_remove)) { confirmRemovePage() }
         val popup = PopupWindow(content, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         popup.setOnDismissListener { if (pagesMenu === popup) pagesMenu = null }
         popup.elevation = activity.dp(8f)
@@ -779,7 +780,7 @@ class EditController(
     private fun confirmRemovePage() {
         dismissPagesMenu()
         val cards = layout?.cards?.size ?: 0
-        showConfirm("Remove this page and its $cards cards?", "Remove") { removeCurrentPage() }
+        showConfirm(activity.getString(R.string.page_remove_confirm, cards), activity.getString(R.string.btn_remove)) { removeCurrentPage() }
     }
 
     private fun dismissPagesMenu() {
@@ -801,7 +802,7 @@ class EditController(
         }
         for ((preset, label) in LAYOUT_ITEMS) {
             content.addView(TextView(activity).apply {
-                text = label
+                text = activity.getString(label)
                 tag = preset
                 setTextColor(Palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -831,7 +832,7 @@ class EditController(
 
     private fun confirmPreset(p: LayoutPreset) {
         dismissLayoutsMenu()
-        showConfirm("Replace this screen's layout?", "Replace") { applyPreset(p) }
+        showConfirm(activity.getString(R.string.edit_replace_layout), activity.getString(R.string.btn_replace)) { applyPreset(p) }
     }
 
     /** A two-button confirmation with car-sized buttons; replaces any open one. */
@@ -841,7 +842,7 @@ class EditController(
             android.app.AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle(title)
                 .setPositiveButton(yes) { _, _ -> onYes() }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.btn_cancel, null)
                 .create()
         } catch (e: RuntimeException) {
             Log.w("SongHome", "confirm dialog failed", e)
@@ -865,7 +866,7 @@ class EditController(
     /** Asks "Remove this card?" and, on Remove, deletes card [id] (and gives back its widget id). Works outside edit mode. */
     fun removeCardWithConfirm(id: String) {
         if (pageOf(id) !in layouts.indices || layouts[pageOf(id)].cards.none { it.id == id }) return
-        showConfirm("Remove this card?", "Remove") {
+        showConfirm(activity.getString(R.string.quick_remove_confirm), activity.getString(R.string.btn_remove)) {
             val at = pageOf(id)
             val l = layouts.getOrNull(at) ?: return@showConfirm
             if (l.cards.any { it.id == id }) commitAt(at, LayoutEngine.remove(l, id))
@@ -1421,7 +1422,7 @@ class EditController(
     companion object {
         const val LONG_PRESS_MS = 600L
         const val VALET_ON = app.songhome.launcher.settings.Valet.VALET_ON
-        const val LOCKED = "Layout is locked — unlock it in Song Home settings"
+        val LOCKED = R.string.home_locked
         private const val LOCKED_TOAST_GAP_MS = 10_000L
         const val SNAP_MS = 150L
         const val REQ_SHORTCUTS = 0x5401
@@ -1435,20 +1436,20 @@ class EditController(
         const val REQ_NOTE = 0x5409
         const val REQ_PHOTOS = 0x540A
         const val MAX_PHOTO_FRAMES = 2
-        const val PHOTO_LIMIT = "Up to 2 photo frames — remove one first"
+        val PHOTO_LIMIT = R.string.photos_max
         /** Used by the people editor itself (it starts the picture picker); listed here so every request code is in one place. */
         const val REQ_CONTACT_PHOTO = 0x540B
-        const val NO_SPACE = "No free space — remove or shrink a card"
-        const val ALREADY_IN_DOCK = "Already in the dock"
-        const val ROTATED = "Screen rotated — please choose again"
-        private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to "Classic", LayoutPreset.FRAME to "Frame")
+        val NO_SPACE = R.string.edit_no_space
+        val ALREADY_IN_DOCK = R.string.dock_already
+        val ROTATED = R.string.screen_rotated
+        private val LAYOUT_ITEMS = listOf(LayoutPreset.CLASSIC to R.string.preset_classic, LayoutPreset.FRAME to R.string.preset_frame)
         private val CONTACTS_SER = kotlinx.serialization.builtins.ListSerializer(Contact.serializer())
         private val PLACES_SER = kotlinx.serialization.builtins.ListSerializer(Place.serializer())
-        private val ADD_GROUPS: List<Pair<String, List<Pair<CardType, String>>>> = listOf(
-            "Home" to listOf(CardType.CLOCK to "Clock", CardType.MUSIC to "Music", CardType.SHORTCUTS to "Shortcuts", CardType.WIDGET to "Widget", CardType.PLACES to "Destinations", CardType.PRAYER to "Prayer times"),
-            "Personal" to listOf(
-                CardType.CONTACTS to "Favourite people", CardType.NOTE to "Sticky note", CardType.TIMER to "Timer", CardType.PHOTOS to "Photo frame",
-                CardType.GREETING to "Greeting", CardType.QUOTE to "Quote of the day", CardType.SOURCES to "Music apps",
+        private val ADD_GROUPS: List<Pair<Int, List<Pair<CardType, Int>>>> = listOf(
+            R.string.menu_home to listOf(CardType.CLOCK to R.string.card_clock, CardType.MUSIC to R.string.card_music, CardType.SHORTCUTS to R.string.card_shortcuts, CardType.WIDGET to R.string.card_widget, CardType.PLACES to R.string.card_places, CardType.PRAYER to R.string.card_prayer),
+            R.string.menu_personal to listOf(
+                CardType.CONTACTS to R.string.card_contacts, CardType.NOTE to R.string.card_note, CardType.TIMER to R.string.card_timer, CardType.PHOTOS to R.string.card_photos,
+                CardType.GREETING to R.string.card_greeting, CardType.QUOTE to R.string.card_quote, CardType.SOURCES to R.string.card_sources,
             ),
         )
     }

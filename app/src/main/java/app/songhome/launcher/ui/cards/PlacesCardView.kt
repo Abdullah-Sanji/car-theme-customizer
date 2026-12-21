@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.TextUtils
@@ -26,7 +27,7 @@ import app.songhome.launcher.ui.roundRect
 class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
 
     val hint = TextView(ctx).apply {
-        text = EMPTY
+        text = ctx.getString(EMPTY)
         typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
@@ -44,7 +45,7 @@ class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
             gravity = Gravity.CENTER
         }
         val caption = TextView(ctx).apply {
-            text = if (place.app == NavApp.WAZE) "Waze" else "Maps"
+            text = ctx.getString(if (place.app == NavApp.WAZE) R.string.card_waze else R.string.card_maps)
             typeface = Style.typeface(typeface)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 14f))
@@ -126,7 +127,7 @@ class PlacesCardView(ctx: Context, places: List<Place>) : CardView(ctx) {
     }
 
     companion object {
-        const val EMPTY = "No destinations yet. Long-press, then Edit places."
+        val EMPTY = R.string.places_empty
         private const val EDIT_ALPHA = 0.3f
     }
 }

@@ -26,9 +26,9 @@ class ScenesTest {
 
     @Test fun idsAndLabels() {
         assertEquals(listOf("gradient", "stars", "aurora"), Scenes.IDS)
-        assertEquals("Moving gradient", Scenes.LABELS["gradient"])
-        assertEquals("Starfield", Scenes.LABELS["stars"])
-        assertEquals("Aurora", Scenes.LABELS["aurora"])
+        assertEquals("Moving gradient", androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(Scenes.LABELS.getValue("gradient")))
+        assertEquals("Starfield", androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(Scenes.LABELS.getValue("stars")))
+        assertEquals("Aurora", androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(Scenes.LABELS.getValue("aurora")))
     }
 
     @Test fun allScenesDrawWithoutError() {

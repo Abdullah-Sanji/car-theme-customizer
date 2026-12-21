@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.util.Lang
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -49,12 +50,12 @@ class MusicCardView(
     val title = text(28f, Palette.textPrimary).apply { typeface = Style.typeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)) }
     val artist = text(20f, Palette.textSecondary)
     val hint = text(20f, Palette.textSecondary).apply {
-        text = NO_ACCESS
+        text = ctx.getString(NO_ACCESS)
         maxLines = 3
     }
-    val previous = button(R.drawable.ic_previous, "Previous") { source.previous() }
-    val playPause = button(R.drawable.ic_play, "Play") { source.playPause() }
-    val next = button(R.drawable.ic_next, "Next") { source.next() }
+    val previous = button(R.drawable.ic_previous, ctx.getString(R.string.music_previous)) { source.previous() }
+    val playPause = button(R.drawable.ic_play, ctx.getString(R.string.music_play)) { source.playPause() }
+    val next = button(R.drawable.ic_next, ctx.getString(R.string.music_next)) { source.next() }
 
     val sourceIcon = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
     val sourceLabel = text(16f, Palette.textSecondary).apply { visibility = View.GONE }
@@ -163,7 +164,7 @@ class MusicCardView(
         if (t.durationMs <= 0 || t.positionMs < 0) return
         val pos = positionNow(t)
         progress.fraction = pos.toFloat() / t.durationMs
-        val text = formatTime(pos) + " / " + formatTime(t.durationMs)
+        val text = Lang.digits(context, formatTime(pos) + " / " + formatTime(t.durationMs))
         if (times.text.toString() != text) times.text = text
     }
 
@@ -197,13 +198,13 @@ class MusicCardView(
         val noAccess = s == NowPlayingState.NoAccess
         hint.visibility = if (noAccess) View.VISIBLE else View.GONE
         listOf(title, previous, playPause, next).forEach { it.visibility = if (noAccess) View.GONE else View.VISIBLE }
-        title.text = track?.title ?: IDLE
+        title.text = track?.title?.takeIf { it.isNotBlank() } ?: context.getString(IDLE)
         artist.text = track?.artist ?: ""
         artistWanted = !noAccess && artist.text.isNotEmpty()
         artist.visibility = if (artistWanted) View.VISIBLE else View.GONE
         val playing = track?.playing == true
         playPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        playPause.contentDescription = if (playing) "Pause" else "Play"
+        playPause.contentDescription = context.getString(if (playing) R.string.music_pause else R.string.music_play)
         listOf(previous, playPause, next).forEach {
             it.isEnabled = track != null
             it.alpha = if (track != null) 1f else 0.4f
@@ -376,7 +377,7 @@ class MusicCardView(
     private fun timesTemplate(t: NowPlayingState.Track?): String? {
         if (t == null || t.durationMs <= 0) return null
         val d = formatTime(t.durationMs).replace(Regex("[0-9]"), "0")
-        return "$d / $d"
+        return Lang.digits(context, "$d / $d")
     }
 
     private fun layoutRich(contentH: Int) {
@@ -529,7 +530,7 @@ class MusicCardView(
             else String.format(java.util.Locale.US, "%d:%02d", m, sec)
         }
 
-        const val NO_ACCESS = "Enable music access in Song Home Settings"
-        const val IDLE = "Nothing playing"
+        val NO_ACCESS = R.string.music_enable_access
+        val IDLE = R.string.music_nothing_playing
     }
 }

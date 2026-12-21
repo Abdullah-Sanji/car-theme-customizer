@@ -1,5 +1,6 @@
 package app.songhome.launcher.places
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -83,15 +84,15 @@ class PlacesEditActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = "Destinations"
+            text = getString(R.string.places_title)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cancelButton = button("Cancel", filled = false).apply {
+        cancelButton = button(getString(R.string.btn_cancel), filled = false).apply {
             setOnClickListener { setResult(RESULT_CANCELED); finish() }
         }
         bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
-        saveButton = button("Save", filled = true).apply { setOnClickListener { save() } }
+        saveButton = button(getString(R.string.btn_save), filled = true).apply { setOnClickListener { save() } }
         bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
         root.addView(bar)
 
@@ -120,7 +121,7 @@ class PlacesEditActivity : Activity() {
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
                 isClickable = true
-                contentDescription = "Icon $ic"
+                contentDescription = getString(R.string.places_icon_desc, ic)
                 setOnClickListener { row.setIcon(ic) }
             }
             row.chips.add(chip)
@@ -128,13 +129,13 @@ class PlacesEditActivity : Activity() {
         }
         box.addView(chips)
         val fields = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.name = field("Name, e.g. Home", Place.MAX_LABEL)
-        row.address = field("Address, place name or lat,lng", Place.MAX_QUERY)
+        row.name = field(getString(R.string.places_hint_name), Place.MAX_LABEL)
+        row.address = field(getString(R.string.places_hint_query), Place.MAX_QUERY)
         fields.addView(row.name, LinearLayout.LayoutParams(0, dpi(64), 1f).apply { marginEnd = dpi(12) })
         fields.addView(row.address, LinearLayout.LayoutParams(0, dpi(64), 2f).apply { marginEnd = dpi(12) })
-        for ((app, label) in listOf(NavApp.MAPS to "Google Maps", NavApp.WAZE to "Waze")) {
+        for ((app, label) in listOf(NavApp.MAPS to R.string.nav_google_maps, NavApp.WAZE to R.string.nav_waze)) {
             val c = TextView(this).apply {
-                text = label
+                text = getString(label)
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                 setPadding(dpi(20), 0, dpi(20), 0)

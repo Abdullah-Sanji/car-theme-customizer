@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.scenes
 
+import app.songhome.launcher.R
 import android.graphics.Canvas
 import android.graphics.Color
 
@@ -15,10 +16,10 @@ interface Scene {
 object Scenes {
     val IDS = listOf("gradient", "stars", "aurora")
 
-    val LABELS: Map<String, String> = linkedMapOf(
-        "gradient" to "Moving gradient",
-        "stars" to "Starfield",
-        "aurora" to "Aurora",
+    val LABELS: Map<String, Int> = linkedMapOf(
+        "gradient" to R.string.scene_gradient,
+        "stars" to R.string.scene_stars,
+        "aurora" to R.string.scene_aurora,
     )
 
     fun create(id: String, accent: Int, density: Float): Scene? = when (id) {

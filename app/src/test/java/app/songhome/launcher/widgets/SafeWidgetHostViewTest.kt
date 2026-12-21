@@ -58,7 +58,7 @@ class SafeWidgetHostViewTest {
     private fun assertErrorShown(v: SafeWidgetHostView) {
         assertTrue(v.failed)
         assertEquals(1, v.childCount)
-        assertEquals(Widgets.WIDGET_ERROR, (v.getChildAt(0) as TextView).text.toString())
+        assertEquals(activity.getString(Widgets.WIDGET_ERROR), (v.getChildAt(0) as TextView).text.toString())
     }
 
     @Test fun drawCrashShowsErrorView() {

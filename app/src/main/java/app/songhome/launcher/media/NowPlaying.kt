@@ -1,5 +1,6 @@
 package app.songhome.launcher.media
 
+import app.songhome.launcher.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -169,7 +170,7 @@ class NowPlaying(
         if (pick == null) return publish(NowPlayingState.Idle)
         val meta = pick.metadata
         val title = meta?.text(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() }
-            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: NO_TITLE
+            ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.takeIf { it.isNotBlank() } ?: ""
         val artist = meta?.text(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: meta?.text(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
@@ -220,7 +221,8 @@ class NowPlaying(
 
     companion object {
         const val MAX_ART_PX = 512
-        const val NO_TITLE = "Nothing playing"
+        /** Shown by the music card when a session has no title (the state carries a blank title). */
+        val NO_TITLE = R.string.music_nothing_playing
 
         @Volatile private var thread: HandlerThread? = null
 

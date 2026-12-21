@@ -237,9 +237,12 @@ abstract class SettingsActivityTestBase {
 
     @Test fun grantRequestsStoragePermissionAndShowsAdbWhenPermanentlyDenied() {
         val a = open()
-        val adb = findContaining(a, "adb shell pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE")!!
+        val cmd = findContaining(a, SettingsActivity.ADB_GRANT_STORAGE)!!
+        assertEquals("adb shell pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE", cmd.text.toString())
+        val adb = cmd.parent as View // the caption + command box is what shows and hides
         assertEquals(View.GONE, adb.visibility)
-        assertTrue(adb.isTextSelectable)
+        assertTrue(cmd.isTextSelectable)
+        assertEquals(View.TEXT_DIRECTION_LTR, cmd.textDirection)
         click(a, "Grant")
         val req = shadowOf(a).lastRequestedPermission
         assertArrayEquals(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), req.requestedPermissions)
@@ -490,7 +493,7 @@ abstract class SettingsActivityTestBase {
     @Test fun homeHintShownWithUseSongHome() {
         HomeSwitch.handBackToByd(app, "x")
         val a = open()
-        assertTrue(shown(find(a, SettingsActivity.HOME_HINT)))
+        assertTrue(shown(find(a, a.getString(SettingsActivity.HOME_HINT))))
         val cmd = find(a, SettingsActivity.ADB_SET_HOME)
         assertTrue(shown(cmd))
         assertTrue(cmd.isTextSelectable)
@@ -499,19 +502,19 @@ abstract class SettingsActivityTestBase {
         SettingsActivity.homeResolver = { "com.byd.launcher" }
         HomeSwitch.enableOurHome(app)
         val b = open()
-        assertTrue(shown(find(b, SettingsActivity.HOME_HINT)))
+        assertTrue(shown(find(b, b.getString(SettingsActivity.HOME_HINT))))
         assertTrue(shown(copyNextTo(b, SettingsActivity.ADB_SET_HOME)))
 
         SettingsActivity.homeResolver = { throw IllegalStateException("pm died") }
         val c = open()
-        assertTrue(shown(find(c, SettingsActivity.HOME_HINT)))
+        assertTrue(shown(find(c, c.getString(SettingsActivity.HOME_HINT))))
         assertTrue(shown(find(c, SettingsActivity.ADB_SET_HOME)))
     }
 
     @Test fun homeHintHiddenWhenSongHomeIsHome() {
         SettingsActivity.homeResolver = { app.packageName }
         val a = open()
-        assertFalse(shown(find(a, SettingsActivity.HOME_HINT)))
+        assertFalse(shown(find(a, a.getString(SettingsActivity.HOME_HINT))))
         assertFalse(shown(find(a, SettingsActivity.ADB_SET_HOME)))
     }
 
@@ -527,7 +530,7 @@ abstract class SettingsActivityTestBase {
     @Test fun musicHintShownWhileNotGranted() {
         listenerSetting(false)
         val a = open()
-        assertTrue(shown(find(a, SettingsActivity.MUSIC_HINT)))
+        assertTrue(shown(find(a, a.getString(SettingsActivity.MUSIC_HINT))))
         assertTrue(shown(find(a, SettingsActivity.ADB_MUSIC)))
         assertTrue(shown(copyNextTo(a, SettingsActivity.ADB_MUSIC)))
     }
@@ -535,7 +538,7 @@ abstract class SettingsActivityTestBase {
     @Test fun musicHintHiddenWhenGranted() {
         listenerSetting(true)
         val a = open()
-        assertFalse(shown(find(a, SettingsActivity.MUSIC_HINT)))
+        assertFalse(shown(find(a, a.getString(SettingsActivity.MUSIC_HINT))))
         assertFalse(shown(find(a, SettingsActivity.ADB_MUSIC)))
     }
 
@@ -550,7 +553,7 @@ abstract class SettingsActivityTestBase {
     @Test fun widgetsSectionShowsGrantBindWithCopy() {
         val a = open()
         assertTrue(shown(find(a, "Widgets")))
-        assertTrue(shown(find(a, Widgets.SETTINGS_CAPTION)))
+        assertTrue(shown(find(a, a.getString(Widgets.SETTINGS_CAPTION))))
         val cmd = find(a, Widgets.ADB_GRANT_BIND)
         assertTrue(shown(cmd))
         assertTrue(cmd.isTextSelectable)

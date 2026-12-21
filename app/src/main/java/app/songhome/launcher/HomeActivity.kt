@@ -501,7 +501,7 @@ class HomeActivity : Activity() {
     private fun updateValetBadge() {
         val badge = findViewById<TextView>(R.id.valet_badge) ?: return
         if (Valet.active(this)) {
-            badge.text = VALET_BADGE
+            badge.text = getString(R.string.valet_badge)
             badge.background = roundRect(Palette.accent, dp(24f))
             badge.visibility = View.VISIBLE
         } else badge.visibility = View.GONE
@@ -915,7 +915,6 @@ class HomeActivity : Activity() {
     private val gateHandler get() = mainHandler
 
     companion object {
-        const val VALET_BADGE = "Valet"
         const val HEAVY_GATE_TIMEOUT_MS = 2_000L
         const val KEY_PAGE = "page"
         /** How dark the double-tap dim makes the screen. */

@@ -67,15 +67,15 @@ class PrayerCardViewTest {
         val v = attached()
         val asr = today().getValue(Prayer.ASR)
         assertEquals("Asr ${hhmm(asr)}", v.nextView.text.toString())
-        assertEquals(PrayerCardView.countdownText(now, asr), v.countdown.text.toString())
+        assertEquals(PrayerCardView.countdownText(activity, now, asr), v.countdown.text.toString())
         assertTrue(v.countdown.text.toString().startsWith("in "))
     }
 
     @Test fun countdownRoundsUp() {
-        assertEquals("in 2 min", PrayerCardView.countdownText(0, 61_000))
-        assertEquals("in 1 min", PrayerCardView.countdownText(0, 59_000))
-        assertEquals("in 1 h 00 min", PrayerCardView.countdownText(0, 3_600_000))
-        assertEquals("in 1 h 05 min", PrayerCardView.countdownText(0, 65 * 60_000L))
+        assertEquals("in 2 min", PrayerCardView.countdownText(activity, 0, 61_000))
+        assertEquals("in 1 min", PrayerCardView.countdownText(activity, 0, 59_000))
+        assertEquals("in 1 h 00 min", PrayerCardView.countdownText(activity, 0, 3_600_000))
+        assertEquals("in 1 h 05 min", PrayerCardView.countdownText(activity, 0, 65 * 60_000L))
     }
 
     @Test fun afterIshaShowsTomorrowsFajr() {

@@ -24,9 +24,10 @@ class HijriTest {
         assertEquals(Hijri.of(LocalDate.of(2025, 3, 1), 1), Hijri.of(LocalDate.of(2025, 3, 1), 5))
 
     @Test fun formatUsesEnglishMonth() {
-        assertEquals("1 Ramadan 1446 AH", Hijri.format(HijriDate(1446, 9, 1)))
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals("1 Ramadan 1446 AH", Hijri.format(ctx, HijriDate(1446, 9, 1)))
         assertEquals(
             listOf("Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah",
-                "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qa'dah", "Dhu al-Hijjah"), Hijri.MONTHS)
+                "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qa'dah", "Dhu al-Hijjah"), Hijri.MONTHS.map { ctx.getString(it) })
     }
 }

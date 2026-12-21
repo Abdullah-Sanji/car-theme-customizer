@@ -1181,7 +1181,7 @@ class EditControllerTest {
         overlay.addButton.performClick()
         edit.addMenuItem(CardType.WIDGET)!!.performClick()
         idle()
-        assertEquals(Widgets.MAX_WIDGETS_MSG, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Widgets.MAX_WIDGETS_MSG), ShadowToast.getTextOfLatestToast())
         assertNull(shadowOf(home).nextStartedActivityForResult)
         assertTrue(widgetFake.allocated.isEmpty())
     }
@@ -1279,7 +1279,7 @@ class EditControllerTest {
         overlay.addButton.performClick()
         edit.addMenuItem(CardType.WIDGET)!!.performClick()
         idle()
-        assertEquals(Widgets.WIDGETS_PAUSED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Widgets.WIDGETS_PAUSED), ShadowToast.getTextOfLatestToast())
         assertNull(shadowOf(home).nextStartedActivityForResult)
         assertTrue(widgetFake.allocated.isEmpty())
     }
@@ -1290,7 +1290,7 @@ class EditControllerTest {
         overlay.addButton.performClick()
         edit.addMenuItem(CardType.WIDGET)!!.performClick()
         idle()
-        assertEquals(EditController.NO_SPACE, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(EditController.NO_SPACE), ShadowToast.getTextOfLatestToast())
         assertNull(shadowOf(home).nextStartedActivityForResult)
         assertTrue(widgetFake.allocated.isEmpty())
     }
@@ -1303,7 +1303,7 @@ class EditControllerTest {
         overlay.addButton.performClick()
         edit.addMenuItem(CardType.WIDGET)!!.performClick()
         idle()
-        assertEquals(Widgets.MAX_WIDGETS_MSG, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Widgets.MAX_WIDGETS_MSG), ShadowToast.getTextOfLatestToast())
         assertNull(shadowOf(home).nextStartedActivityForResult)
         assertTrue(widgetFake.allocated.isEmpty())
     }
@@ -1327,7 +1327,7 @@ class EditControllerTest {
         assertTrue(d.isShowing)
         assertEquals("Allow Song Home to show widgets", shadowOf(d).title.toString())
         val shown = texts(d.window!!.decorView)
-        assertTrue(shown.contains(Widgets.BIND_HINT))
+        assertTrue(shown.contains(app.getString(Widgets.BIND_HINT)))
         assertTrue(shown.contains(Widgets.ADB_GRANT_BIND))
         assertEquals("Ask Android", d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).text.toString())
         assertEquals("Copy", d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).text.toString())
@@ -1407,7 +1407,7 @@ class EditControllerTest {
         edit.onActivityResult(EditController.REQ_WIDGET_CONFIGURE, Activity.RESULT_CANCELED, null)
         idle()
         assertEquals(listOf(100), widgetFake.deleted)
-        assertEquals(Widgets.WIDGET_FAILED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Widgets.WIDGET_FAILED), ShadowToast.getTextOfLatestToast())
         assertNoWidgetCard()
     }
 
@@ -1417,7 +1417,7 @@ class EditControllerTest {
         start()
         pickWidget(configure = true)
         assertEquals(listOf(100), widgetFake.deleted)
-        assertEquals(Widgets.WIDGET_FAILED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Widgets.WIDGET_FAILED), ShadowToast.getTextOfLatestToast())
         assertNoWidgetCard()
     }
 
@@ -1431,7 +1431,7 @@ class EditControllerTest {
         assertTrue("configure screen open: rotation alone keeps the id", widgetFake.deleted.isEmpty())
         edit.onActivityResult(EditController.REQ_WIDGET_CONFIGURE, Activity.RESULT_OK, null)
         idle()
-        assertEquals(EditController.ROTATED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(EditController.ROTATED), ShadowToast.getTextOfLatestToast())
         assertEquals(listOf(100), widgetFake.deleted)
         assertEquals(DefaultLayouts.forOrientation(Orientation.PORTRAIT), edit.layout)
         assertEquals(seeded, stored(Orientation.LANDSCAPE))
@@ -1568,7 +1568,7 @@ class EditControllerTest {
         edit.onActivityResult(EditController.REQ_CARD_STYLE, Activity.RESULT_OK,
             styleResult(card("music").copy(color = "wine"), orientation = Orientation.PORTRAIT))
         idle()
-        assertEquals(EditController.ROTATED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(EditController.ROTATED), ShadowToast.getTextOfLatestToast())
         assertEquals(before, edit.layout)
     }
 
@@ -1651,7 +1651,7 @@ class EditControllerTest {
         press(grid.viewFor("music")!!, 700)
         assertFalse(edit.editing)
         assertNull(edit.quickMenu)
-        assertEquals(EditController.LOCKED, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(EditController.LOCKED), ShadowToast.getTextOfLatestToast())
         assertEquals(1, ShadowToast.shownToastCount())
         press(dock, 700)
         assertFalse(edit.editing)

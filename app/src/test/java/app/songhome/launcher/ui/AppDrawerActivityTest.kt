@@ -263,7 +263,7 @@ abstract class AppDrawerActivityTestBase {
         TestSupport.idleMain()
         assertEquals(null, a.longPressMenuForTest())
         assertEquals(listOf("b.app/b.app.Main"), Folders.current()!!.single().apps)
-        assertEquals(EditController.LOCKED, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(EditController.LOCKED), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun reopeningListKeepsNewerInMemoryFolders() {

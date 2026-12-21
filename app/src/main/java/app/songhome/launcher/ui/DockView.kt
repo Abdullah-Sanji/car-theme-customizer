@@ -38,7 +38,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
 
     val allApps = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_all_apps)
-        contentDescription = "All apps"
+        contentDescription = context.getString(R.string.dock_all_apps)
         scaleType = ImageView.ScaleType.FIT_CENTER
         setOnClickListener { if (!editMode) onAllApps() }
     }
@@ -48,7 +48,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
 
     val settingsButton = ImageView(ctx).apply {
         setImageResource(R.drawable.ic_song_settings)
-        contentDescription = "Song Home settings"
+        contentDescription = context.getString(R.string.dock_settings_desc)
         scaleType = ImageView.ScaleType.FIT_CENTER
         setOnClickListener { if (!editMode) onSettings() }
     }
@@ -80,8 +80,8 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         }
 
     private val itemLabels = ArrayList<TextView>()
-    private val allAppsLabel = makeLabel("All apps")
-    private val settingsLabel = makeLabel("Song Home")
+    private val allAppsLabel = makeLabel(context.getString(R.string.dock_all_apps))
+    private val settingsLabel = makeLabel(context.getString(R.string.dock_song_home))
 
     /** Name views: the shown apps in order, then "All apps" and "Song Home". Attached only while [showLabels]. */
     val labels: List<TextView> get() = itemLabels + allAppsLabel + settingsLabel
@@ -260,7 +260,7 @@ class DockView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             }
             apps.forEachIndexed { i, e ->
                 val b = RemoveBadge(context).apply {
-                    contentDescription = "Remove ${e.label} from dock"
+                    contentDescription = context.getString(R.string.dock_remove_app, e.label)
                     setOnClickListener { shownEntries.getOrNull(i)?.let { entry -> onRemove(ShortcutResolver.normalize(entry)) } }
                 }
                 removeBadges.add(b)

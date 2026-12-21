@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -38,10 +39,10 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     val barHeight: Int = dpi(BAR_DP)
     private val touch = dpi(TOUCH_DP)
 
-    val pagesButton: TextView = pill("Pages", filled = false)
-    val layoutsButton: TextView = pill("Layouts", filled = false)
-    val addButton: TextView = pill("+ Add card", filled = false)
-    val doneButton: TextView = pill("Done", filled = true)
+    val pagesButton: TextView = pill(ctx.getString(R.string.edit_pages), filled = false)
+    val layoutsButton: TextView = pill(ctx.getString(R.string.edit_layouts), filled = false)
+    val addButton: TextView = pill(ctx.getString(R.string.edit_add_card), filled = false)
+    val doneButton: TextView = pill(ctx.getString(R.string.edit_done), filled = true)
 
     private val bar = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -49,7 +50,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         setPadding(dpi(24), 0, dpi(16), 0)
         setBackgroundColor(Color.argb(0xF2, 0x0E, 0x11, 0x16))
         addView(TextView(ctx).apply {
-            text = "Edit home screen"
+            text = ctx.getString(R.string.edit_home)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -75,18 +76,18 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         for (c in cards) {
             val d = Decor(
                 card = c,
-                remove = RemoveBadge(context).apply { contentDescription = "Remove card" },
-                handle = ResizeHandle(context).apply { contentDescription = "Resize card" },
+                remove = RemoveBadge(context).apply { contentDescription = context.getString(R.string.edit_remove_card) },
+                handle = ResizeHandle(context).apply { contentDescription = context.getString(R.string.edit_resize_card) },
                 editApps = when (c.type) {
-                    CardType.SHORTCUTS -> pill("Edit apps", filled = false)
-                    CardType.PLACES -> pill("Edit places", filled = false)
-                    CardType.NOTE -> pill("Edit note", filled = false)
-                    CardType.CONTACTS -> pill("Edit people", filled = false)
-                    CardType.PHOTOS -> pill("Edit photos", filled = false)
-                    CardType.SOURCES -> pill("Edit apps", filled = false)
+                    CardType.SHORTCUTS -> pill(context.getString(R.string.edit_apps), filled = false)
+                    CardType.PLACES -> pill(context.getString(R.string.places_edit), filled = false)
+                    CardType.NOTE -> pill(context.getString(R.string.pill_edit_note), filled = false)
+                    CardType.CONTACTS -> pill(context.getString(R.string.pill_edit_people), filled = false)
+                    CardType.PHOTOS -> pill(context.getString(R.string.pill_edit_photos), filled = false)
+                    CardType.SOURCES -> pill(context.getString(R.string.edit_apps), filled = false)
                     else -> null
                 },
-                style = pill("Style", filled = false),
+                style = pill(context.getString(R.string.edit_style_pill), filled = false),
             )
             addView(d.style)
             d.editApps?.let { addView(it) }
@@ -345,7 +346,7 @@ internal class AddSlot(ctx: Context) : View(ctx) {
     init {
         isClickable = true
         isFocusable = true
-        contentDescription = "Add app to dock"
+        contentDescription = ctx.getString(R.string.dock_add_app)
         background = ripple(ctx.dp(20f))
     }
 

@@ -55,6 +55,12 @@ class MusicCardViewTest {
         assertEquals(1f, card.playPause.alpha, 0f)
     }
 
+    @Test fun blankTitleShowsNothingPlayingFromResources() {
+        source.emit(NowPlayingState.Track("", "", null, false))
+        assertEquals(activity.getString(MusicCardView.IDLE), card.title.text.toString())
+        assertEquals("Nothing playing", card.title.text.toString())
+    }
+
     @Test fun idleShowsNothingPlaying() {
         source.emit(NowPlayingState.Idle)
         assertEquals("Nothing playing", card.title.text.toString())

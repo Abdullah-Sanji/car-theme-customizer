@@ -134,7 +134,8 @@ class AppPickerActivityTest {
         val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, intent(true, emptyList())).setup())
         TestSupport.idleMain()
         val rows = c.get().adapter.rows
-        assertEquals("Folders", rows[0])
+        assertEquals(AppPickerActivity.FOLDERS, rows[0])
+        assertEquals("Folders", app.getString(AppPickerActivity.FOLDERS))
         assertEquals(car, rows[1])
         assertTrue(rows[2] is AppEntry)
         assertEquals(6, rows.size)
@@ -190,9 +191,11 @@ class AppPickerActivityTest {
         val c = TestSupport.track(Robolectric.buildActivity(AppPickerActivity::class.java, musicIntent()).setup())
         TestSupport.idleMain()
         val rows = c.get().adapter.rows
-        assertEquals("Music apps", rows[0])
+        assertEquals(AppPickerActivity.MUSIC_APPS, rows[0])
+        assertEquals("Music apps", app.getString(AppPickerActivity.MUSIC_APPS))
         assertEquals(listOf("Anghami", "Radio"), rows.subList(1, 3).map { (it as AppEntry).label })
-        assertEquals("All apps", rows[3])
+        assertEquals(AppPickerActivity.ALL_APPS, rows[3])
+        assertEquals("All apps", app.getString(AppPickerActivity.ALL_APPS))
         assertEquals(listOf("alpha", "Beta", "Song Home", "Zeta"), rows.drop(4).map { (it as AppEntry).label })
         assertEquals(6, c.get().adapter.apps.size)
     }

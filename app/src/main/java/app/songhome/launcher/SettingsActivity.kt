@@ -20,7 +20,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
-import android.widget.Toast
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
 import app.songhome.launcher.safety.HomeSwitch
@@ -49,7 +48,7 @@ class SettingsActivity : Activity() {
     private lateinit var homeMessage: TextView
     private lateinit var storageStatus: TextView
     private lateinit var storageButton: TextView
-    private lateinit var storageAdb: TextView
+    private lateinit var storageAdb: View
     private lateinit var musicStatus: TextView
     private lateinit var musicButton: TextView
     private lateinit var musicHint: View
@@ -167,10 +166,10 @@ class SettingsActivity : Activity() {
     private fun showHomeState(state: HomeState) {
         homeStatus.text = when (state) {
             HomeState.CHECKING -> ""
-            HomeState.FAILED -> "Couldn't check which home screen is active."
-            HomeState.IS_HOME -> "Song Home is your home screen."
-            HomeState.OFF -> "Song Home is switched off."
-            HomeState.NOT_CHOSEN -> "Song Home isn't chosen as your home screen yet."
+            HomeState.FAILED -> getString(R.string.set_status_check_failed)
+            HomeState.IS_HOME -> getString(R.string.set_status_is_home)
+            HomeState.OFF -> getString(R.string.set_status_off)
+            HomeState.NOT_CHOSEN -> getString(R.string.set_status_not_home)
         }
         // The way back to BYD is always reachable: only a successful check may hide it.
         bydRow.visibility = if (state == HomeState.OFF || state == HomeState.NOT_CHOSEN) View.GONE else View.VISIBLE
@@ -181,14 +180,14 @@ class SettingsActivity : Activity() {
 
     private fun refreshStorage() {
         val ok = storageGranted()
-        setStatus(storageStatus, ok, "Allowed", "Not allowed")
+        setStatus(storageStatus, ok, getString(R.string.set_allowed), getString(R.string.set_not_allowed))
         storageButton.visibility = if (ok) View.GONE else View.VISIBLE
         if (ok) storageAdb.visibility = View.GONE
     }
 
     private fun refreshMusic() {
         val ok = musicGranted()
-        setStatus(musicStatus, ok, "Allowed", "Not allowed")
+        setStatus(musicStatus, ok, getString(R.string.set_allowed), getString(R.string.set_not_allowed))
         musicButton.visibility = if (ok) View.GONE else View.VISIBLE
         musicHint.visibility = if (ok) View.GONE else View.VISIBLE
     }
@@ -200,7 +199,7 @@ class SettingsActivity : Activity() {
             val now = System.currentTimeMillis()
             val recent = log.count { it.atMillis <= now && it.atMillis >= now - SafetyPolicy.WINDOW_MS }
             Background.post {
-                if (!isDestroyed) logText.text = "$recent in the last 10 minutes, ${log.size} in total"
+                if (!isDestroyed) logText.text = getString(R.string.set_log_counts, recent, log.size)
             }
         }
     }
@@ -208,12 +207,12 @@ class SettingsActivity : Activity() {
     private fun refreshLook() {
         val prefs = Prefs.get(this)
         wallpaperText.text = when {
-            prefs?.wallpaperMode?.startsWith("scene:") == true -> "An animated background is set."
-            prefs?.wallpaperMode == "slideshow" -> "A slideshow is set."
-            prefs?.wallpaperPath == null -> "Using the default background."
-            prefs.wallpaperIsVideo && prefs.videoDisabled -> VIDEO_DISABLED
-            prefs.wallpaperIsVideo -> "A video is set."
-            else -> "A picture is set."
+            prefs?.wallpaperMode?.startsWith("scene:") == true -> getString(R.string.set_wp_scene)
+            prefs?.wallpaperMode == "slideshow" -> getString(R.string.set_wp_slideshow)
+            prefs?.wallpaperPath == null -> getString(R.string.set_wp_default)
+            prefs.wallpaperIsVideo && prefs.videoDisabled -> getString(VIDEO_DISABLED)
+            prefs.wallpaperIsVideo -> getString(R.string.set_wp_video)
+            else -> getString(R.string.set_wp_picture)
         }
         // Only meaningful while a video is the wallpaper; applies the next time Home starts.
         smootherSwitch.visibility = if (prefs?.wallpaperIsVideo == true) View.VISIBLE else View.GONE
@@ -247,7 +246,7 @@ class SettingsActivity : Activity() {
         if (busy) return
         busy = true
         val ctx = applicationContext
-        Background.runSwitch(onError = { busy = false; if (!isDestroyed) setHomeMessage("Could not switch on Song Home.") }) {
+        Background.runSwitch(onError = { busy = false; if (!isDestroyed) setHomeMessage(getString(R.string.set_switch_failed)) }) {
             // Never re-enable while the rescue file is on a USB drive: it would hand straight back.
             val blocked = RescueScanner.factory().findRescueFile() != null
             if (!blocked) {
@@ -259,7 +258,7 @@ class SettingsActivity : Activity() {
                 busy = false
                 if (isDestroyed) return@post
                 if (blocked) {
-                    setHomeMessage("Remove ${RescueScanner.RESCUE_FILE_NAME} from the USB drive first")
+                    setHomeMessage(getString(R.string.set_rescue_remove_first, RescueScanner.RESCUE_FILE_NAME))
                 } else {
                     openHomeChooser()
                 }
@@ -277,16 +276,13 @@ class SettingsActivity : Activity() {
     private fun openHomeChooser() {
         try {
             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-            setHomeMessage("Now choose Song Home in the list that opens.")
+            setHomeMessage(getString(R.string.set_choose_in_list))
         } catch (t: Exception) { // ActivityNotFoundException (not on every DiLink build) or SecurityException
             try {
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                setHomeMessage(
-                    "If BYD's home screen opens instead of a list, go to Settings \u2192 Apps \u2192 BYD launcher \u2192 " +
-                        "Open by default \u2192 Clear defaults, then press Home and choose Song Home."
-                )
+                setHomeMessage(getString(R.string.set_byd_defaults_hint))
             } catch (t2: Exception) {
-                setHomeMessage("Press the Home button to choose Song Home.")
+                setHomeMessage(getString(R.string.set_press_home))
             }
         }
     }
@@ -307,8 +303,6 @@ class SettingsActivity : Activity() {
 
     private fun copy(text: String) = app.songhome.launcher.ui.CopyText.copy(this, text)
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
-
     private fun clearLog() {
         val ctx = applicationContext
         Background.run {
@@ -328,7 +322,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun showTransparency(percent: Int) {
-        transparencyLabel.text = "Card transparency  $percent%"
+        transparencyLabel.text = getString(R.string.set_transparency_value, percent)
     }
 
     private fun pickAccent(color: Int) {
@@ -346,28 +340,28 @@ class SettingsActivity : Activity() {
         col.addView(text(getString(R.string.settings_title), 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
 
         // 1. Home screen
-        col.addView(sectionTitle("Home screen"), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(R.string.set_home_screen)), lp(top = 24, bottom = 8))
         val home = group()
         homeStatus = text("", 18f, Palette.textSecondary)
         home.addView(row(null, homeStatus))
-        byd = button("Use BYD home screen") { useByd() }
-        song = button("Use Song Home") { useSongHome() }
+        byd = button(getString(R.string.set_use_byd)) { useByd() }
+        song = button(getString(R.string.set_use_song_home)) { useSongHome() }
         bydRow = row(null, byd)
         songRow = row(null, song).apply { visibility = View.GONE }
         home.addView(bydRow, rowLp().apply { bottomMargin = dpi(12) })
         home.addView(songRow, rowLp().apply { bottomMargin = dpi(12) })
-        homeHint = adbHint(HOME_HINT, ADB_SET_HOME).apply { visibility = View.GONE }
+        homeHint = adbHint(getString(HOME_HINT), ADB_SET_HOME).apply { visibility = View.GONE }
         home.addView(homeHint, rowLp().apply { bottomMargin = dpi(12) })
         homeMessage = text("", 18f, Palette.textPrimary).apply { setTextIsSelectable(true) }
         homeMessage.visibility = View.GONE
         home.addView(homeMessage, rowLp().apply { bottomMargin = dpi(16) })
         home.addView(row(
-            HOME_OPTIONS_ROW, HOME_OPTIONS_SUB,
-            button("Open") { app.songhome.launcher.apps.AppLauncher.start(this, Intent(this, HomeOptionsActivity::class.java)) }
+            getString(HOME_OPTIONS_ROW), getString(HOME_OPTIONS_SUB),
+            button(getString(R.string.btn_open)) { app.songhome.launcher.apps.AppLauncher.start(this, Intent(this, HomeOptionsActivity::class.java)) }
         ))
         home.addView(row(
-            PERSONAL_ROW, PERSONAL_SUB,
-            button("Open") { startActivity(Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java)) }
+            getString(PERSONAL_ROW), getString(PERSONAL_SUB),
+            button(getString(R.string.btn_open)) { startActivity(Intent(this, app.songhome.launcher.settings.PersonalActivity::class.java)) }
         ))
         col.addView(home, lp())
 
@@ -376,41 +370,39 @@ class SettingsActivity : Activity() {
         col.addView(languageGroup(), lp())
 
         // 2. Protection status
-        col.addView(sectionTitle("Protection status"), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(R.string.set_protection)), lp(top = 24, bottom = 8))
         val prot = group()
         storageStatus = text("", 20f, Palette.textPrimary, bold = true)
-        storageButton = button("Grant") { grantStorage() }
-        prot.addView(row("Storage permission", "Needed for the USB rescue file.", storageStatus, storageButton))
-        storageAdb = adbText("Android will not ask again. Grant it from a computer:\n" +
-            "adb shell pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE")
+        storageButton = button(getString(R.string.btn_grant)) { grantStorage() }
+        prot.addView(row(getString(R.string.set_storage), getString(R.string.set_storage_sub), storageStatus, storageButton))
+        storageAdb = adbText(getString(R.string.set_storage_denied), ADB_GRANT_STORAGE)
         prot.addView(storageAdb, rowLp())
         musicStatus = text("", 20f, Palette.textPrimary, bold = true)
-        musicButton = button("Open") { openMusicAccess() }
-        prot.addView(row("Music access", "Lets the music card show what is playing.", musicStatus, musicButton))
-        musicHint = adbHint(MUSIC_HINT, ADB_MUSIC).apply { visibility = View.GONE }
+        musicButton = button(getString(R.string.btn_open)) { openMusicAccess() }
+        prot.addView(row(getString(R.string.set_music_access), getString(R.string.set_music_access_sub), musicStatus, musicButton))
+        musicHint = adbHint(getString(MUSIC_HINT), ADB_MUSIC).apply { visibility = View.GONE }
         prot.addView(musicHint, rowLp())
         logText = text("", 18f, Palette.textPrimary, bold = true)
-        prot.addView(row("Safety log", "Crashes and freezes Song Home recorded.", button("Clear") { clearLog() }))
+        prot.addView(row(getString(R.string.set_safety_log), getString(R.string.set_protection_sub), button(getString(R.string.btn_clear)) { clearLog() }))
         prot.addView(logText, rowLp())
         prot.addView(text(
-            "If Song Home ever gets stuck: put an empty file named ${RescueScanner.RESCUE_FILE_NAME} on a USB drive, " +
-                "plug it in, and restart the screen. BYD's home screen comes back.",
+            getString(R.string.set_rescue_hint, RescueScanner.RESCUE_FILE_NAME),
             18f, Palette.textSecondary
         ), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
         col.addView(prot, lp())
 
         // 3. Look
-        col.addView(sectionTitle("Look"), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(R.string.set_look)), lp(top = 24, bottom = 8))
         val look = group()
         wallpaperText = text("", 18f, Palette.textSecondary)
-        look.addView(row("Wallpaper", null, wallpaperText))
-        val chooseBtn = button("Choose wallpaper") { chooseWallpaper() }
-        val defaultBtn = button("Default wallpaper") { defaultWallpaper() }
+        look.addView(row(getString(R.string.set_wallpaper), null, wallpaperText))
+        val chooseBtn = button(getString(R.string.set_choose_wallpaper)) { chooseWallpaper() }
+        val defaultBtn = button(getString(R.string.set_default_wallpaper)) { defaultWallpaper() }
         needsPrefs.add(chooseBtn)
         needsPrefs.add(defaultBtn)
         look.addView(row(null, chooseBtn, defaultBtn))
         smootherSwitch = Switch(this).apply {
-            text = SMOOTHER_VIDEO
+            text = getString(SMOOTHER_VIDEO)
             textSize = 22f
             setTextColor(Palette.textPrimary)
             minHeight = dpi(72)
@@ -423,7 +415,7 @@ class SettingsActivity : Activity() {
         }
         needsPrefs.add(smootherSwitch)
         look.addView(smootherSwitch.apply { visibility = View.GONE }, rowLp())
-        look.addView(text("Accent colour", 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        look.addView(text(getString(R.string.set_accent), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
         val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         for (p in Prefs.ACCENTS) {
             val v = View(this).apply {
@@ -441,7 +433,7 @@ class SettingsActivity : Activity() {
         transparencyBar = SeekBar(this).apply {
             max = Prefs.MAX_TRANSPARENCY / STEP
             progress = Prefs.DEFAULT_TRANSPARENCY / STEP
-            contentDescription = "Card transparency"
+            contentDescription = getString(R.string.set_transparency)
             progressTintList = android.content.res.ColorStateList.valueOf(Palette.accent)
             thumbTintList = android.content.res.ColorStateList.valueOf(Palette.accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -456,11 +448,11 @@ class SettingsActivity : Activity() {
         tRow.addView(transparencyBar, LinearLayout.LayoutParams(-1, dpi(48)).apply { topMargin = dpi(4) })
         look.addView(tRow, rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
         look.addView(row(
-            STYLE_ROW, STYLE_SUB,
-            button("Open") { startActivity(Intent(this, StyleActivity::class.java)) }
+            getString(STYLE_ROW), getString(STYLE_SUB),
+            button(getString(R.string.btn_open)) { startActivity(Intent(this, StyleActivity::class.java)) }
         ))
         hijriSwitch = Switch(this).apply {
-            text = HIJRI_SWITCH
+            text = getString(HIJRI_SWITCH)
             textSize = 22f
             setTextColor(Palette.textPrimary)
             minHeight = dpi(72)
@@ -480,19 +472,19 @@ class SettingsActivity : Activity() {
             adjButtons.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { marginStart = dpi(12) })
         }
-        look.addView(row(HIJRI_ADJUST, null, adjButtons))
-        look.addView(text(HIJRI_CAPTION, 16f, Palette.textSecondary),
+        look.addView(row(getString(HIJRI_ADJUST), null, adjButtons))
+        look.addView(text(getString(HIJRI_CAPTION), 16f, Palette.textSecondary),
             rowLp().apply { bottomMargin = dpi(16) })
         col.addView(look, lp())
 
         // 4. Widgets
-        col.addView(sectionTitle(app.songhome.launcher.widgets.Widgets.SETTINGS_TITLE), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(app.songhome.launcher.widgets.Widgets.SETTINGS_TITLE)), lp(top = 24, bottom = 8))
         val widgets = group()
-        widgets.addView(adbHint(app.songhome.launcher.widgets.Widgets.SETTINGS_CAPTION, app.songhome.launcher.widgets.Widgets.ADB_GRANT_BIND),
+        widgets.addView(adbHint(getString(app.songhome.launcher.widgets.Widgets.SETTINGS_CAPTION), app.songhome.launcher.widgets.Widgets.ADB_GRANT_BIND),
             rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) })
         col.addView(widgets, lp())
 
-        col.addView(text("Song Home version ${versionName()}", 16f, Palette.textSecondary).apply {
+        col.addView(text(getString(R.string.set_version, versionName()), 16f, Palette.textSecondary).apply {
             gravity = Gravity.CENTER
         }, lp(top = 24, bottom = 32))
 
@@ -572,26 +564,33 @@ class SettingsActivity : Activity() {
         background = roundRect(Palette.card, dpi(24).toFloat())
     }
 
-    private fun adbText(s: String) = text(s, 16f, Palette.textPrimary).apply {
-        setTextIsSelectable(true)
+    /** Caption, then the command in its own always-left-to-right, selectable, monospace TextView (hidden until needed). */
+    private fun adbText(caption: String, command: String): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
         visibility = View.GONE
-        typeface = android.graphics.Typeface.MONOSPACE
         setPadding(0, 0, 0, dpi(12))
+        addView(text(caption.trimEnd(), 16f, Palette.textPrimary))
+        addView(ltrCommand(command))
+    }
+
+    private fun ltrCommand(command: String) = text(command, 16f, Palette.textPrimary).apply {
+        setTextIsSelectable(true)
+        typeface = android.graphics.Typeface.MONOSPACE
+        textDirection = View.TEXT_DIRECTION_LTR
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
 
     /** Caption, then the command (selectable, monospace) with a Copy button beside it. */
     private fun adbHint(caption: String, command: String): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(text(caption, 16f, Palette.textSecondary))
-        val cmd = text(command, 16f, Palette.textPrimary).apply {
-            setTextIsSelectable(true)
-            typeface = android.graphics.Typeface.MONOSPACE
-        }
+        val cmd = ltrCommand(command)
         val line = LinearLayout(this@SettingsActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(cmd, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(button("Copy") { copy(command) }, LinearLayout.LayoutParams(
+            addView(button(getString(R.string.btn_copy)) { copy(command) }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dpi(16) })
         }
         addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -658,31 +657,32 @@ class SettingsActivity : Activity() {
         private const val STEP = 5
         private const val REQ_WALLPAPER = 2
         /** Shown while Home has given up on the stored video (two failed plays in a row). */
-        const val VIDEO_DISABLED = "Video couldn't be played — choose another wallpaper"
+        val VIDEO_DISABLED = R.string.wp_video_play_failed
         /** Draws the video wallpaper with a SurfaceView (Prefs.smootherVideo). */
-        const val SMOOTHER_VIDEO = "Smoother video (uses less power)"
-        const val HOME_OPTIONS_ROW = "Home screen options"
-        const val HOME_OPTIONS_SUB = "Pages, gestures, dock, app list, lock"
-        const val PERSONAL_ROW = "Personal"
-        const val PERSONAL_SUB = "Greeting, quotes, timer, idle clock, valet mode"
-        const val STYLE_ROW = "Style"
-        const val STYLE_SUB = "Card corners, glow, shadow, fonts, icons, day and night"
-        const val HIJRI_SWITCH = "Hijri date on the clock"
-        const val HIJRI_ADJUST = "Hijri date adjustment"
-        const val HIJRI_CAPTION = "Use this if the date differs from Jordan's official calendar."
+        val SMOOTHER_VIDEO = R.string.set_smoother_video_sub
+        val HOME_OPTIONS_ROW = R.string.set_options_row
+        val HOME_OPTIONS_SUB = R.string.set_options_sub
+        val PERSONAL_ROW = R.string.set_personal_row
+        val PERSONAL_SUB = R.string.set_personal_sub
+        val STYLE_ROW = R.string.set_style_row
+        val STYLE_SUB = R.string.set_style_sub
+        val HIJRI_SWITCH = R.string.set_hijri_show
+        val HIJRI_ADJUST = R.string.set_hijri_adjust
+        val HIJRI_CAPTION = R.string.set_hijri_caption
+        const val ADB_GRANT_STORAGE = "adb shell pm grant app.songhome.launcher android.permission.READ_EXTERNAL_STORAGE"
         const val ADB_SET_HOME = "cmd package set-home-activity app.songhome.launcher/.HomeAlias"
         const val ADB_MUSIC = "cmd notification allow_listener app.songhome.launcher/app.songhome.launcher.media.MediaListenerService"
-        const val HOME_HINT = "If BYD blocks the home screen list: tap Use Song Home, then run this in Remote ADB Shell (on a computer, put adb shell in front):"
-        const val MUSIC_HINT = "If BYD blocks this screen, run this in Remote ADB Shell (on a computer, put adb shell in front):"
-        const val COPIED = "Copied"
-        const val COPY_FAILED = "Couldn't copy. Type the command shown."
+        val HOME_HINT = R.string.set_home_hint_adb
+        val MUSIC_HINT = R.string.set_music_hint_adb
+        val COPIED = R.string.copied
+        val COPY_FAILED = R.string.copy_failed
         private val PROBLEM = 0xFFFF5A5F.toInt()
 
         /** Writes the clipboard (runs off the main thread). Test seam. */
         @Volatile
         var clipboardWriter: (Context, String) -> Unit = { c, text ->
             c.getSystemService(ClipboardManager::class.java)!!
-                .setPrimaryClip(ClipData.newPlainText("Song Home command", text))
+                .setPrimaryClip(ClipData.newPlainText(c.getString(R.string.clip_label), text))
         }
 
         /** Package of the activity HOME currently resolves to (null if none). Test seam. */

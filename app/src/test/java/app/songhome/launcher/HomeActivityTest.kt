@@ -1112,7 +1112,7 @@ abstract class HomeActivityTestBase {
         assertTrue(a.safeMode)
         val card = a.findViewById<CardGridView>(R.id.card_area).viewFor("w") as WidgetCardView
         assertNull(card.hostView)
-        assertEquals(Widgets.WIDGETS_PAUSED, card.message.text.toString())
+        assertEquals(app.getString(Widgets.WIDGETS_PAUSED), card.message.text.toString())
         assertTrue(fake.created.isEmpty())
     }
 

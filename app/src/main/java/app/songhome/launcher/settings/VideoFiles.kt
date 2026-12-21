@@ -1,5 +1,7 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.R
+import androidx.annotation.StringRes
 import android.content.Context
 import android.media.MediaCodecList
 import android.media.MediaExtractor
@@ -106,17 +108,17 @@ object SystemDecoderSupport : DecoderSupport {
 
 sealed class VideoCheck {
     object Ok : VideoCheck()
-    data class Rejected(val reason: String) : VideoCheck()
+    data class Rejected(@StringRes val reason: Int) : VideoCheck()
 }
 
 /** The limits a video wallpaper must meet on the head unit. The first failing rule gives the reason. */
 object VideoRules {
-    const val UNREADABLE = "This video can't be read."
-    const val TOO_LARGE = "Video is larger than 1920×1080."
-    const val TOO_FAST = "Video is faster than 30 fps."
-    const val FILE_TOO_BIG = "Video file is larger than 200 MB."
-    const val TOO_SHORT = "Video is shorter than 1 second."
-    const val UNSUPPORTED = "This head unit can't play this video format."
+    val UNREADABLE = R.string.video_unreadable
+    val TOO_LARGE = R.string.video_too_large
+    val TOO_FAST = R.string.video_too_fast
+    val FILE_TOO_BIG = R.string.video_file_too_big
+    val TOO_SHORT = R.string.video_too_short
+    val UNSUPPORTED = R.string.video_unsupported
 
     const val MAX_BYTES = 200L * 1024 * 1024
     const val MIN_DURATION_MS = 1000L
@@ -143,8 +145,8 @@ object VideoRules {
     }
 }
 
-/** A video that does not meet [VideoRules]; [message] is the user-visible reason. */
-class VideoRejectedException(reason: String) : Exception(reason)
+/** A video that does not meet [VideoRules]; [reason] is the string resource of the user-visible reason. */
+class VideoRejectedException(@StringRes val reason: Int) : Exception("video rejected: $reason")
 
 /** Validates and installs MP4 wallpapers. All of it is disk work: never on the main thread. */
 object VideoFiles {

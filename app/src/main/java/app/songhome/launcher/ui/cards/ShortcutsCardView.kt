@@ -1,5 +1,7 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
+import app.songhome.launcher.util.Lang
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -32,7 +34,7 @@ class ShortcutsCardView(
 ) : CardView(ctx) {
 
     val hint = TextView(ctx).apply {
-        text = HINT
+        text = ctx.getString(HINT)
         typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
@@ -147,8 +149,8 @@ class ShortcutsCardView(
         if (hidden != shownHidden) {
             // setText during measure requests another layout pass; only do it when the count changes.
             shownHidden = hidden
-            more.text = "+$hidden"
-            more.contentDescription = "$hidden more apps"
+            more.text = "+" + Lang.number(context, hidden)
+            more.contentDescription = context.getString(R.string.shortcuts_more, hidden)
         }
         more.visibility = if (hidden > 0) View.VISIBLE else View.INVISIBLE
         more.measureExactly(cellW, cellH)
@@ -172,7 +174,7 @@ class ShortcutsCardView(
     }
 
     companion object {
-        const val HINT = "Long-press to add apps"
+        val HINT = R.string.long_press_add_apps
         private const val EDIT_ALPHA = 0.3f
     }
 }

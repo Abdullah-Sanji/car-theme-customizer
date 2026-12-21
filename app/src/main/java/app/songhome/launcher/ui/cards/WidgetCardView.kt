@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.appwidget.AppWidgetHostView
 import android.content.Context
@@ -71,7 +72,7 @@ class WidgetCardView(
             StartupState.NORMAL -> if (hostView == null && !loading && isAttachedToWindow) host()
             StartupState.SAFE_MODE -> {
                 dropHost()
-                show(Widgets.WIDGETS_PAUSED)
+                show(context.getString(Widgets.WIDGETS_PAUSED))
             }
             StartupState.PENDING -> {
                 dropHost()
@@ -94,18 +95,18 @@ class WidgetCardView(
 
     private fun host() {
         val id = card.widgetId
-        if (id == 0) return show(Widgets.WIDGET_UNAVAILABLE)
+        if (id == 0) return show(context.getString(Widgets.WIDGET_UNAVAILABLE))
         val gen = ++generation
         loading = true
         show(null)
-        Background.run(onError = { if (gen == generation) { loading = false; show(Widgets.WIDGET_UNAVAILABLE) } }) {
+        Background.run(onError = { if (gen == generation) { loading = false; show(context.getString(Widgets.WIDGET_UNAVAILABLE)) } }) {
             val info = backend.info(id)
             Background.post {
                 if (gen != generation) return@post
                 loading = false
                 if (!isAttachedToWindow || state != StartupState.NORMAL) return@post
-                if (info == null) return@post show(Widgets.WIDGET_UNAVAILABLE)
-                val v = backend.createView(context, id, info) ?: return@post show(Widgets.WIDGET_ERROR)
+                if (info == null) return@post show(context.getString(Widgets.WIDGET_UNAVAILABLE))
+                val v = backend.createView(context, id, info) ?: return@post show(context.getString(Widgets.WIDGET_ERROR))
                 hostView = v
                 addView(v, 0)
                 show(null)

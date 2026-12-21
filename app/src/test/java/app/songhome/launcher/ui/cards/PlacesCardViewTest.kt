@@ -50,9 +50,9 @@ class PlacesCardViewTest {
     @Test fun emptyShowsHint() {
         val v = card(emptyList())
         assertTrue(v.buttons.isEmpty())
-        assertEquals("No destinations yet. Long-press, then Edit places.", PlacesCardView.EMPTY)
+        assertEquals("No destinations yet. Long-press, then Edit places.", activity.getString(PlacesCardView.EMPTY))
         assertEquals(View.VISIBLE, v.hint.visibility)
-        assertEquals(PlacesCardView.EMPTY, v.hint.text.toString())
+        assertEquals(activity.getString(PlacesCardView.EMPTY), v.hint.text.toString())
     }
 
     @Test fun tapNavigates() {

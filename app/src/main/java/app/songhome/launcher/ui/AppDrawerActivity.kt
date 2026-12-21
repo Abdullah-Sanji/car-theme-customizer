@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.Configuration
@@ -80,12 +81,12 @@ class AppDrawerActivity : Activity() {
             setPadding(dpi(40), dpi(28), dpi(40), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = "All apps"
+            text = getString(R.string.dock_all_apps)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         search = EditText(this).apply {
-            hint = SEARCH_HINT
+            hint = getString(SEARCH_HINT)
             setHintTextColor(Palette.textSecondary)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -116,7 +117,7 @@ class AppDrawerActivity : Activity() {
             setOnItemLongClickListener { _, view, pos, _ -> onRowLongClick(view, this@AppDrawerActivity.adapter.getItem(pos)) }
         }
         emptyView = TextView(this).apply {
-            text = NO_APPS
+            text = getString(NO_APPS)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
@@ -174,7 +175,7 @@ class AppDrawerActivity : Activity() {
 
     private fun onRowLongClick(view: View?, row: Any): Boolean {
         if (lockedCheck() || app.songhome.launcher.settings.Lock.isLocked(this)) return false
-        val items = ArrayList<Pair<String, () -> Unit>>()
+        val items = ArrayList<Pair<Int, () -> Unit>>()
         when (row) {
             is Folder -> {
                 items.add(RENAME to { promptName(row.name) { name -> Folders.rename(row.id, name); persist() } })
@@ -201,7 +202,7 @@ class AppDrawerActivity : Activity() {
         showMenu(grid, listOf(REMOVE_FROM_FOLDER to { Folders.removeApp(folderId, component); persist() }))
     }
 
-    private fun showMenu(anchor: View, items: List<Pair<String, () -> Unit>>) {
+    private fun showMenu(anchor: View, items: List<Pair<Int, () -> Unit>>) {
         dismissMenu()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -212,7 +213,7 @@ class AppDrawerActivity : Activity() {
         popup.elevation = dp(8f)
         for ((label, action) in items) {
             content.addView(TextView(this).apply {
-                text = label
+                text = getString(label)
                 setTextColor(Palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                 gravity = Gravity.CENTER_VERTICAL
@@ -257,12 +258,12 @@ class AppDrawerActivity : Activity() {
 
     private fun chooseFolder(component: String) {
         val folders = Folders.current() ?: emptyList()
-        val names = folders.map { it.name } + NEW_FOLDER
+        val names = folders.map { it.name } + getString(NEW_FOLDER)
         showDialog(AlertDialog.Builder(this).setItems(names.toTypedArray()) { _, i ->
             if (i < folders.size) {
                 if (Folders.addApp(folders[i].id, component)) persist()
                 else Toast.makeText(this, FOLDER_FULL, Toast.LENGTH_SHORT).show()
-            } else promptName(Folders.DEFAULT_NAME) { name -> createFolder(component, name) }
+            } else promptName(getString(R.string.folder_default_name)) { name -> createFolder(component, name) }
         })
     }
 
@@ -285,17 +286,17 @@ class AppDrawerActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
         }
         showDialog(
-            AlertDialog.Builder(this).setTitle("Folder name").setView(input)
-                .setPositiveButton("OK") { _, _ -> done(input.text.toString()) }
-                .setNegativeButton("Cancel", null)
+            AlertDialog.Builder(this).setTitle(R.string.folder_name_title).setView(input)
+                .setPositiveButton(R.string.btn_ok) { _, _ -> done(input.text.toString()) }
+                .setNegativeButton(R.string.btn_cancel, null)
         )
     }
 
     private fun confirmDelete(f: Folder) {
         showDialog(
             AlertDialog.Builder(this).setMessage(DELETE_CONFIRM)
-                .setPositiveButton("Delete") { _, _ -> Folders.delete(f.id); persist() }
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton(R.string.btn_delete) { _, _ -> Folders.delete(f.id); persist() }
+                .setNegativeButton(R.string.btn_cancel, null)
         )
     }
 
@@ -351,17 +352,17 @@ class AppDrawerActivity : Activity() {
     }
 
     companion object {
-        const val SEARCH_HINT = "Search apps"
-        const val NO_APPS = "No apps found"
-        const val HIDE = "Hide from list"
-        const val ADD_TO_FOLDER = "Add to folder…"
-        const val REMOVE_FROM_FOLDER = "Remove from folder"
-        const val NEW_FOLDER = "New folder…"
-        const val RENAME = "Rename"
-        const val DELETE_FOLDER = "Delete folder"
-        const val DELETE_CONFIRM = "Delete this folder? Its apps go back to the list."
-        const val FOLDER_FULL = "That folder is full"
-        const val TOO_MANY_FOLDERS = "Too many folders"
+        val SEARCH_HINT = R.string.applist_search
+        val NO_APPS = R.string.applist_none
+        val HIDE = R.string.applist_hide
+        val ADD_TO_FOLDER = R.string.applist_add_folder
+        val REMOVE_FROM_FOLDER = R.string.applist_remove_folder
+        val NEW_FOLDER = R.string.applist_new_folder
+        val RENAME = R.string.folder_rename
+        val DELETE_FOLDER = R.string.folder_delete
+        val DELETE_CONFIRM = R.string.folder_delete_confirm
+        val FOLDER_FULL = R.string.folder_full
+        val TOO_MANY_FOLDERS = R.string.folder_too_many
 
         fun columnsFor(orientation: Int) = if (orientation == Configuration.ORIENTATION_PORTRAIT) 4 else 6
 

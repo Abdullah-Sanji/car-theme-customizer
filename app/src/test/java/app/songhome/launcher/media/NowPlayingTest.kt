@@ -101,12 +101,13 @@ class NowPlayingTest {
     @Test fun nullMetadataIsNothingPlaying() {
         started(FakeSessions(listOf(FakeHandle("a", null, state(PlaybackState.STATE_PLAYING)))))
         val t = seen.last() as NowPlayingState.Track
-        assertEquals(listOf("Nothing playing", "", null, true), listOf(t.title, t.artist, t.art, t.playing))
+        // the state carries a blank title; the music card shows R.string.music_nothing_playing
+        assertEquals(listOf("", "", null, true), listOf(t.title, t.artist, t.art, t.playing))
     }
 
-    @Test fun blankTitleShowsNothingPlaying() {
+    @Test fun blankTitleIsPublishedBlank() {
         started(FakeSessions(listOf(FakeHandle("a", meta("  "), state(PlaybackState.STATE_PLAYING)))))
-        assertEquals("Nothing playing", (seen.last() as NowPlayingState.Track).title)
+        assertEquals("", (seen.last() as NowPlayingState.Track).title)
     }
 
     @Test fun stateOnlyCallbacksDoNotRefetchMetadata() {

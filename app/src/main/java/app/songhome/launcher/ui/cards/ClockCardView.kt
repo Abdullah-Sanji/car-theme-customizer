@@ -20,6 +20,7 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.fitTextSize
+import app.songhome.launcher.util.Lang
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Calendar
@@ -103,14 +104,22 @@ class ClockCardView(
         update()
     }
 
+    private var loc: Locale = Locale.getDefault()
+
+    /** Formats [pattern] for the app locale (weekday/month/AM-PM names), with Arabic-Indic digits only if chosen. */
+    private fun fmt(zdt: java.time.ZonedDateTime, pattern: String): String =
+        Lang.digits(context, java.time.format.DateTimeFormatter.ofPattern(pattern, loc).format(zdt))
+
     fun update() {
+        loc = Lang.locale(context)
+        val zdt = Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault())
         val cal = Calendar.getInstance().apply { timeInMillis = now() }
         val is24 = DateFormat.is24HourFormat(context)
         val t = if (is24) {
-            SpannableString(DateFormat.format("HH:mm", cal).toString())
+            SpannableString(fmt(zdt, "HH:mm"))
         } else {
-            val main = DateFormat.format("h:mm", cal).toString()
-            val ampm = DateFormat.format("a", cal).toString()
+            val main = fmt(zdt, "h:mm")
+            val ampm = fmt(zdt, "a")
             SpannableString("$main $ampm").apply {
                 setSpan(RelativeSizeSpan(0.3f), main.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
@@ -122,9 +131,9 @@ class ClockCardView(
                 dial.contentDescription = t.toString()
             }
             ClockFace.FLIP -> {
-                val m = DateFormat.format("mm", cal).toString()
-                if (is24) flip.setTime(DateFormat.format("HH", cal).toString(), m, null, true)
-                else flip.setTime(DateFormat.format("h", cal).toString(), m, DateFormat.format("a", cal).toString(), true)
+                val m = fmt(zdt, "mm")
+                if (is24) flip.setTime(fmt(zdt, "HH"), m, null, true)
+                else flip.setTime(fmt(zdt, "h"), m, fmt(zdt, "a"), true)
                 flip.contentDescription = t.toString()
             }
             ClockFace.DIGITAL -> {}
@@ -133,11 +142,11 @@ class ClockCardView(
             val z = ClockZones.line(it, now(), is24)
             if (zoneView.text.toString() != z) zoneView.text = z
         }
-        val pattern = DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM")
-        val d = DateFormat.format(pattern, cal).toString()
+        val pattern = DateFormat.getBestDateTimePattern(loc, "EEEEdMMMM")
+        val d = fmt(zdt, pattern)
         if (dateView.text.toString() != d) dateView.text = d
         val h = Hijri.of(Instant.ofEpochMilli(now()).atZone(ZoneId.systemDefault()).toLocalDate(), hijriSetting.adjust)
-            ?.let(Hijri::format)
+            ?.let { Hijri.format(context, it) }
         hijriText = h
         if (h != null && hijriView.text.toString() != h) hijriView.text = h
     }

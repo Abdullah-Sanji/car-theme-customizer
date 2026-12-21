@@ -9,7 +9,7 @@ import app.songhome.launcher.SettingsActivity
 object CopyText {
     fun copy(activity: Activity, text: String) {
         val ctx = activity.applicationContext
-        fun toast(s: String) = Toast.makeText(activity, s, Toast.LENGTH_SHORT).show()
+        fun toast(s: Int) = Toast.makeText(activity, s, Toast.LENGTH_SHORT).show()
         Background.run(onError = { if (!activity.isDestroyed) toast(SettingsActivity.COPY_FAILED) }) {
             SettingsActivity.clipboardWriter(ctx, text)
             Background.post { if (!activity.isDestroyed) toast(SettingsActivity.COPIED) }

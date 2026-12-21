@@ -1,5 +1,7 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.util.Lang
+import app.songhome.launcher.R
 import android.app.Activity
 import android.os.Bundle
 import android.view.View
@@ -47,14 +49,14 @@ class WallpaperPickerActivity : Activity() {
             setPadding(dpi(40), dpi(24), dpi(40), dpi(16))
         }
         title = TextView(this).apply {
-            text = if (pick) TITLE_PICK else if (night) TITLE_NIGHT else TITLE
+            text = getString(if (pick) TITLE_PICK else if (night) TITLE_NIGHT else TITLE)
             setTextColor(Palette.textPrimary)
             textSize = 28f
         }
         root.addView(title)
         adapter.night = night
         status = TextView(this).apply {
-            text = "Looking for pictures…"
+            text = getString(R.string.wp_looking)
             setTextColor(Palette.textSecondary)
             textSize = 18f
             setPadding(0, dpi(12), 0, dpi(12))
@@ -71,7 +73,7 @@ class WallpaperPickerActivity : Activity() {
         setContentView(root)
 
         val finder = WallpaperFiles.factory()
-        Background.run(onError = { if (!isDestroyed) status.text = "Could not read the pictures" }) {
+        Background.run(onError = { if (!isDestroyed) status.text = getString(R.string.wp_read_failed) }) {
             val files = finder.list().let { all -> if (night) all.filter { !VideoFiles.isVideo(it) } else all }
             Background.post {
                 if (isDestroyed) return@post
@@ -84,12 +86,10 @@ class WallpaperPickerActivity : Activity() {
     private fun showRootStatus() {
         val files = adapter.files
         status.text = when {
-            files.isEmpty() -> "No pictures found. Put .jpg, .png, .webp" + (if (night) "" else " or .mp4") +
-                " files on a USB drive (top level or one folder down) " +
-                "or in the Pictures folder. If you have, check the storage permission in Settings."
-            pick -> "Tap a picture to use it."
-            night -> "Tap a picture to use it at night."
-            else -> "Tap a picture or video to use it."
+            files.isEmpty() -> getString(if (night) R.string.wp_none_found_pictures else R.string.wp_none_found)
+            pick -> getString(R.string.wp_tap_picture)
+            night -> getString(R.string.wp_tap_night)
+            else -> getString(R.string.wp_tap_to_use)
         }
     }
 
@@ -108,15 +108,15 @@ class WallpaperPickerActivity : Activity() {
     private fun openFolders() {
         if (busy) return
         val finder = WallpaperFiles.factory()
-        title.text = TITLE_FOLDER
-        status.text = "Looking for folders…"
+        title.text = getString(TITLE_FOLDER)
+        status.text = getString(R.string.wp_looking_folders)
         adapter.setFolders(emptyList())
-        Background.run(onError = { if (!isDestroyed) status.text = "Could not read the folders" }) {
+        Background.run(onError = { if (!isDestroyed) status.text = getString(R.string.wp_folders_read_failed) }) {
             val found = finder.folders()
             Background.post {
                 if (isDestroyed || !adapter.showingFolders) return@post
                 adapter.setFolders(found)
-                status.text = if (found.isEmpty()) "No folder with at least two pictures found." else "Tap a folder to use its pictures as a slideshow."
+                status.text = getString(if (found.isEmpty()) R.string.wp_no_folders else R.string.wp_tap_folder)
             }
         }
     }
@@ -131,8 +131,7 @@ class WallpaperPickerActivity : Activity() {
             busy = false
             WallpaperFiles.endPick(choice)
             if (t !is WallpaperCancelledException && !isDestroyed) {
-                status.text = if (t is java.io.IOException && t.message == Slideshow.NO_USABLE) Slideshow.NO_USABLE
-                else "Could not use this folder. Choose another folder."
+                status.text = getString(if (t is java.io.IOException && t.message == Slideshow.NO_USABLE) R.string.slideshow_no_usable else R.string.wp_folder_failed)
             }
         }) {
             Slideshow.install(ctx, folder, choice) { done, total ->
@@ -142,13 +141,13 @@ class WallpaperPickerActivity : Activity() {
         }
     }
 
-    private fun progressText(done: Int, total: Int) = "Copying $done of $total…"
+    private fun progressText(done: Int, total: Int) = Lang.digits(this, getString(R.string.wp_copying_progress, done, total))
 
     /** Back in the folder list returns to the main list; Back there leaves (and cancels a copy in progress). */
     @Deprecated("Activity result API (androidx.activity) is not on the classpath")
     override fun onBackPressed() {
         if (adapter.showingFolders && !busy) {
-            title.text = TITLE
+            title.text = getString(TITLE)
             adapter.showRoot()
             showRootStatus()
         } else {
@@ -169,13 +168,13 @@ class WallpaperPickerActivity : Activity() {
         if (busy) return
         busy = true
         val choice = WallpaperFiles.beginNightPick()
-        status.text = "Copying ${file.name}…"
+        status.text = getString(R.string.wp_copying_file, file.name)
         val ctx = applicationContext
         WallpaperFiles.run(onError = { t ->
             busy = false
             WallpaperFiles.endNightPick(choice)
             if (t !is WallpaperCancelledException && !isDestroyed) {
-                status.text = "Could not use ${file.name} (not a picture, or too big). Choose another picture."
+                status.text = getString(R.string.wp_picture_failed, file.name)
             }
         }) {
             WallpaperFiles.installNight(ctx, file, choice)
@@ -214,13 +213,13 @@ class WallpaperPickerActivity : Activity() {
     }
 
     private fun choosePicture(file: File, choice: Int) {
-        status.text = "Copying ${file.name}…"
+        status.text = getString(R.string.wp_copying_file, file.name)
         val ctx = applicationContext
         WallpaperFiles.run(onError = { t ->
             busy = false
             WallpaperFiles.endPick(choice)
             if (t !is WallpaperCancelledException && !isDestroyed) {
-                status.text = "Could not use ${file.name} (not a picture, or too big). Choose another picture."
+                status.text = getString(R.string.wp_picture_failed, file.name)
             }
         }) {
             WallpaperFiles.install(ctx, file, choice)
@@ -233,14 +232,14 @@ class WallpaperPickerActivity : Activity() {
      * current wallpaper. The install records the wallpaper itself if this choice is still current.
      */
     private fun chooseVideo(file: File, choice: Int) {
-        status.text = "Checking video…"
+        status.text = getString(R.string.wp_checking_video)
         val ctx = applicationContext
         val probe = VideoFiles.defaultProbe
         val decoders = VideoFiles.defaultDecoders
         WallpaperFiles.run(onError = {
             busy = false
             WallpaperFiles.endPick(choice)
-            if (!isDestroyed) status.text = "Could not use ${file.name}. Choose another video."
+            if (!isDestroyed) status.text = getString(R.string.wp_video_failed, file.name)
         }) {
             val result = VideoFiles.install(ctx, file, probe, decoders, choice)
             Background.post {
@@ -251,7 +250,7 @@ class WallpaperPickerActivity : Activity() {
                     WallpaperFiles.endPick(choice)
                     val e = result.exceptionOrNull()
                     if (!isDestroyed && e !is WallpaperCancelledException) {
-                        status.text = if (e is VideoRejectedException) e.message else "Could not use ${file.name}. Choose another video."
+                        status.text = if (e is VideoRejectedException) getString(e.reason) else getString(R.string.wp_video_failed, file.name)
                     }
                 }
             }
@@ -304,26 +303,26 @@ class WallpaperPickerActivity : Activity() {
             val row = (convertView as? Row) ?: Row(ctx).apply { layoutParams = AbsListViewLP(ctx) }
             if (showingFolders) {
                 val (dir, n) = folders[position]
-                row.title.text = "${dir.name}\n${dir.parentFile?.path ?: ""} · $n pictures"
+                row.title.text = Lang.digits(ctx, ctx.getString(R.string.wp_folder_row, dir.name, dir.parentFile?.path ?: "", n))
                 row.videoTag.visibility = View.GONE
                 return row
             }
             if (!night && position < Scenes.IDS.size) {
                 val id = Scenes.IDS[position]
-                row.title.text = Scenes.LABELS[id]
-                row.videoTag.text = "Animated"
+                row.title.text = Scenes.LABELS[id]?.let { ctx.getString(it) }
+                row.videoTag.text = ctx.getString(R.string.scene_tag)
                 row.videoTag.visibility = View.VISIBLE
                 return row
             }
             if (!night && position < HEADER_ROWS) {
-                row.title.text = SLIDESHOW_ROW
-                row.videoTag.text = "Slideshow"
+                row.title.text = ctx.getString(SLIDESHOW_ROW)
+                row.videoTag.text = ctx.getString(R.string.wp_tag_slideshow)
                 row.videoTag.visibility = View.VISIBLE
                 return row
             }
             val f = files[position - header()]
             row.title.text = "${f.name}\n${f.parentFile?.path ?: ""}"
-            row.videoTag.text = "Video"
+            row.videoTag.text = ctx.getString(R.string.wp_video_tag)
             row.videoTag.visibility = if (VideoFiles.isVideo(f)) View.VISIBLE else View.GONE
             return row
         }
@@ -335,7 +334,7 @@ class WallpaperPickerActivity : Activity() {
                 textSize = 20f
             }
             val videoTag = TextView(ctx).apply {
-                text = "Video"
+                text = ctx.getString(R.string.wp_video_tag)
                 setTextColor(Palette.textPrimary)
                 textSize = 14f
                 setPadding(ctx.dpi(12), ctx.dpi(4), ctx.dpi(12), ctx.dpi(4))
@@ -365,10 +364,10 @@ class WallpaperPickerActivity : Activity() {
         /** Pictures only; tapping one returns its path in [EXTRA_PICKED_PATH] and installs nothing. */
         const val TARGET_PICK = "pickPicture"
         const val EXTRA_PICKED_PATH = "app.songhome.launcher.extra.PICKED_PATH"
-        const val TITLE_PICK = "Choose a picture"
-        const val TITLE = "Choose wallpaper"
-        const val TITLE_NIGHT = "Choose night picture"
-        const val TITLE_FOLDER = "Choose a folder"
-        const val SLIDESHOW_ROW = "Slideshow from a folder…"
+        val TITLE_PICK = R.string.wp_title_picture
+        val TITLE = R.string.set_choose_wallpaper
+        val TITLE_NIGHT = R.string.wp_title_night
+        val TITLE_FOLDER = R.string.wp_title_folder
+        val SLIDESHOW_ROW = R.string.wp_slideshow_row
     }
 }

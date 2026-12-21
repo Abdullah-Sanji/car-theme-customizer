@@ -72,7 +72,18 @@ class VideoFilesTest {
         f
     }
 
-    private fun rejected(reason: String) = VideoCheck.Rejected(reason)
+    private val Throwable?.reasonText: String?
+        get() = (this as? VideoRejectedException)?.reason?.let {
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(it)
+        }
+
+    private fun rejected(text: String): VideoCheck.Rejected {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val id = listOf(
+            VideoRules.UNREADABLE, VideoRules.TOO_LARGE, VideoRules.TOO_FAST, VideoRules.FILE_TOO_BIG, VideoRules.TOO_SHORT, VideoRules.UNSUPPORTED,
+        ).first { ctx.getString(it) == text }
+        return VideoCheck.Rejected(id)
+    }
 
     @Test fun acceptsValid1080p30() {
         assertEquals(VideoCheck.Ok, VideoRules.check(info(), allDecoders))
@@ -132,15 +143,15 @@ class VideoFilesTest {
         assertEquals(rejected(unreadable), VideoRules.check(info(w = 0, h = 0), allDecoders))
         // Passes the magic check but the probe cannot read it.
         val truncated = mp4("cut.mp4")
-        assertEquals(unreadable, io { VideoFiles.install(app, truncated, probeOf(null), allDecoders) }.exceptionOrNull()?.message)
+        assertEquals(unreadable, io { VideoFiles.install(app, truncated, probeOf(null), allDecoders) }.exceptionOrNull().reasonText)
         // Not even an MP4 container: rejected before probing.
         val junk = io { File(tmp.root, "junk.mp4").apply { writeBytes(ByteArray(64) { (it * 7).toByte() }) } }
         var probed = false
         val r = io { VideoFiles.install(app, junk, VideoProbe { probed = true; info() }, allDecoders) }
-        assertEquals(unreadable, r.exceptionOrNull()?.message)
+        assertEquals(unreadable, r.exceptionOrNull().reasonText)
         assertFalse(probed)
         // Missing file.
-        assertEquals(unreadable, io { VideoFiles.install(app, File(tmp.root, "gone.mp4"), probeOf(info()), allDecoders) }.exceptionOrNull()?.message)
+        assertEquals(unreadable, io { VideoFiles.install(app, File(tmp.root, "gone.mp4"), probeOf(info()), allDecoders) }.exceptionOrNull().reasonText)
         assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }
 
@@ -164,7 +175,7 @@ class VideoFilesTest {
         val before = stored.readBytes()
         val big = mp4("big.mp4", "second")
         val r = io { VideoFiles.install(app, big, probeOf(info(w = 3840, h = 2160)), allDecoders) }
-        assertEquals("Video is larger than 1920×1080.", r.exceptionOrNull()?.message)
+        assertEquals("Video is larger than 1920×1080.", r.exceptionOrNull().reasonText)
         assertArrayEquals(before, stored.readBytes())
         assertEquals(listOf("wallpaper.mp4"), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }
@@ -239,7 +250,7 @@ class VideoFilesTest {
         }
         var probed = false
         val r = io { VideoFiles.install(app, big, VideoProbe { probed = true; info(size = 1000) }, allDecoders) }
-        assertEquals("Video file is larger than 200 MB.", r.exceptionOrNull()?.message)
+        assertEquals("Video file is larger than 200 MB.", r.exceptionOrNull().reasonText)
         assertFalse(probed)
         assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
         io { big.delete() }
@@ -291,7 +302,7 @@ class VideoFilesTest {
         val cut = file("cut.mp4", cat(ftyp(), moov, m.copyOf(m.size - 10)))
         var probed = false
         val r = io { VideoFiles.install(app, cut, VideoProbe { probed = true; info() }, allDecoders) }
-        assertEquals("This video can't be read.", r.exceptionOrNull()?.message)
+        assertEquals("This video can't be read.", r.exceptionOrNull().reasonText)
         assertFalse(probed)
         assertEquals(emptyList<String>(), filesDir.list()!!.filter { it.startsWith("wallpaper") })
     }

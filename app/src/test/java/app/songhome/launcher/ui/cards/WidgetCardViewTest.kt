@@ -63,7 +63,7 @@ class WidgetCardViewTest {
     @Test fun missingProviderShowsUnavailable() {
         val v = attached(StartupState.NORMAL)
         assertNull(v.hostView)
-        assertEquals(Widgets.WIDGET_UNAVAILABLE, v.message.text.toString())
+        assertEquals(activity.getString(Widgets.WIDGET_UNAVAILABLE), v.message.text.toString())
         assertEquals(View.VISIBLE, v.message.visibility)
         assertTrue(fake.created.isEmpty())
     }
@@ -73,14 +73,14 @@ class WidgetCardViewTest {
         fake.createViewResult = { null }
         val v = attached(StartupState.NORMAL)
         assertNull(v.hostView)
-        assertEquals(Widgets.WIDGET_ERROR, v.message.text.toString())
+        assertEquals(activity.getString(Widgets.WIDGET_ERROR), v.message.text.toString())
     }
 
     @Test fun safeModeShowsPausedAndCreatesNoView() {
         fake.infos[7] = FakeWidgetBackend.info(cn)
         val v = attached(StartupState.SAFE_MODE)
         assertNull(v.hostView)
-        assertEquals(Widgets.WIDGETS_PAUSED, v.message.text.toString())
+        assertEquals(activity.getString(Widgets.WIDGETS_PAUSED), v.message.text.toString())
         assertEquals(View.VISIBLE, v.message.visibility)
         assertTrue(fake.created.isEmpty())
     }
@@ -92,7 +92,7 @@ class WidgetCardViewTest {
         v.setState(StartupState.SAFE_MODE)
         assertNull(v.hostView)
         assertNull(host.parent)
-        assertEquals(Widgets.WIDGETS_PAUSED, v.message.text.toString())
+        assertEquals(activity.getString(Widgets.WIDGETS_PAUSED), v.message.text.toString())
     }
 
     @Test fun pendingShowsNothingThenNormalHosts() {
@@ -109,7 +109,7 @@ class WidgetCardViewTest {
 
     @Test fun reloadRecreatesTheHostView() {
         val v = attached(StartupState.NORMAL)
-        assertEquals(Widgets.WIDGET_UNAVAILABLE, v.message.text.toString())
+        assertEquals(activity.getString(Widgets.WIDGET_UNAVAILABLE), v.message.text.toString())
         fake.infos[7] = FakeWidgetBackend.info(cn) // the provider came back
         v.reload()
         TestSupport.idleMain()

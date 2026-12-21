@@ -1,5 +1,6 @@
 package app.songhome.launcher.widgets
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -43,12 +44,12 @@ class WidgetPickerActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = Widgets.PICKER_TITLE
+            text = getString(Widgets.PICKER_TITLE)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(TextView(this).apply {
-            text = "Cancel"
+            text = getString(R.string.btn_cancel)
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             setPadding(dpi(32), 0, dpi(32), 0)
@@ -68,7 +69,7 @@ class WidgetPickerActivity : Activity() {
         }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         empty = TextView(this).apply {
-            text = Widgets.NO_WIDGETS
+            text = getString(Widgets.NO_WIDGETS)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
@@ -105,7 +106,7 @@ class WidgetPickerActivity : Activity() {
         setPadding(dpi(16), dpi(8), dpi(16), dpi(8))
         background = ripple(dp(16f), roundRect(Palette.card, dp(16f)))
         isClickable = true
-        contentDescription = "${p.label}, ${p.appLabel}"
+        contentDescription = getString(R.string.widget_picker_row, p.label, p.appLabel)
         addView(ImageView(this@WidgetPickerActivity).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             p.preview?.let { setImageBitmap(it) }

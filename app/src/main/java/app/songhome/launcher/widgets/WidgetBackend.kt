@@ -1,5 +1,6 @@
 package app.songhome.launcher.widgets
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
@@ -60,19 +61,17 @@ object Widgets {
     const val MAX_WIDGETS = 4
 
     const val ADB_GRANT_BIND = "appwidget grantbind --package app.songhome.launcher"
-    const val BIND_TITLE = "Allow Song Home to show widgets"
-    const val BIND_HINT = "Android must allow Song Home to show widgets. Tap Ask Android; if BYD blocks it, run this once in " +
-        "Remote ADB Shell (on a computer, put adb shell in front), then add the widget again:"
-    const val WIDGET_FAILED = "This widget couldn't be added"
-    const val MAX_WIDGETS_MSG = "Up to 4 widgets — remove one first"
-    const val WIDGET_UNAVAILABLE = "Widget unavailable — remove it in edit mode"
-    const val WIDGETS_PAUSED = "Widgets are paused in safe mode"
-    const val WIDGET_ERROR = "This widget can't be shown"
-    const val PICKER_TITLE = "Choose a widget"
-    const val NO_WIDGETS = "No widgets found"
-    const val SETTINGS_TITLE = "Widgets"
-    const val SETTINGS_CAPTION = "If adding a widget asks for permission and BYD blocks it, run this once in Remote ADB Shell " +
-        "(on a computer, put adb shell in front):"
+    val BIND_TITLE = R.string.widget_bind_title
+    val BIND_HINT = R.string.widget_bind_hint
+    val WIDGET_FAILED = R.string.widget_failed
+    val MAX_WIDGETS_MSG = R.string.widget_max
+    val WIDGET_UNAVAILABLE = R.string.widget_unavailable
+    val WIDGETS_PAUSED = R.string.widget_paused
+    val WIDGET_ERROR = R.string.widget_error
+    val PICKER_TITLE = R.string.widget_picker_title
+    val NO_WIDGETS = R.string.widget_picker_empty
+    val SETTINGS_TITLE = R.string.set_widgets
+    val SETTINGS_CAPTION = R.string.set_widgets_caption
 
     /** Test seam; [get] creates the system backend on first use. Tests restore it with [resetForTest]. */
     @Volatile

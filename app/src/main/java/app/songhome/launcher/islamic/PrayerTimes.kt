@@ -1,5 +1,7 @@
 package app.songhome.launcher.islamic
 
+import androidx.annotation.StringRes
+import app.songhome.launcher.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -20,8 +22,9 @@ object Cities {
     val AMMAN = City("Amman", 31.9539, 35.9106, 180)
 }
 
-enum class Prayer(val label: String) {
-    FAJR("Fajr"), SUNRISE("Sunrise"), DHUHR("Dhuhr"), ASR("Asr"), MAGHRIB("Maghrib"), ISHA("Isha")
+enum class Prayer(@StringRes val label: Int) {
+    FAJR(R.string.prayer_fajr), SUNRISE(R.string.prayer_sunrise), DHUHR(R.string.prayer_dhuhr), ASR(R.string.prayer_asr),
+    MAGHRIB(R.string.prayer_maghrib), ISHA(R.string.prayer_isha)
 }
 
 data class Method(

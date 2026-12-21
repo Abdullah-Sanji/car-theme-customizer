@@ -10,6 +10,7 @@ import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.View
 import android.widget.TextView
+import app.songhome.launcher.R
 import app.songhome.launcher.islamic.Cities
 import app.songhome.launcher.islamic.City
 import app.songhome.launcher.islamic.DayTimes
@@ -21,6 +22,7 @@ import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.Style
 import app.songhome.launcher.ui.dp
 import app.songhome.launcher.ui.fitTextSize
+import app.songhome.launcher.util.Lang
 import java.util.Date
 import kotlin.math.ceil
 
@@ -45,7 +47,7 @@ class PrayerCardView(
         includeFontPadding = false
     }
 
-    val header = label().apply { text = "Prayer times · ${city.name} · calculated" }
+    val header = label().apply { text = context.getString(R.string.prayer_header_calculated) }
     val nextView = label(Palette.textPrimary)
     val countdown = label()
     val rows: List<Pair<TextView, TextView>> = Prayer.values().map { label() to label(Palette.textPrimary) }
@@ -64,11 +66,11 @@ class PrayerCardView(
         addView(nextView)
         addView(countdown)
         for ((n, t) in rows) { addView(n); addView(t) }
-        rows.forEachIndexed { i, (n, _) -> n.text = Prayer.values()[i].label }
+        rows.forEachIndexed { i, (n, _) -> n.text = context.getString(Prayer.values()[i].label) }
         update()
     }
 
-    private fun timeText(ms: Long): String = DateFormat.getTimeFormat(context).format(Date(ms))
+    private fun timeText(ms: Long): String = Lang.digits(context, DateFormat.getTimeFormat(context).format(Date(ms)))
 
     fun update() {
         val nowMs = now()
@@ -77,8 +79,8 @@ class PrayerCardView(
         val (p, at) = PrayerTimes.next(nowMs, city, method)
         nextPrayer = p
         nextAt = at
-        val cd = countdownText(nowMs, at)
-        nextView.text = if (compact) "${p.label} ${timeText(at)} · $cd" else "${p.label} ${timeText(at)}"
+        val cd = countdownText(context, nowMs, at)
+        nextView.text = if (compact) "${context.getString(p.label)} ${timeText(at)} · $cd" else "${context.getString(p.label)} ${timeText(at)}"
         countdown.text = cd
         Prayer.values().forEachIndexed { i, pr ->
             val (n, t) = rows[i]
@@ -186,9 +188,12 @@ class PrayerCardView(
 
     companion object {
         /** "in 1 h 05 min" from 60 minutes up, else "in 7 min"; rounded up, at least 1 minute. */
-        fun countdownText(nowMs: Long, atMs: Long): String {
+        fun countdownText(ctx: Context, nowMs: Long, atMs: Long): String {
             val mins = maxOf(1, ceil((atMs - nowMs) / 60000.0).toInt())
-            return if (mins >= 60) "in %d h %02d min".format(java.util.Locale.ROOT, mins / 60, mins % 60) else "in %d min".format(java.util.Locale.ROOT, mins)
+            return Lang.digits(
+                ctx,
+                if (mins >= 60) ctx.getString(R.string.prayer_in_hm, mins / 60, mins % 60) else ctx.getString(R.string.prayer_in_m, mins)
+            )
         }
     }
 }

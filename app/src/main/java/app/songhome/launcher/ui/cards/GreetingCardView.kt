@@ -74,7 +74,7 @@ class GreetingCardView(
             Prefs.LINE_NONE -> null
             Prefs.LINE_PRAYER -> {
                 val (p, at) = PrayerTimes.next(now)
-                "Next prayer: ${p.label} ${DateFormat.getTimeFormat(context).format(Date(at))}"
+                "Next prayer: ${context.getString(p.label)} ${DateFormat.getTimeFormat(context).format(Date(at))}"
             }
             else -> DateFormat.getLongDateFormat(context).format(Date(now))
         }

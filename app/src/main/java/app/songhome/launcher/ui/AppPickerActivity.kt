@@ -86,18 +86,18 @@ class AppPickerActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = if (musicGroup) "Choose music apps" else if (multi) "Choose apps" else "Choose an app"
+            text = getString(if (musicGroup) R.string.picker_choose_music else if (multi) R.string.picker_choose_apps else R.string.picker_choose_app)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cancelButton = button("Cancel", filled = false).apply {
+        cancelButton = button(getString(R.string.btn_cancel), filled = false).apply {
             setOnClickListener {
                 setResult(RESULT_CANCELED)
                 finish()
             }
         }
         bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
-        saveButton = button("Save", filled = true).apply {
+        saveButton = button(getString(R.string.btn_save), filled = true).apply {
             isEnabled = false // until the app list is loaded
             alpha = 0.5f
             setOnClickListener { if (loaded) finishWith(chosen + kept) }
@@ -117,7 +117,7 @@ class AppPickerActivity : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         errorView = TextView(this).apply {
-            text = LOAD_ERROR
+            text = getString(LOAD_ERROR)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
             gravity = Gravity.CENTER
@@ -184,7 +184,7 @@ class AppPickerActivity : Activity() {
         if (!multi) return finishWith(listOf(c))
         if (!chosen.remove(c)) {
             if (limit > 0 && chosen.size >= limit) {
-                android.widget.Toast.makeText(this, "Up to $limit apps", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, getString(R.string.picker_limit, limit), android.widget.Toast.LENGTH_SHORT).show()
                 return
             }
             chosen.add(c)
@@ -257,18 +257,18 @@ class AppPickerActivity : Activity() {
         }
         override fun hasStableIds() = true
         override fun getViewTypeCount() = 2
-        override fun getItemViewType(position: Int) = if (rows[position] is String) 1 else 0
-        override fun isEnabled(position: Int) = rows[position] !is String
+        override fun getItemViewType(position: Int) = if (rows[position] is Int) 1 else 0
+        override fun isEnabled(position: Int) = rows[position] !is Int
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val item = rows[position]
-            if (item is String) {
+            if (item is Int) {
                 return (convertView as? TextView) ?: TextView(parent.context).apply {
                     setTextColor(Palette.textSecondary)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
                     setPadding(dpi(16), dpi(16), dpi(16), dpi(4))
                     layoutParams = AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(56))
-                }.also { it.text = item }
+                }.also { it.text = parent.context.getString(item) }
             }
             val row = (convertView as? Row) ?: Row(parent)
             val entry = if (item is Folder) AppEntry(Folders.ref(item.id), item.name) else item as AppEntry
@@ -314,7 +314,7 @@ class AppPickerActivity : Activity() {
             label.text = e.label
             check.visibility = if (multi) View.VISIBLE else View.GONE
             check.isChecked = checked
-            contentDescription = if (multi) "${e.label}, ${if (checked) "selected" else "not selected"}" else e.label
+            contentDescription = if (multi) context.getString(if (checked) R.string.picker_row_selected else R.string.picker_row_not_selected, e.label) else e.label
             val px = dpi(72) // same key as the home screen tiles, so the icon cache is shared
             val t = Any()
             token = t
@@ -335,11 +335,11 @@ class AppPickerActivity : Activity() {
         const val EXTRA_GROUP_MUSIC = "app.songhome.launcher.extra.GROUP_MUSIC"
         /** More than 0: the most apps that can be checked. */
         const val EXTRA_LIMIT = "app.songhome.launcher.extra.LIMIT"
-        const val MUSIC_APPS = "Music apps"
-        const val ALL_APPS = "All apps"
+        val MUSIC_APPS = R.string.picker_group_music
+        val ALL_APPS = R.string.dock_all_apps
         private const val STATE_SELECTED = "selected"
         private const val STATE_KEPT = "kept"
-        const val FOLDERS = "Folders"
-        const val LOAD_ERROR = "Couldn't load apps — try again"
+        val FOLDERS = R.string.picker_group_folders
+        val LOAD_ERROR = R.string.apps_load_failed
     }
 }
