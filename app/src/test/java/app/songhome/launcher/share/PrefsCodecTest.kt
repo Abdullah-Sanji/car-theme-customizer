@@ -34,7 +34,7 @@ class PrefsCodecTest {
     )
     private val never = setOf(
         "wallpaperPath", "wallpaperIsVideo", "nightWallpaperPath", "lockPinHash", "lockPinSalt", "layoutLocked", "valetOn",
-        "timers", "videoFailures", "videoDisabled", "videoDeaths", "firstRunDone",
+        "timers", "videoFailures", "videoDisabled", "videoDeaths", "firstRunDone", "homeButtonRedirect",
     )
 
     @Before fun setUp() {
@@ -53,6 +53,12 @@ class PrefsCodecTest {
         assertEquals(backupOnly, PrefsCodec.KEYS.filter { it.scope == Scope.BACKUP }.map { it.name }.toSet())
         assertEquals(never, PrefsCodec.KEYS.filter { it.scope == Scope.NEVER }.map { it.name }.toSet())
         assertEquals(PrefsCodec.KEYS.size, PrefsCodec.KEYS.map { it.name }.toSet().size)
+    }
+
+    @Test fun homeButtonRedirectNotInThemeOrBackup() {
+        sp.edit().putBoolean("homeButtonRedirect", true).apply()
+        for (scope in listOf(Scope.THEME, Scope.BACKUP)) assertFalse(PrefsCodec.export(sp, scope).containsKey("homeButtonRedirect"))
+        assertFalse(PrefsCodec.keyNames(Scope.BACKUP).contains("homeButtonRedirect"))
     }
 
     @Test fun neverKeysNeverExported() {

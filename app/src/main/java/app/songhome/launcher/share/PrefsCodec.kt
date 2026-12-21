@@ -96,6 +96,7 @@ object PrefsCodec {
         Key("videoDisabled", Type.BOOL, Scope.NEVER, never()),
         Key("videoDeaths", Type.INT, Scope.NEVER, never()),
         Key("firstRunDone", Type.BOOL, Scope.NEVER, never()),
+        Key("homeButtonRedirect", Type.BOOL, Scope.NEVER, never()),
     )
 
     private fun carries(file: Scope, key: Scope): Boolean = when (file) {

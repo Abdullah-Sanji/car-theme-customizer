@@ -270,6 +270,11 @@ class Prefs private constructor(
             changed()
         }
 
+    /** Opt-in Home-button redirect. Not a look change: plain write, [version] is not bumped. */
+    var homeButtonRedirect: Boolean
+        get() = sp.safeBoolean(KEY_HOME_BUTTON_REDIRECT, false)
+        set(v) { sp.edit().putBoolean(KEY_HOME_BUTTON_REDIRECT, v).apply() }
+
     /** Days added to the calculated Hijri date, -1..1 (default 0); clamped on read and write. */
     var hijriAdjust: Int
         get() = sp.safeInt(KEY_HIJRI_ADJUST, 0).coerceIn(-1, 1)
@@ -438,6 +443,7 @@ class Prefs private constructor(
         private const val KEY_SMOOTHER_VIDEO = "smootherVideo"
         private const val KEY_ACCENT = "accent"
         private const val KEY_TRANSPARENCY = "cardTransparency"
+        private const val KEY_HOME_BUTTON_REDIRECT = "homeButtonRedirect"
         const val DEFAULT_TRANSPARENCY = 25
         const val MAX_TRANSPARENCY = 90
         private const val KEY_CARD_CORNER = "cardCorner"

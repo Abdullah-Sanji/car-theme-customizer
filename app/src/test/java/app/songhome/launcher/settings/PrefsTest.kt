@@ -100,6 +100,21 @@ class PrefsTest {
         assertEquals(0xFFFFB020.toInt(), Palette.accent)
     }
 
+    @Test fun homeButtonRedirectDefaultsOffAndPersists() {
+        val p = io { Prefs.load(app) }
+        assertFalse(p.homeButtonRedirect)
+        p.homeButtonRedirect = true
+        assertTrue(p.homeButtonRedirect)
+        assertTrue(app.getSharedPreferences(Prefs.NAME, 0).getBoolean("homeButtonRedirect", false))
+    }
+
+    @Test fun homeButtonRedirectDoesNotBumpVersion() {
+        val p = io { Prefs.load(app) }
+        val v = Prefs.version
+        p.homeButtonRedirect = true
+        assertEquals(v, Prefs.version)
+    }
+
     @Test fun versionCountsWallpaperAndAccentChanges() {
         val p = io { Prefs.load(app) }
         val v = Prefs.version

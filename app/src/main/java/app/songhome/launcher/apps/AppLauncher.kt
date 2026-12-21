@@ -27,6 +27,7 @@ object AppLauncher {
     fun start(ctx: Context, intent: Intent?): Boolean {
         try {
             if (intent != null) {
+                app.songhome.launcher.home.HomeButtonGate.noteIfOtherHome(intent)
                 ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return true
             }

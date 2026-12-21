@@ -95,6 +95,7 @@ object TestSupport {
         app.songhome.launcher.share.ShareSwap.resetForTest()
         app.songhome.launcher.share.ShareImport.resetForTest()
         app.songhome.launcher.share.ShareRecovery.resetForTest()
+        app.songhome.launcher.home.HomeButtonGate.resetForTest()
     }
 
     /** Writes folders.json as the app would (test setup; the folders load from it). */

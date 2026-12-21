@@ -239,6 +239,7 @@ class SettingsActivity : Activity() {
 
     private fun useByd() {
         val ctx = applicationContext
+        app.songhome.launcher.home.HomeButtonGate.policy.noteDeliberate(app.songhome.launcher.home.HomeButtonGate.clock())
         Background.runSwitch {
             HomeSwitch.handBackToByd(ctx, "chosen in settings")
             Background.post { if (!isDestroyed) { setHomeMessage(""); refreshHome() } }
