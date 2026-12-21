@@ -196,6 +196,24 @@ class QuoteCardViewTest {
         assertNotCut(attached("quran", 240, 120))
     }
 
+    @Test fun verseHeaderReadsVerseOfTheDay() {
+        now = noon(dayOf(94, 6))
+        assertEquals("Verse of the day", attached("quran", 900, 300).headerView.text.toString())
+        now = noon(dateOf(Quotes.ALL[0]))
+        assertEquals("Quote of the day", attached("all", 900, 300).headerView.text.toString())
+    }
+
+    @Test fun referenceWrapsOnNarrowCardWithoutClipping() {
+        now = noon(dayOf(3, 139))
+        val v = attached("quran", 200, 400)
+        assertTrue(v.shown.isQuran)
+        val l = v.byView.layout!!
+        assertEquals(0, l.getEllipsisCount(l.lineCount - 1))
+        assertTrue(v.byView.measuredHeight >= l.height)
+        assertNotCut(v)
+        StyleCheck.assertChildrenInside(v)
+    }
+
     @Test fun allSetCanShowVerses() {
         var d = LocalDate.of(2026, 12, 21)
         while (!Quotes.forDate(d, "all").isQuran) d = d.plusDays(1)

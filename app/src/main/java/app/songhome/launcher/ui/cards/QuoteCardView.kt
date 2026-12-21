@@ -106,7 +106,8 @@ class QuoteCardView(
         arabicView.text = shown.arabic
         textView.text = shown.text
         byView.text = if (shown.isQuran) reference(context, shown) else context.getString(R.string.quote_by, shown.by)
-        byView.maxLines = if (shown.isQuran) 2 else 1
+        headerView.text = context.getString(if (shown.isQuran) R.string.quote_header_verse else HEADER)
+        byView.maxLines = if (shown.isQuran) Int.MAX_VALUE else 1
         byView.ellipsize = if (shown.isQuran) null else TextUtils.TruncateAt.END
         val align = if (ar) View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_VIEW_START
         textView.textAlignment = align
@@ -141,7 +142,7 @@ class QuoteCardView(
     /** Does [v] fit this card whole at the verse minimum size, with its reference line below (header dropped if needed)? */
     private fun verseFits(v: Quote, w: Int, h: Int): Boolean {
         val gap = context.dp(4f).toInt()
-        val refH = minOf(TextFit.heightAt(reference(context, v), TextPaint(byView.paint), Style.sp(context, VERSE_REF_SP), w), 2 * TextFit.lineHeight(TextPaint(byView.paint), Style.sp(context, VERSE_REF_SP)))
+        val refH = TextFit.heightAt(reference(context, v), TextPaint(byView.paint), Style.sp(context, VERSE_REF_SP), w)
         val avail = h - refH - gap
         return TextFit.heightAt(v.arabic, TextPaint(arabicView.paint), Style.sp(context, VERSE_MIN_SP), w) <= avail
     }

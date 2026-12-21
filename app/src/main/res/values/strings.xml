@@ -437,6 +437,7 @@
     <string name="greet_name_suffix">, %1$s</string>
     <string name="greet_next_prayer">Next prayer: %1$s %2$s</string>
     <string name="quote_header">Quote of the day</string>
+    <string name="quote_header_verse">Verse of the day</string>
     <string name="quote_by">— %1$s</string>
     <string name="sources_empty">No music apps yet. Long-press, then Edit apps.</string>
     <string name="personal_title">Personal</string>

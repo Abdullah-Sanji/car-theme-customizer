@@ -808,7 +808,7 @@ abstract class HomeFlowTestBase {
             assertTrue(textsOf(viewOf(CardType.NOTE)!!).contains("Buy bread"))
             assertTrue(textsOf(viewOf(CardType.CONTACTS)!!).contains("Sami"))
             assertTrue(textsOf(viewOf(CardType.GREETING)!!).any { it.contains("Sami") })
-            assertTrue(textsOf(viewOf(CardType.QUOTE)!!).contains("Quote of the day"))
+            assertTrue(textsOf(viewOf(CardType.QUOTE)!!).let { it.contains("Quote of the day") || it.contains("Verse of the day") })
             assertTrue(viewOf(CardType.PHOTOS) is PhotoFrameCardView)
             assertTrue(textsOf(viewOf(CardType.SOURCES)!!).contains("Spotify"))
 

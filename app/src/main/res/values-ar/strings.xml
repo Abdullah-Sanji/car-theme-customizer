@@ -437,6 +437,7 @@
     <string name="greet_name_suffix">، %1$s</string>
     <string name="greet_next_prayer">الصلاة القادمة: %1$s %2$s</string>
     <string name="quote_header">حكمة اليوم</string>
+    <string name="quote_header_verse">آية اليوم</string>
     <string name="quote_by">— %1$s</string>
     <string name="sources_empty">لا توجد تطبيقات موسيقى بعد. اضغط مطولاً، ثم «تعديل التطبيقات».</string>
     <string name="personal_title">شخصي</string>

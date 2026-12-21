@@ -7,8 +7,8 @@ Checksum: `d3dd508a16520fef8321b9d0fa90192158a44cb23335df7907ce8cfdb87003f0  Son
 Install on the car the usual way: copy the file to a USB stick, in Remote ADB Shell run `cp /storage/*/SongHome-v0.8.1.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.8.1.apk`.
 
 ## What's new: Quran verses in the Quote of the day
-1. **Settings → Personal → Quote of the day → Quran verses** (آيات من القرآن الكريم). 31 short verses, Arabic only, in the Android system font, right to left, full diacritics, with the reference below ("سورة <name> <sura>:<ayah>"; digits follow your digit setting). One verse per day, the same all day.
-2. A verse is always shown whole. It shrinks (down to about 14 sp) to fit the card; if it cannot fit even then, a shorter verse that fits is shown instead. Never cut.
+1. **Settings → Personal → Quote of the day → Quran verses** (آيات من القرآن الكريم). 31 verses, Arabic only, in the Android system font, right to left, full diacritics, with the reference below ("سورة <name> <sura>:<ayah>"; digits follow your digit setting). One verse per day, the same all day.
+2. A verse is always shown whole. It shrinks (down to about 14 sp) to fit the card; if it cannot fit even then, a shorter verse that fits is shown instead. Never cut. On a card too small for any verse, the card shows that day's Arabic proverb instead.
 3. **Note:** the **All** choice now also includes the verses, so after updating, a card set to All may show a verse on some days. Choose English or Arabic proverbs to avoid them.
 4. Settings → Personal shows the credit: "Quran text: Tanzil Project (tanzil.net)" (Arabic: "نص القرآن: مشروع تنزيل (tanzil.net)").
 
