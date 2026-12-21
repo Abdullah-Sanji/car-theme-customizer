@@ -2,7 +2,7 @@
 
 Package `app.songhome.launcher`, versionName 0.8.1, versionCode 10. Android 10 (minSdk 29, targetSdk 29). Signed with the same project key as v0.1 to v0.8 (certificate SHA-256 `a29b8d3c…12d5`), so it installs over v0.8 with `pm install -r` (or `adb install -r`), keeping all data.
 Build: `./gradlew clean testDebugUnitTest lintRelease assembleRelease && scripts/sign-release.sh` writes `dist/SongHome-v0.8.1.apk` and adds its line to `dist/SHA256SUMS.txt` (older lines kept).
-Checksum: `d3dd508a16520fef8321b9d0fa90192158a44cb23335df7907ce8cfdb87003f0  SongHome-v0.8.1.apk`
+Checksum: `a09cacc4a959ebf2ce7348b3325d639629aa9cef8a6d5f08a7bf69ebd4bce652  SongHome-v0.8.1.apk`
 
 Install on the car the usual way: copy the file to a USB stick, in Remote ADB Shell run `cp /storage/*/SongHome-v0.8.1.apk /data/local/tmp/` then `pm install -r /data/local/tmp/SongHome-v0.8.1.apk`.
 
