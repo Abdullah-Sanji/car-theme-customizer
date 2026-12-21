@@ -1,5 +1,7 @@
 # Song Home v0.6: install guide
 
+> Replaced by INSTALL-v0.7.md
+
 This guide replaces the v0.5 guide (and the v0.4, v0.3.1, v0.3, v0.2 and v0.1 guides before it). It keeps everything from v0.1 to v0.5 that is still true. Section 2 says what is new in v0.6.
 
 Song Home is a replacement home screen for the BYD Song Plus EV (DiLink 4).

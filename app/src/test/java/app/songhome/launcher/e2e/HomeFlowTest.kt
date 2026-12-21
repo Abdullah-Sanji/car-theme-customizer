@@ -68,6 +68,14 @@ import app.songhome.launcher.ui.DockView
 import app.songhome.launcher.ui.cards.ShortcutsCardView
 import app.songhome.launcher.settings.Lock
 import app.songhome.launcher.ui.AppDrawerActivity
+import app.songhome.launcher.note.NoteEditActivity
+import app.songhome.launcher.layout.Contact
+import app.songhome.launcher.people.ContactsEditActivity
+import app.songhome.launcher.photos.PhotoFrameEditActivity
+import app.songhome.launcher.ui.AppPickerActivity
+import app.songhome.launcher.ui.cards.PhotoFrameCardView
+import app.songhome.launcher.ui.cards.TimerCardView
+import app.songhome.launcher.timer.TimerState
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -716,6 +724,130 @@ abstract class HomeFlowTestBase {
             assertEquals(CardColors.resolve("navy", Palette.accent) and 0xFFFFFF, fillColor("music") and 0xFFFFFF)
         } finally {
             SceneView.resetForTest()
+        }
+    }
+
+    private fun textsOf(v: View): List<String> =
+        if (v is TextView) listOf(v.text.toString())
+        else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { textsOf(v.getChildAt(it)) } else emptyList()
+
+    private fun cardOf(type: CardType) = home.editController!!.layout!!.cards.first { it.type == type }
+    private fun viewOf(type: CardType) = grid.viewFor(cardOf(type).id)
+
+    private fun result(code: Int, intent: Intent) =
+        assertTrue(home.editController!!.onActivityResult(code, Activity.RESULT_OK, intent))
+
+    private fun findText(v: View, label: String): View? =
+        if (v is TextView && v.text.toString() == label) v
+        else if (v is android.view.ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { findText(v.getChildAt(it), label) } else null
+
+    /** v0.7: all seven personal cards added and edited on page 1, restored after a restart; timer, valet and idle clock. */
+    @Test fun personalFlow() {
+        if (orientation == Orientation.PORTRAIT) return
+        val frames = File(app.filesDir, "frames")
+        try {
+            TestSupport.installApp(app, "com.spotify.music", "com.spotify.music.Main", "Spotify")
+            io {
+                store().save(Orientation.LANDSCAPE, HomeLayout(listOf(Card("clock", CardType.CLOCK, 0, 0, 2, 1)), emptyList()))
+                Prefs.get(app)!!.greetingName = "Sami"
+                val dir = File(frames, "abcd1234")
+                dir.mkdirs()
+                for (n in 1..2) {
+                    val b = android.graphics.Bitmap.createBitmap(64, 48, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
+                    File(dir, "slide-0$n.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                }
+            }
+            launch()
+            enterEdit()
+            val edit = home.editController!!
+            val types = listOf(CardType.NOTE, CardType.TIMER, CardType.CONTACTS, CardType.PHOTOS, CardType.GREETING, CardType.QUOTE, CardType.SOURCES)
+            for (t in types) {
+                overlay.addButton.performClick()
+                edit.addMenuItem(t)!!.performClick()
+                idle()
+            }
+            assertTrue("all seven added", edit.layout!!.cards.map { it.type }.containsAll(types))
+
+            result(EditController.REQ_NOTE, Intent()
+                .putExtra(NoteEditActivity.EXTRA_TEXT, "Buy bread")
+                .putExtra(NoteEditActivity.EXTRA_CARD_ID, cardOf(CardType.NOTE).id)
+                .putExtra(NoteEditActivity.EXTRA_ORIENTATION, "LANDSCAPE"))
+            val people = listOf(Contact("Sami", "+962790000000"))
+            result(EditController.REQ_CONTACTS, Intent()
+                .putExtra(ContactsEditActivity.EXTRA_CONTACTS,
+                    kotlinx.serialization.json.Json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Contact.serializer()), people))
+                .putExtra(ContactsEditActivity.EXTRA_CARD_ID, cardOf(CardType.CONTACTS).id)
+                .putExtra(ContactsEditActivity.EXTRA_ORIENTATION, "LANDSCAPE"))
+            result(EditController.REQ_PHOTOS, Intent()
+                .putExtra(PhotoFrameEditActivity.EXTRA_FRAME, "abcd1234")
+                .putExtra(PhotoFrameEditActivity.EXTRA_SECONDS, 30)
+                .putExtra(PhotoFrameEditActivity.EXTRA_CARD_ID, cardOf(CardType.PHOTOS).id)
+                .putExtra(PhotoFrameEditActivity.EXTRA_ORIENTATION, "LANDSCAPE"))
+            result(EditController.REQ_SHORTCUTS, Intent()
+                .putStringArrayListExtra(AppPickerActivity.EXTRA_SELECTED, arrayListOf("com.spotify.music/com.spotify.music.Main"))
+                .putExtra(AppPickerActivity.EXTRA_CARD_ID, cardOf(CardType.SOURCES).id)
+                .putExtra(AppPickerActivity.EXTRA_ORIENTATION, "LANDSCAPE"))
+            idle()
+            overlay.doneButton.performClick()
+            idle()
+            val saved = stored(Orientation.LANDSCAPE)
+            assertEquals("Buy bread", saved.cards.first { it.type == CardType.NOTE }.text)
+            assertEquals("abcd1234", saved.cards.first { it.type == CardType.PHOTOS }.frame)
+
+            // restart: everything restored with its content
+            LayoutSaves.resetForTest(); LayoutSaves.executor = offMain
+            Prefs.resetForTest()
+            ctl.recreate(); idle()
+            assertEquals(saved, home.editController!!.layout)
+            assertTrue(textsOf(viewOf(CardType.NOTE)!!).contains("Buy bread"))
+            assertTrue(textsOf(viewOf(CardType.CONTACTS)!!).contains("Sami"))
+            assertTrue(textsOf(viewOf(CardType.GREETING)!!).any { it.contains("Sami") })
+            assertTrue(textsOf(viewOf(CardType.QUOTE)!!).contains("Quote of the day"))
+            assertTrue(viewOf(CardType.PHOTOS) is PhotoFrameCardView)
+            assertTrue(textsOf(viewOf(CardType.SOURCES)!!).contains("Spotify"))
+
+            // a running timer survives a restart with a fresh Prefs
+            val timer = viewOf(CardType.TIMER) as TimerCardView
+            findText(timer, "15 min")!!.performClick()
+            idle()
+            assertTrue(timer.stateForTest() is TimerState.Running)
+            Prefs.resetForTest()
+            ctl.recreate(); idle()
+            assertTrue((viewOf(CardType.TIMER) as TimerCardView).stateForTest() is TimerState.Running)
+
+            // valet: personal cards hidden, editing refused, layout untouched; off: everything back
+            val before = stored(Orientation.LANDSCAPE)
+            val p = Prefs.get(app)!!
+            p.valetOn = true
+            ctl.recreate(); idle()
+            for (t in listOf(CardType.CONTACTS, CardType.PHOTOS, CardType.NOTE, CardType.GREETING)) assertNull("$t hidden", viewOf(t))
+            assertNotNull(viewOf(CardType.QUOTE))
+            home.editController!!.enter()
+            assertFalse(home.editController!!.editing)
+            assertEquals(before, stored(Orientation.LANDSCAPE))
+            p.valetOn = false
+            ctl.recreate(); idle()
+            for (t in listOf(CardType.CONTACTS, CardType.PHOTOS, CardType.NOTE, CardType.GREETING)) assertNotNull("$t back", viewOf(t))
+
+            // idle clock after 1 minute; the touch that wakes it is consumed
+            p.idleMinutes = 1
+            ctl.recreate(); idle()
+            ctl.windowFocusChanged(true)
+            idle()
+            idleFor(61_000)
+            assertTrue(home.idleShowing)
+            val t0 = SystemClock.uptimeMillis()
+            val down = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+            assertTrue("waking touch consumed", home.dispatchTouchEvent(down))
+            down.recycle()
+            val up = MotionEvent.obtain(t0, t0 + 10, MotionEvent.ACTION_UP, 100f, 100f, 0)
+            home.dispatchTouchEvent(up)
+            up.recycle()
+            idle()
+            assertFalse(home.idleShowing)
+            assertNull("nothing launched", shadowOf(home).nextStartedActivity)
+        } finally {
+            io { frames.deleteRecursively() }
         }
     }
 
