@@ -1,11 +1,6 @@
 package app.songhome.launcher.settings
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
-import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
@@ -20,7 +15,7 @@ import java.nio.file.StandardCopyOption
 object Slideshow {
     const val MAX_SLIDES = 30
     const val SLIDE_MAX_SIDE = 1920
-    const val JPEG_QUALITY = 90
+    const val JPEG_QUALITY = SlideImporter.JPEG_QUALITY
     const val DIR = "slideshow"
     const val NO_USABLE = "No usable pictures in this folder."
     private const val TMP_SUFFIX = ".tmpdir"
@@ -33,26 +28,9 @@ object Slideshow {
     /** `index` of the slide to show at [nowMs]: the slides take turns, one per [minutes]. */
     fun index(nowMs: Long, minutes: Int, count: Int): Int = ((nowMs / (minutes * 60_000L)) % count).toInt()
 
-    internal fun scaledSize(w: Int, h: Int, maxSide: Int): Pair<Int, Int> {
-        val longest = maxOf(w, h)
-        if (longest <= maxSide) return w to h
-        val f = maxSide.toDouble() / longest
-        return maxOf(1, Math.round(w * f).toInt()) to maxOf(1, Math.round(h * f).toInt())
-    }
+    internal fun scaledSize(w: Int, h: Int, maxSide: Int): Pair<Int, Int> = SlideImporter.scaledSize(w, h, maxSide)
 
-    /** 0, 90, 180 or 270 degrees the picture must be turned clockwise to be upright; any error gives 0. */
-    internal fun exifRotation(path: String): Int = try {
-        when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-    } catch (t: Throwable) {
-        0
-    }
-
-    private fun isPicture(f: File) = !f.name.startsWith(".") && f.isFile && f.extension.lowercase() in WallpaperFiles.EXTENSIONS
+    internal fun exifRotation(path: String): Int = SlideImporter.exifRotation(path)
 
     /** Temp dirs an install in this process is still filling; the stale sweep leaves them alone. */
     private val activeTmpDirs = HashSet<String>()
@@ -96,16 +74,11 @@ object Slideshow {
         synchronized(WallpaperFiles.installLock) { deleteStaleTempDirs(dir) }
         if (!WallpaperFiles.isCurrent(choice)) throw WallpaperCancelledException()
         val prefs = Prefs.get(ctx) ?: Prefs.load(ctx) // disk read: before the lock
-        val candidates = (folder.listFiles()?.toList() ?: emptyList()).filter { isPicture(it) }.sortedBy { it.name.lowercase() }
         val tmp = newTmpDir(dir)
         try {
-            var saved = 0
-            for ((i, src) in candidates.withIndex()) {
-                if (!WallpaperFiles.isCurrent(choice)) throw WallpaperCancelledException()
-                if (saved >= MAX_SLIDES) break
-                if (convert(src, File(tmp, "slide-%02d.jpg".format(saved)))) saved++
-                progress(i + 1, candidates.size)
-            }
+            val saved = SlideImporter.importInto(
+                folder, tmp, SLIDE_MAX_SIDE, MAX_SLIDES, { WallpaperFiles.isCurrent(choice) }, progress,
+            )
             if (saved < 2) throw IOException(NO_USABLE)
             WallpaperFiles.commit(choice) {
                 val show = File(dir, DIR)
@@ -132,34 +105,6 @@ object Slideshow {
             Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
         } catch (e: AtomicMoveNotSupportedException) {
             Files.move(from.toPath(), to.toPath())
-        }
-    }
-
-    /** One picture to one slide; false (and no file) on any failure, out of memory included. */
-    private fun convert(src: File, out: File): Boolean {
-        var decoded: Bitmap? = null
-        var turned: Bitmap? = null
-        var scaled: Bitmap? = null
-        try {
-            val sample = WallpaperFiles.plan(src.path, SLIDE_MAX_SIDE, SLIDE_MAX_SIDE) ?: return false
-            decoded = BitmapFactory.decodeFile(src.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
-            val rotation = exifRotation(src.path)
-            turned = if (rotation == 0) decoded else Bitmap.createBitmap(
-                decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(rotation.toFloat()) }, true,
-            )
-            val (w, h) = scaledSize(turned.width, turned.height, SLIDE_MAX_SIDE)
-            scaled = if (w == turned.width && h == turned.height) turned else Bitmap.createScaledBitmap(turned, w, h, true)
-            val ok = out.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-            if (!ok) out.delete()
-            return ok
-        } catch (t: Throwable) { // includes OutOfMemoryError
-            Log.w(WallpaperFiles.TAG, "slideshow: skipping ${src.name}", t)
-            out.delete()
-            return false
-        } finally {
-            if (scaled != null && scaled !== turned) scaled.recycle()
-            if (turned != null && turned !== decoded) turned.recycle()
-            decoded?.recycle()
         }
     }
 }

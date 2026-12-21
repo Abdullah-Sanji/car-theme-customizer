@@ -3,7 +3,10 @@ package app.songhome.launcher.widgets
 import app.songhome.launcher.HomeActivity
 import app.songhome.launcher.StartupState
 import app.songhome.launcher.ui.HomePager
+import app.songhome.launcher.personal.PersonalFiles
+import app.songhome.launcher.ui.cards.PhotoFrameCardView
 import app.songhome.launcher.ui.cards.WidgetCardView
+import java.io.File
 
 /**
  * HomeActivity's widget duties: listen for widget updates only while the activity is started AND the startup
@@ -29,10 +32,16 @@ class HomeWidgets(
     }
 
     fun onDecision(state: StartupState) {
-        for (grid in pager.grids) for (i in 0 until grid.childCount) (grid.getChildAt(i) as? WidgetCardView)?.setState(state)
+        for (grid in pager.grids) for (i in 0 until grid.childCount) {
+            val v = grid.getChildAt(i)
+            (v as? WidgetCardView)?.setState(state)
+            (v as? PhotoFrameCardView)?.setState(state)
+        }
         if (state == StartupState.NORMAL) {
             if (started && !listening) startListening()
             WidgetCleanup.runOnce(activity, backend())
+            val app = activity.applicationContext
+            PersonalFiles.cleanupOnce(app, { WidgetCleanup.defaultLayouts(File(app.filesDir, "layouts")) })
         } else if (listening) {
             stopListening()
         }

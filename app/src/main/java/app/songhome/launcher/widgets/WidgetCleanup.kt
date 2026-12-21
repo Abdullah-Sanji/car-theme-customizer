@@ -26,7 +26,7 @@ object WidgetCleanup {
     }
 
     /** Page 1 and every extra page of both orientations; what this process committed wins over the files. */
-    private fun defaultLayouts(dir: File): List<LayoutStore.Strict> {
+    internal fun defaultLayouts(dir: File): List<LayoutStore.Strict> {
         val store = LayoutStore(dir, null)
         val pages = PageStore(dir, null)
         val all = ArrayList<LayoutStore.Strict>()

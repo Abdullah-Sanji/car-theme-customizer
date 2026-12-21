@@ -38,6 +38,7 @@ import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.people.ContactsEditActivity
+import app.songhome.launcher.photos.PhotoFrameEditActivity
 import app.songhome.launcher.ui.cards.SourcesCardView
 import app.songhome.launcher.note.NoteEditActivity
 import app.songhome.launcher.places.PlacesEditActivity
@@ -341,6 +342,7 @@ class EditController(
         CardType.PLACES -> openPlaces(card)
         CardType.NOTE -> openNote(card)
         CardType.CONTACTS -> openContacts(card)
+        CardType.PHOTOS -> openPhotos(card)
         CardType.SOURCES -> openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true, music = true)
         else -> openPicker(REQ_SHORTCUTS, card.id, card.apps, multi = true)
     }
@@ -419,6 +421,10 @@ class EditController(
         dismissMenu()
         val l = layout ?: return
         if (type == CardType.WIDGET) return addWidget(l)
+        if (type == CardType.PHOTOS && layouts.sumOf { p -> p.cards.count { it.type == CardType.PHOTOS } } >= MAX_PHOTO_FRAMES) {
+            Toast.makeText(activity, PHOTO_LIMIT, Toast.LENGTH_SHORT).show()
+            return
+        }
         val added = LayoutEngine.add(l, type, spec, UUID.randomUUID().toString())
         if (added == null) Toast.makeText(activity, NO_SPACE, Toast.LENGTH_SHORT).show() else commit(added)
     }
@@ -982,6 +988,44 @@ class EditController(
         }))
     }
 
+    private fun openPhotos(card: Card) {
+        if (pickerOpen) return
+        val intent = Intent(activity, PhotoFrameEditActivity::class.java)
+            .putExtra(PhotoFrameEditActivity.EXTRA_FRAME, card.frame)
+            .putExtra(PhotoFrameEditActivity.EXTRA_SECONDS, card.frameSeconds())
+            .putExtra(PhotoFrameEditActivity.EXTRA_CARD_ID, card.id)
+            .putExtra(PhotoFrameEditActivity.EXTRA_ORIENTATION, orientation.name)
+        try {
+            activity.startActivityForResult(intent, REQ_PHOTOS)
+            pickerOpen = true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("SongHome", "photo frame editor missing", e)
+        }
+    }
+
+    private fun onPhotosResult(resultCode: Int, data: Intent?, requestCode: Int) {
+        if (resultCode != Activity.RESULT_OK || data == null) return
+        val from = data.getStringExtra(PhotoFrameEditActivity.EXTRA_ORIENTATION)
+            ?.let { runCatching { Orientation.valueOf(it) }.getOrNull() } ?: return
+        val cardId = data.getStringExtra(PhotoFrameEditActivity.EXTRA_CARD_ID)
+        if (from != orientation) {
+            Toast.makeText(activity, ROTATED, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (layout == null) {
+            pendingResult = Triple(requestCode, resultCode, data)
+            return
+        }
+        val frame = (data.getStringExtra(PhotoFrameEditActivity.EXTRA_FRAME) ?: "").takeIf { Card.FRAME_NAME.matches(it) } ?: ""
+        val secs = data.getIntExtra(PhotoFrameEditActivity.EXTRA_SECONDS, 0).let { if (it in Card.FRAME_SECONDS) it else 60 }
+        val at = pageOf(cardId)
+        val l = layouts[at]
+        if (l.cards.none { it.id == cardId && it.type == CardType.PHOTOS }) return
+        commitAt(at, l.copy(cards = l.cards.map {
+            if (it.id == cardId && it.type == CardType.PHOTOS) it.copy(frame = frame, seconds = secs) else it
+        }))
+    }
+
     private fun openNote(card: Card) {
         if (pickerOpen) return
         val intent = Intent(activity, NoteEditActivity::class.java)
@@ -1108,6 +1152,11 @@ class EditController(
         if (requestCode == REQ_NOTE) {
             pickerOpen = false
             onNoteResult(resultCode, data, requestCode)
+            return true
+        }
+        if (requestCode == REQ_PHOTOS) {
+            pickerOpen = false
+            onPhotosResult(resultCode, data, requestCode)
             return true
         }
         if (requestCode == REQ_CONTACTS) {
@@ -1372,6 +1421,9 @@ class EditController(
         const val REQ_CARD_STYLE = 0x5407
         const val REQ_CONTACTS = 0x5408
         const val REQ_NOTE = 0x5409
+        const val REQ_PHOTOS = 0x540A
+        const val MAX_PHOTO_FRAMES = 2
+        const val PHOTO_LIMIT = "Up to 2 photo frames — remove one first"
         /** Used by the people editor itself (it starts the picture picker); listed here so every request code is in one place. */
         const val REQ_CONTACT_PHOTO = 0x540B
         const val NO_SPACE = "No free space — remove or shrink a card"

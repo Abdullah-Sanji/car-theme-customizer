@@ -218,6 +218,16 @@ class ManifestTest {
         assertFalse(xml.contains("CALL_PHONE"))
     }
 
+    @Test fun photoFrameEditorNotExported() {
+        val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.photos.PhotoFrameEditActivity"), 0)
+        assertFalse(info.exported)
+        assertEquals("Photo frame", info.loadLabel(pm).toString())
+        val xml = java.io.File("src/main/AndroidManifest.xml").readText()
+        val block = Regex("<activity[^>]*android:name=\"\\.photos\\.PhotoFrameEditActivity\"[^>]*/>").find(xml)!!.value
+        assertTrue(block.contains("@style/Theme.SongHome.Drawer"))
+        assertFalse(block.contains("intent-filter"))
+    }
+
     @Test fun pinResetAliasDisabledNotExported() {
         val info = pm.getActivityInfo(ComponentName(app, "app.songhome.launcher.PinReset"), PackageManager.MATCH_DISABLED_COMPONENTS)
         assertFalse(info.enabled)

@@ -747,12 +747,15 @@ class HomeActivity : Activity() {
         CardType.NOTE -> app.songhome.launcher.ui.cards.NoteCardView(this, card.text)
         CardType.GREETING -> Prefs.get(this).let { app.songhome.launcher.ui.cards.GreetingCardView(this, it?.greetingName ?: "", it?.greetingLine ?: Prefs.LINE_DATE) }
         CardType.QUOTE -> app.songhome.launcher.ui.cards.QuoteCardView(this, Prefs.get(this)?.quoteSet ?: Prefs.QUOTES_ALL)
-        // Built in later steps of v0.7.
         CardType.CONTACTS -> app.songhome.launcher.ui.cards.ContactsCardView(this, card.contacts)
         CardType.TIMER -> app.songhome.launcher.ui.cards.TimerCardView(
             this, card.id, timers, { clock() }, { isForeground }, { Prefs.get(this)?.timerBeep ?: true }, { idle?.let { it.poke(); it.wake() } }, // a timer ending counts as activity and takes the idle clock away
         )
-        CardType.PHOTOS -> app.songhome.launcher.ui.cards.PlaceholderCardView(this, "Photo frame")
+        CardType.PHOTOS -> app.songhome.launcher.ui.cards.PhotoFrameCardView(
+            this,
+            card.frame.takeIf { app.songhome.launcher.layout.Card.FRAME_NAME.matches(it) }?.let { app.songhome.launcher.photos.PhotoFrames.dirNoIo(applicationContext, it) },
+            card.frameSeconds(), startupState, { clock() },
+        )
         CardType.SOURCES -> app.songhome.launcher.ui.cards.SourcesCardView(this, card.apps)
     }
 

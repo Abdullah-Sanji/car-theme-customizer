@@ -82,6 +82,7 @@ class EditOverlay @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                     CardType.PLACES -> pill("Edit places", filled = false)
                     CardType.NOTE -> pill("Edit note", filled = false)
                     CardType.CONTACTS -> pill("Edit people", filled = false)
+                    CardType.PHOTOS -> pill("Edit photos", filled = false)
                     CardType.SOURCES -> pill("Edit apps", filled = false)
                     else -> null
                 },

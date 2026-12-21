@@ -28,6 +28,7 @@ import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.Place
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.note.NoteEditActivity
+import app.songhome.launcher.photos.PhotoFrameEditActivity
 import app.songhome.launcher.layout.CallApp
 import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.people.ContactsEditActivity
@@ -2083,6 +2084,77 @@ class EditControllerTest {
         enterEdit()
         assertNull(overlay.decorFor("greet")!!.editApps)
         assertNull(overlay.decorFor("quote")!!.editApps)
+    }
+
+
+    // ---- v0.7 task 4: photo frame ----
+
+    private val frameSeed = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+        Card("frame", CardType.PHOTOS, 0, 2, 2, 2, frame = "abcd1234", seconds = 30))
+
+    @Test fun editPhotosOpensEditor() {
+        seed(frameSeed)
+        start()
+        enterEdit()
+        val pill = overlay.decorFor("frame")!!.editApps!!
+        assertEquals("Edit photos", (pill as android.widget.TextView).text.toString())
+        pill.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        assertEquals(PhotoFrameEditActivity::class.java.name, req.intent.component?.className)
+        assertEquals("frame", req.intent.getStringExtra(PhotoFrameEditActivity.EXTRA_CARD_ID))
+        assertEquals("abcd1234", req.intent.getStringExtra(PhotoFrameEditActivity.EXTRA_FRAME))
+        assertEquals(30, req.intent.getIntExtra(PhotoFrameEditActivity.EXTRA_SECONDS, 0))
+        assertEquals("LANDSCAPE", req.intent.getStringExtra(PhotoFrameEditActivity.EXTRA_ORIENTATION))
+        assertEquals(0x540A, EditController.REQ_PHOTOS)
+        assertEquals(EditController.REQ_PHOTOS, req.requestCode)
+    }
+
+    @Test fun photosResultUpdatesCard() {
+        seed(frameSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("frame")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val result = Intent(req.intent)
+            .putExtra(PhotoFrameEditActivity.EXTRA_FRAME, "zzzz9999")
+            .putExtra(PhotoFrameEditActivity.EXTRA_SECONDS, 300)
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, result)
+        idle()
+        assertEquals("zzzz9999", card("frame").frame)
+        assertEquals(300, card("frame").seconds)
+        assertEquals(edit.layout, stored())
+        assertTrue(edit.editing)
+    }
+
+    @Test fun photosResultRejectsBadFrameName() {
+        seed(frameSeed)
+        start()
+        enterEdit()
+        overlay.decorFor("frame")!!.editApps!!.performClick()
+        val req = shadowOf(home).nextStartedActivityForResult
+        val result = Intent(req.intent)
+            .putExtra(PhotoFrameEditActivity.EXTRA_FRAME, "../evil")
+            .putExtra(PhotoFrameEditActivity.EXTRA_SECONDS, 7)
+        shadowOf(home).receiveResult(req.intent, Activity.RESULT_OK, result)
+        idle()
+        assertEquals("", card("frame").frame)
+        assertEquals(60, card("frame").seconds)
+    }
+
+    @Test fun addPhotoFrameIs2x2() = addAndCheck(CardType.PHOTOS, 2, 2, "Photo frame")
+
+    @Test fun thirdPhotoFrameRefused() {
+        val two = seeded.copy(cards = seeded.cards.filter { it.id != "shortcuts" } +
+            Card("f1", CardType.PHOTOS, 0, 2, 2, 2) + Card("f2", CardType.PHOTOS, 6, 2, 2, 2))
+        seed(two)
+        start()
+        enterEdit()
+        val before = edit.layout!!.cards.size
+        overlay.addButton.performClick()
+        edit.addMenuItem(CardType.PHOTOS)!!.performClick()
+        idle()
+        assertEquals("Up to 2 photo frames — remove one first", ShadowToast.getTextOfLatestToast())
+        assertEquals(before, edit.layout!!.cards.size)
     }
 
 }

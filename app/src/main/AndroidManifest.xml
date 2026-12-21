@@ -94,6 +94,12 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
+            android:name=".photos.PhotoFrameEditActivity"
+            android:exported="false"
+            android:label="Photo frame"
+            android:theme="@style/Theme.SongHome.Drawer" />
+
+        <activity
             android:name=".note.NoteEditActivity"
             android:exported="false"
             android:label="Sticky note"
