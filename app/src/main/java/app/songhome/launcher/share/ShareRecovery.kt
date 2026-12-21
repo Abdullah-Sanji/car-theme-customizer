@@ -97,6 +97,25 @@ object ShareRecovery {
         File(share, ShareSwap.INCOMING).delete()
     }
 
+    /**
+     * Runs [block] — a startup cleanup that deletes files no layout uses (widget ids, people photos, frames) — only when no
+     * theme, restore or undo is unfinished: recovery runs first, then [block] runs under the swap lock, and is skipped (null)
+     * while a journal (or an unreadable `journal.bad`) or `undo.new/` exists, because their files are what rollback or the undo
+     * slot needs. Off the main thread.
+     */
+    fun <T> whenNoSwap(ctx: Context, block: () -> T): T? {
+        val app = ctx.applicationContext
+        recoverIfNeeded(app)
+        synchronized(ShareSwap.lock) {
+            val share = ShareSwap.shareDir(app)
+            if (File(share, ShareSwap.JOURNAL).exists() || File(share, "journal.bad").exists() || File(share, ShareSwap.UNDO_NEW).exists()) {
+                Log.w(TAG, "a theme or restore is unfinished; skipping cleanup")
+                return null
+            }
+            return block()
+        }
+    }
+
     /** True once after a rollback (the share screen shows "didn't finish"); the notice is then gone. Disk: off main. */
     fun consumeRecoveredNotice(ctx: Context): Boolean = File(ShareSwap.shareDir(ctx), ShareSwap.RECOVERED_FLAG).delete()
 

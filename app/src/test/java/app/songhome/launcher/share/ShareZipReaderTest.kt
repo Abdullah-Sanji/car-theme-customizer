@@ -141,6 +141,27 @@ class ShareZipReaderTest {
         assertEquals(Read.Bad(R.string.share_too_big), read(f))
     }
 
+    @Test fun manyPageEntriesRejectedWithoutLoading() {
+        val pages = (0 until 9).map { "layouts/page-landscape-p%07d.json".format(it) to "{\"cards\":[],\"dock\":[]}".toByteArray() }
+        val f = zip(tmp.newFile("b.zip"), listOf("manifest.json" to manifest(ShareManifest.FORMAT_BACKUP)) + pages)
+        val reader = ShareZipReader(f, backup, staging())
+        assertEquals(Read.Bad(R.string.share_too_big), reader.read { false })
+        assertTrue("read ${reader.bytesWritten}", reader.bytesWritten < 1024)
+        assertFalse(staging().exists())
+        // Eight extra pages (both orientations, 4 each) are fine.
+        val ok = zip(tmp.newFile("c.zip"), listOf("manifest.json" to manifest(ShareManifest.FORMAT_BACKUP)) + pages.take(8))
+        assertTrue(read(ok, backup) is Read.Ok)
+    }
+
+    @Test fun totalJsonIsCapped() {
+        val big = ("{\"a\":\"" + "x".repeat(1000 * 1024) + "\"}").toByteArray() // just under the 1 MiB entry cap
+        val names = listOf("prefs.json", "folders.json", "usage.json", "language.json", "layouts/landscape.json", "layouts/portrait.json",
+            "layouts/pages-landscape.json", "layouts/pages-portrait.json", "layouts/page-landscape-aaaaaaaa.json")
+        val f = zip(tmp.newFile("b.zip"), listOf("manifest.json" to manifest(ShareManifest.FORMAT_BACKUP)) + names.map { it to big })
+        assertEquals(Read.Bad(R.string.share_too_big), read(f, backup))
+        assertFalse(staging().exists())
+    }
+
     @Test fun cancelledStopsAndCleans() {
         val f = zip(tmp.newFile("t.zip"), listOf("manifest.json" to manifest(), "prefs.json" to prefs))
         assertEquals(Read.Bad(R.string.share_cancelled), ShareZipReader(f, theme, staging()).read { true })

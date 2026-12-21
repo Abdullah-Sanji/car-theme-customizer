@@ -7,13 +7,15 @@ import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.ui.LayoutSaves
+import app.songhome.launcher.share.ShareRecovery
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Deletes widget ids our host holds that no card uses (left by a crash or a killed process mid-add). Once per
  * process, off the main thread. If any page of either orientation fails to load, nothing is deleted: an id may
- * belong to a card we just cannot read right now.
+ * belong to a card we just cannot read right now. Never while a theme, restore or undo is unfinished
+ * (`ShareRecovery.whenNoSwap`).
  */
 object WidgetCleanup {
     private val ran = AtomicBoolean(false)
@@ -25,7 +27,7 @@ object WidgetCleanup {
             val files = app.filesDir
             defaultLayouts(File(files, "layouts")) + undoLayouts(File(files, "share/undo/layouts"))
         }
-        Background.run { clean(backend, load) }
+        Background.run { ShareRecovery.whenNoSwap(app) { clean(backend, load) } }
     }
 
     /** Page 1 and every extra page of both orientations; what this process committed wins over the files. */

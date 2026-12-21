@@ -6,6 +6,8 @@ import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.photos.PhotoFrames
+import app.songhome.launcher.widgets.WidgetCleanup
+import app.songhome.launcher.share.ShareRecovery
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -13,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Removes the personal files no card uses any more: `files/people/<8>.jpg` and `files/frames/<8>` that no layout
  * references, and leftover `*.tmp` files and `*.tmpdir` folders. Once per process, off the main thread, and only
  * when EVERY layout (all pages, both orientations) loaded cleanly: a card we cannot read right now may use any of
- * them. Only things older than [MAX_AGE_MS] go, so a picture an open editor just made is never touched.
+ * them; the layouts of the undo slot count as used, and nothing runs while a theme or restore is unfinished (see
+ * `ShareRecovery.whenNoSwap`). Only things older than [MAX_AGE_MS] go, so a picture an open editor just made is never touched.
  */
 object PersonalFiles {
     const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
@@ -25,7 +28,13 @@ object PersonalFiles {
     fun cleanupOnce(ctx: Context, layouts: () -> List<LayoutStore.Strict>, nowMs: Long = System.currentTimeMillis()) {
         if (!ran.compareAndSet(false, true)) return
         val app = ctx.applicationContext
-        Background.run { clean(app.filesDir, layouts(), nowMs) } // filesDir is a disk call: off main
+        Background.run { // filesDir is a disk call: off main
+            ShareRecovery.whenNoSwap(app) {
+                val files = app.filesDir
+                // What "Undo last change" would bring back is in use too.
+                clean(files, layouts() + WidgetCleanup.undoLayouts(File(files, "share/undo/layouts")), nowMs)
+            }
+        }
     }
 
     /** The people pictures and frame folders the loaded layouts use. */

@@ -8,6 +8,7 @@ import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.layout.HomeLayout
 import app.songhome.launcher.layout.LayoutStore
+import app.songhome.launcher.share.ShareRecovery
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -87,6 +88,34 @@ class PersonalFilesTest {
         ))
         assertTrue(exists(refPhoto)); assertTrue(exists(recentPhoto)); assertFalse(exists(oldPhoto))
         assertTrue(exists(refFrame)); assertTrue(exists(recentFrame)); assertFalse(exists(oldFrame))
+    }
+
+    private fun undoLayout(rel: String, vararg cards: Card) = io {
+        val f = File(files, "share/undo/layouts/$rel")
+        f.parentFile!!.mkdirs()
+        f.writeText(kotlinx.serialization.json.Json.encodeToString(HomeLayout.serializer(), HomeLayout(cards.toList(), emptyList())))
+    }
+
+    @Test fun personalFilesKeepUndoReferences() {
+        TestSupport.awaitPrefs(app) // the app's own startup recovery has run before the files below exist
+        val photo = file("people/aaaaaaaa.jpg", 100)
+        val frame = dir("frames/bbbbbbbb", 100)
+        val gone = file("people/cccccccc.jpg", 100)
+        undoLayout("layout-landscape.json", Card("p", CardType.CONTACTS, 0, 0, 3, 1, contacts = listOf(Contact("A", "1", photo = "aaaaaaaa.jpg"))))
+        undoLayout("page-portrait-abcd1234.json", Card("f", CardType.PHOTOS, 0, 0, 2, 2, frame = "bbbbbbbb"))
+        run(listOf(loaded())) // the live layouts no longer use them (a theme with layouts stripped them)
+        assertTrue(exists(photo)); assertTrue(exists(frame)); assertFalse(exists(gone))
+        io { File(files, "share").deleteRecursively() }
+    }
+
+    @Test fun personalFilesSkipWhileASwapIsUnfinished() {
+        TestSupport.awaitPrefs(app) // the app's own startup recovery has run before the files below exist
+        val photo = file("people/aaaaaaaa.jpg", 100)
+        io { File(files, "share/undo.new").mkdirs() }
+        ShareRecovery.markSwapStarted() // a swap of this process: recovery must not touch it
+        run(listOf(loaded()))
+        assertTrue(exists(photo))
+        io { File(files, "share").deleteRecursively() }
     }
 
     @Test fun staleTmpdirRemoved() {

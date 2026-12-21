@@ -11,8 +11,10 @@ import app.songhome.launcher.layout.LayoutStore
 import app.songhome.launcher.layout.Orientation
 import app.songhome.launcher.layout.PageStore
 import app.songhome.launcher.ui.LayoutSaves
+import app.songhome.launcher.share.ShareRecovery
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -106,6 +108,42 @@ class WidgetCleanupTest {
         WidgetCleanup.runOnce(app, fake)
         TestSupport.idleMain()
         assertEquals(listOf(11), fake.deleted)
+        io { File(app.filesDir, "share").deleteRecursively() }
+    }
+
+    @Test fun cleanupKeepsIdsOfAnInterruptedSwap() {
+        TestSupport.awaitPrefs(app) // the app's own startup recovery has run before the files below exist
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            LayoutStore(dir).save(Orientation.LANDSCAPE, widgets(0)) // the applied theme: placeholders only
+            val undoNew = File(app.filesDir, "share/undo.new/layouts").apply { mkdirs() }
+            LayoutStore(undoNew).save(Orientation.LANDSCAPE, widgets(7)) // the car's own layout, not in undo/ yet
+            File(app.filesDir, "share/journal.json").writeText("""{"op":"apply","staging":"staging-1","state":"prefs-done","targets":[],"staged":[]}""")
+        }
+        fake.hostIds = intArrayOf(7, 11)
+        ShareRecovery.markSwapStarted() // the swap is still running in this process
+        WidgetCleanup.runOnce(app, fake)
+        TestSupport.idleMain()
+        assertEquals(emptyList<Int>(), fake.deleted)
+        io { File(app.filesDir, "share").deleteRecursively() }
+    }
+
+    @Test fun cleanupRunsRecoveryFirst() {
+        TestSupport.awaitPrefs(app) // the app's own startup recovery has run before the files below exist
+        io {
+            val dir = File(app.filesDir, "layouts").apply { mkdirs() }
+            LayoutStore(dir).save(Orientation.LANDSCAPE, widgets(0))
+            val undoNew = File(app.filesDir, "share/undo.new/layouts").apply { mkdirs() }
+            LayoutStore(undoNew).save(Orientation.LANDSCAPE, widgets(7))
+            File(app.filesDir, "share/journal.json").writeText("""{"op":"apply","staging":"staging-1","state":"prefs-done","targets":[],"staged":[]}""")
+        }
+        fake.hostIds = intArrayOf(7, 11)
+        ShareRecovery.resetForTest() // a new process (the app's own prefs load may have run recovery before the files existed)
+        WidgetCleanup.runOnce(app, fake) // a new process: recovery finishes the swap (undo.new -> undo) before cleanup reads
+        TestSupport.idleMain()
+        val left = io { File(app.filesDir, "share").walkTopDown().map { it.relativeTo(app.filesDir).path }.toList() }
+        assertEquals(left.toString(), listOf(11), fake.deleted)
+        assertTrue(io { File(app.filesDir, "share/undo/layouts/layout-landscape.json").isFile })
         io { File(app.filesDir, "share").deleteRecursively() }
     }
 

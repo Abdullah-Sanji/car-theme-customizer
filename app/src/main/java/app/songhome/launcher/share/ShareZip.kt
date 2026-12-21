@@ -49,6 +49,10 @@ object ShareZip {
     const val MAX_THEME_ENTRIES = 120
     const val MAX_BACKUP_ENTRIES = 400
     const val MAX_JSON = MIB
+    /** All JSON entries together (they are held in memory): a crafted file can't fill the launcher's heap. */
+    const val MAX_JSON_TOTAL = 8 * MIB
+    /** Extra page files a file may hold: both orientations' extra pages. */
+    const val MAX_PAGE_ENTRIES = 2 * (app.songhome.launcher.layout.PageStore.MAX_PAGES - 1)
     const val MAX_PICTURE = 30 * MIB
     const val MAX_SLIDE = 8 * MIB
     const val MAX_THEME_BYTES = 256 * MIB
@@ -153,18 +157,22 @@ class ShareZipReader(private val file: File, private val kind: ShareVolumes.Kind
             val wanted = entries.filter { !it.isDirectory && allowed(it.name) && sane(it.name) }
                 .sortedBy { if (it.name == "manifest.json") 0 else 1 }
             if (wanted.firstOrNull()?.name != "manifest.json") throw Stop(R.string.share_damaged)
+            if (wanted.count { it.name.startsWith("layouts/page-") } > ShareZip.MAX_PAGE_ENTRIES) throw Stop(R.string.share_too_big)
             stagingDir.mkdirs()
             val json = LinkedHashMap<String, String>()
             val media = LinkedHashMap<String, File>()
             val totalCap = if (theme) ShareZip.MAX_THEME_BYTES else ShareZip.MAX_BACKUP_BYTES
             var total = 0L
+            var jsonTotal = 0L
             var manifest: Manifest? = null
             for (e in wanted) {
                 if (cancelled()) throw Stop(R.string.share_cancelled)
                 val cap = capFor(e.name)
                 if (e.name.endsWith(".json")) {
                     val bytes = ByteArrayOutputStream()
-                    total += copy(zip.getInputStream(e), bytes, cap, totalCap - total, cancelled)
+                    val n = copy(zip.getInputStream(e), bytes, cap, minOf(totalCap - total, ShareZip.MAX_JSON_TOTAL - jsonTotal), cancelled)
+                    total += n
+                    jsonTotal += n
                     json[e.name] = bytes.toString("UTF-8")
                 } else {
                     val out = File(stagingDir, e.name)
