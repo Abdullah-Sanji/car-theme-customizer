@@ -8,6 +8,9 @@ import android.content.IntentFilter
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.util.TypedValue
+import androidx.annotation.StringRes
+import app.songhome.launcher.R
+import app.songhome.launcher.util.Lang
 import android.view.View
 import android.widget.TextView
 import app.songhome.launcher.islamic.PrayerTimes
@@ -69,18 +72,28 @@ class GreetingCardView(
     fun update() {
         val now = clock()
         val n = name.trim()
-        titleView.text = if (n.isEmpty()) greeting(hourOf(now)) else greeting(hourOf(now)) + ", " + n
+        val hello = context.getString(greeting(hourOf(now)))
+        titleView.text = if (n.isEmpty()) hello else hello + context.getString(R.string.greet_name_suffix, n)
         val text = when (line) {
             Prefs.LINE_NONE -> null
             Prefs.LINE_PRAYER -> {
                 val (p, at) = PrayerTimes.next(now)
-                "Next prayer: ${context.getString(p.label)} ${DateFormat.getTimeFormat(context).format(Date(at))}"
+                Lang.digits(context, context.getString(R.string.greet_next_prayer, context.getString(p.label), DateFormat.getTimeFormat(context).format(Date(at))))
             }
-            else -> DateFormat.getLongDateFormat(context).format(Date(now))
+            else -> longDate(now)
         }
         lineView.text = text ?: ""
         applyVisibility(text != null)
         requestLayout()
+    }
+
+    /** The long date: the system format, or (Arabic) the app locale's "d MMMM y" with the chosen digits. */
+    private fun longDate(ms: Long): String {
+        val loc = Lang.locale(context)
+        if (loc.language != "ar") return DateFormat.getLongDateFormat(context).format(Date(ms))
+        val pattern = DateFormat.getBestDateTimePattern(loc, "yMMMMd")
+        val zdt = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+        return Lang.digits(context, java.time.format.DateTimeFormatter.ofPattern(pattern, loc).format(zdt))
     }
 
     private var hasLine = true
@@ -135,10 +148,10 @@ class GreetingCardView(
 
     companion object {
         /** 05:00–11:59 morning, 12:00–16:59 afternoon, otherwise evening. */
-        fun greeting(hour: Int): String = when (hour) {
-            in 5..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            else -> "Good evening"
+        @StringRes fun greeting(hour: Int): Int = when (hour) {
+            in 5..11 -> R.string.greet_morning
+            in 12..16 -> R.string.greet_afternoon
+            else -> R.string.greet_evening
         }
 
         private fun hourOf(ms: Long): Int = Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.HOUR_OF_DAY)

@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -34,7 +35,7 @@ import app.songhome.launcher.ui.ripple
 class ContactsCardView(ctx: Context, contacts: List<Contact>) : CardView(ctx) {
 
     val hint = TextView(ctx).apply {
-        text = EMPTY
+        text = ctx.getString(EMPTY)
         typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
@@ -91,7 +92,7 @@ class ContactsCardView(ctx: Context, contacts: List<Contact>) : CardView(ctx) {
             gravity = Gravity.CENTER
         }
         val caption = TextView(ctx).apply {
-            text = if (contact.app == CallApp.WHATSAPP) "WhatsApp" else "Call"
+            text = ctx.getString(if (contact.app == CallApp.WHATSAPP) R.string.people_whatsapp else R.string.people_call)
             typeface = Style.typeface(typeface)
             setTextColor(Palette.textSecondary)
             maxLines = 1
@@ -103,7 +104,7 @@ class ContactsCardView(ctx: Context, contacts: List<Contact>) : CardView(ctx) {
             gravity = Gravity.CENTER
             background = ripple(ctx.dp(16f))
             isClickable = true
-            contentDescription = "${contact.name}, ${caption.text}"
+            contentDescription = ctx.getString(R.string.widget_picker_row, contact.name, caption.text)
             addView(circle, LayoutParams(0, 0))
             addView(name, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             addView(caption, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -188,7 +189,7 @@ class ContactsCardView(ctx: Context, contacts: List<Contact>) : CardView(ctx) {
     }
 
     companion object {
-        const val EMPTY = "No people yet. Long-press, then Edit people."
+        val EMPTY = R.string.people_empty
         private const val EDIT_ALPHA = 0.3f
 
         /** The first letters of the first two words ("Sami Haddad" gives "SH"); "?" for a blank name. */

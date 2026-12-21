@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.TextPaint
@@ -29,7 +30,7 @@ class NoteCardView(ctx: Context, val text: String) : CardView(ctx) {
         includeFontPadding = false
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(if (empty) Palette.textSecondary else Palette.textPrimary)
-        setText(if (empty) HINT else this@NoteCardView.text)
+        setText(if (empty) ctx.getString(HINT) else this@NoteCardView.text)
     }
 
     init { addView(textView) }
@@ -53,6 +54,6 @@ class NoteCardView(ctx: Context, val text: String) : CardView(ctx) {
     }
 
     companion object {
-        const val HINT = "Empty note. Long-press, then Edit note."
+        val HINT = R.string.note_empty
     }
 }

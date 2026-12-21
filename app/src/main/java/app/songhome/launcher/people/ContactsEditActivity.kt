@@ -1,5 +1,6 @@
 package app.songhome.launcher.people
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -68,7 +69,7 @@ class ContactsEditActivity : Activity() {
 
         fun setPhoto(p: String) {
             photo = if (Contact.PHOTO_NAME.matches(p)) p else ""
-            photoButton.text = if (photo.isEmpty()) "Photo…" else "Change photo"
+            photoButton.text = getString(if (photo.isEmpty()) R.string.people_photo else R.string.people_change_photo)
             removeButton.visibility = if (photo.isEmpty()) View.GONE else View.VISIBLE
             thumb.setImageBitmap(null)
             if (photo.isNotEmpty()) PeoplePhotos.load(this@ContactsEditActivity, photo, dpi(64)) { bmp: Bitmap? ->
@@ -113,15 +114,15 @@ class ContactsEditActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = "Favourite people"
+            text = getString(R.string.people_title)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cancelButton = button("Cancel", filled = false).apply {
+        cancelButton = button(getString(R.string.btn_cancel), filled = false).apply {
             setOnClickListener { setResult(RESULT_CANCELED); finish() }
         }
         bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
-        saveButton = button("Save", filled = true).apply { setOnClickListener { save() } }
+        saveButton = button(getString(R.string.btn_save), filled = true).apply { setOnClickListener { save() } }
         bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
         root.addView(bar)
 
@@ -150,9 +151,10 @@ class ContactsEditActivity : Activity() {
             clipToOutline = true
         }
         line.addView(row.thumb, LinearLayout.LayoutParams(dpi(64), dpi(64)).apply { marginEnd = dpi(12) })
-        row.name = field("Name", Contact.MAX_NAME)
-        row.number = field("Phone number, e.g. +962 7…", Contact.MAX_NUMBER).apply {
+        row.name = field(getString(R.string.people_hint_name), Contact.MAX_NAME)
+        row.number = field(getString(R.string.people_hint_number), Contact.MAX_NUMBER).apply {
             inputType = InputType.TYPE_CLASS_PHONE
+            textDirection = View.TEXT_DIRECTION_LTR
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
@@ -161,7 +163,7 @@ class ContactsEditActivity : Activity() {
         }
         line.addView(row.name, LinearLayout.LayoutParams(0, dpi(64), 1f).apply { marginEnd = dpi(12) })
         line.addView(row.number, LinearLayout.LayoutParams(0, dpi(64), 1.3f).apply { marginEnd = dpi(12) })
-        for ((app, label) in listOf(CallApp.PHONE to "Call", CallApp.WHATSAPP to "WhatsApp")) {
+        for ((app, label) in listOf(CallApp.PHONE to getString(R.string.people_call), CallApp.WHATSAPP to getString(R.string.people_whatsapp))) {
             val ch = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
@@ -176,8 +178,8 @@ class ContactsEditActivity : Activity() {
         box.addView(line)
 
         val photoLine = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        row.photoButton = smallButton("Photo…").apply { setOnClickListener { pickPhoto(row) } }
-        row.removeButton = smallButton("Remove photo").apply {
+        row.photoButton = smallButton(getString(R.string.people_photo)).apply { setOnClickListener { pickPhoto(row) } }
+        row.removeButton = smallButton(getString(R.string.people_remove_photo)).apply {
             visibility = View.GONE
             setOnClickListener { row.setPhoto("") }
         }
@@ -188,7 +190,7 @@ class ContactsEditActivity : Activity() {
         box.addView(photoLine, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dpi(4) })
 
         row.hint = TextView(this).apply {
-            text = WA_HINT
+            text = getString(WA_HINT)
             setTextColor(Palette.textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             visibility = View.GONE
@@ -244,7 +246,7 @@ class ContactsEditActivity : Activity() {
         if (name == null) toast(BAD_PICTURE) else row.setPhoto(name)
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(@androidx.annotation.StringRes msg: Int) = Toast.makeText(this, getString(msg), Toast.LENGTH_SHORT).show()
 
     private fun field(hintText: String, max: Int) = EditText(this).apply {
         hint = hintText
@@ -314,8 +316,8 @@ class ContactsEditActivity : Activity() {
         const val EXTRA_CONTACTS = "app.songhome.launcher.extra.CONTACTS"
         const val EXTRA_CARD_ID = "app.songhome.launcher.extra.CARD_ID"
         const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
-        const val WA_HINT = "WhatsApp needs the full number with country code (+962…)."
-        const val BAD_PICTURE = "This picture can't be used"
+        val WA_HINT = R.string.people_wa_hint
+        val BAD_PICTURE = R.string.picture_unusable
         private const val STATE_PICKING = "pickingRow"
         private val SER = ListSerializer(Contact.serializer())
 

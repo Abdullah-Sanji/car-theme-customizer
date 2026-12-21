@@ -305,11 +305,11 @@ class HomeOptionsActivityTest {
             val forgot = texts(d.window!!.decorView).first { it.text.toString() == "Forgot PIN?" }
             forgot.performClick()
             val all = texts(d.window!!.decorView).map { it.text.toString() }
-            assertTrue(PinDialog.FORGOT_TEXT in all)
-            assertTrue("root", "root" in PinDialog.FORGOT_TEXT)
+            assertTrue(app.getString(PinDialog.FORGOT_TEXT) in all)
+            assertTrue("root", "root" in app.getString(PinDialog.FORGOT_TEXT))
             assertTrue("pm enable app.songhome.launcher/.PinReset" in all)
             assertTrue("hold button comes first, command after",
-                all.indexOf("Hold for 10 seconds to clear the PIN") in 0 until all.indexOf(PinDialog.FORGOT_TEXT))
+                all.indexOf("Hold for 10 seconds to clear the PIN") in 0 until all.indexOf(app.getString(PinDialog.FORGOT_TEXT)))
             assertEquals(Lock.RESET_COMMAND, "pm enable app.songhome.launcher/.PinReset")
             texts(d.window!!.decorView).first { it.text.toString() == "Copy" }.performClick()
             TestSupport.idleMain()

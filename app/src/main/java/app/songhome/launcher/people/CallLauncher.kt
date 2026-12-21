@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.annotation.StringRes
+import app.songhome.launcher.R
 import app.songhome.launcher.layout.CallApp
 import app.songhome.launcher.layout.Contact
 import app.songhome.launcher.settings.Valet
@@ -15,9 +17,9 @@ import app.songhome.launcher.settings.Valet
  * aimed at the WhatsApp or WhatsApp Business package only, never a browser).
  */
 object CallLauncher {
-    const val NO_PHONE = "Phone app not available"
-    const val NO_WHATSAPP = "WhatsApp isn't installed"
-    const val BAD_WA_NUMBER = "This number can't be used with WhatsApp"
+    val NO_PHONE = R.string.people_no_phone
+    val NO_WHATSAPP = R.string.people_no_whatsapp
+    val BAD_WA_NUMBER = R.string.people_bad_wa_number
     val WA_PACKAGES = listOf("com.whatsapp", "com.whatsapp.w4b")
 
     internal fun dialIntent(number: String): Intent =
@@ -58,5 +60,5 @@ object CallLauncher {
         toast(ctx, NO_WHATSAPP)
     }
 
-    private fun toast(ctx: Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(ctx: Context, @StringRes msg: Int) = Toast.makeText(ctx, ctx.getString(msg), Toast.LENGTH_SHORT).show()
 }

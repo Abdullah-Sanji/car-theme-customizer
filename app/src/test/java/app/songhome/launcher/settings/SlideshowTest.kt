@@ -90,8 +90,8 @@ class SlideshowTest {
         jpeg("a.jpg", 400, 300)
         File(folder, "b.jpg").writeText("junk")
         val e = assertThrows(IOException::class.java) { install() }
-        assertEquals(Slideshow.NO_USABLE, e.message)
-        assertEquals("No usable pictures in this folder.", Slideshow.NO_USABLE)
+        assertEquals(Slideshow.NO_USABLE_ERROR, e.message)
+        assertEquals("No usable pictures in this folder.", app.getString(Slideshow.NO_USABLE))
         assertEquals("old", old.readText())
         assertEquals("", Prefs.get(app)!!.wallpaperMode)
         assertEquals("/x/wallpaper", Prefs.get(app)!!.wallpaperPath)

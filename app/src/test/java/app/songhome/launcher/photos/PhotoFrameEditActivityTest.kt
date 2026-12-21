@@ -115,7 +115,7 @@ class PhotoFrameEditActivityTest {
         val i = a.foldersForTest().indexOf("mixed")
         a.folderRowsForTest()[i].performClick()
         joinAll()
-        assertEquals(Slideshow.NO_USABLE, a.statusText())
+        assertEquals(app.getString(Slideshow.NO_USABLE), a.statusText())
         assertEquals(emptyList<String>(), io { framesRoot().list()?.toList() ?: emptyList() })
     }
 

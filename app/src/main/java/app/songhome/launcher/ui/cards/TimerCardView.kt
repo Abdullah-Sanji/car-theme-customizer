@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.NumberPicker
 import android.widget.TextView
+import app.songhome.launcher.R
 import app.songhome.launcher.timer.TimerBeep
 import app.songhome.launcher.timer.TimerState
 import app.songhome.launcher.timer.Timers
@@ -21,6 +22,7 @@ import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.fitTextSize
 import app.songhome.launcher.ui.ripple
 import app.songhome.launcher.ui.roundRect
+import app.songhome.launcher.util.Lang
 
 /**
  * A countdown timer. Idle: 15 / 30 / 60 min and Custom. Running: the time left (rounded up to whole seconds) with "+5 min"
@@ -65,11 +67,11 @@ class TimerCardView(
         setOnClickListener { onClick() }
     }
 
-    private val presets = listOf(15, 30, 60).map { m -> button("$m min") { startMinutes(m) } }
-    private val custom = button("Custom") { showCustom() }
+    private val presets = listOf(15, 30, 60).map { m -> button(Lang.digits(context, context.getString(R.string.dur_min, m))) { startMinutes(m) } }
+    private val custom = button(context.getString(R.string.timer_custom)) { showCustom() }
     private val chips = presets + custom
-    private val plus = button("+5 min") { timers.addFive(cardId, clock()); evaluate(live = false) }
-    private val stop = button("Stop") { timers.clear(cardId); stopFlash(); evaluate(live = false) }
+    private val plus = button(Lang.digits(context, context.getString(R.string.timer_plus_min, 5))) { timers.addFive(cardId, clock()); evaluate(live = false) }
+    private val stop = button(context.getString(R.string.timer_stop)) { timers.clear(cardId); stopFlash(); evaluate(live = false) }
 
     private val timeView = TextView(ctx).apply {
         typeface = Style.typeface(Typeface.DEFAULT_BOLD)
@@ -77,9 +79,10 @@ class TimerCardView(
         maxLines = 1
         includeFontPadding = false
         setTextColor(Palette.textPrimary)
+        textDirection = View.TEXT_DIRECTION_LTR
     }
     private val hint = TextView(ctx).apply {
-        text = "Tap to clear"
+        text = context.getString(R.string.timer_tap_clear)
         typeface = Style.typeface(typeface)
         gravity = Gravity.CENTER
         maxLines = 1
@@ -131,13 +134,13 @@ class TimerCardView(
         }
         val d = try {
             AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Timer minutes")
+                .setTitle(context.getString(R.string.timer_dialog_title))
                 .setView(body)
-                .setPositiveButton("Start") { _, _ ->
+                .setPositiveButton(context.getString(R.string.timer_dialog_start)) { _, _ ->
                     picker.clearFocus() // commits a typed value
                     startMinutes(picker.value)
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(context.getString(R.string.btn_cancel), null)
                 .create()
         } catch (e: RuntimeException) {
             return
@@ -193,8 +196,8 @@ class TimerCardView(
         stop.visibility = plus.visibility
         hint.visibility = if (s is TimerState.Done) View.VISIBLE else View.GONE
         timeView.text = when (s) {
-            is TimerState.Running -> format(s.remainingMs)
-            TimerState.Done -> "Done"
+            is TimerState.Running -> Lang.digits(context, format(s.remainingMs))
+            TimerState.Done -> context.getString(R.string.timer_done)
             TimerState.Idle -> ""
         }
         setOnClickListener(if (s is TimerState.Done) View.OnClickListener { timers.clear(cardId); stopFlash(); evaluate(live = false) } else null)
@@ -271,7 +274,7 @@ class TimerCardView(
             TimerState.Idle -> {
                 val cw = (w - gap) / 2
                 val ch = (h - gap) / 2
-                val longest = "Custom"
+                val longest = custom.text
                 val size = minOf(fitTextSize(custom.paint, longest, Style.sp(context, 22f), cw - context.dpi(12)), ch * 0.4f)
                 for (c in chips) {
                     c.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)

@@ -17,7 +17,7 @@ class CardColorsTest {
         assertEquals(listOf("", "accent", "navy", "teal", "green", "plum", "wine", "brown", "graphite", "black"), p.map { it.key })
         assertEquals(
             listOf("Default", "Accent", "Navy", "Teal", "Green", "Plum", "Wine", "Brown", "Graphite", "Black"),
-            p.map { it.label },
+            p.map { androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(it.label) },
         )
         assertEquals(0xFF1A1F27.toInt(), p[0].value)
         assertNull(p[1].value)

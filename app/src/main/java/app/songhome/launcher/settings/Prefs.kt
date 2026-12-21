@@ -503,14 +503,14 @@ class Prefs private constructor(
         const val DOCK_LEFT = "left"
         val DEFAULT_ACCENT: Int = 0xFF3D8BFF.toInt()
 
-        class AccentPreset(val name: String, val color: Int)
+        class AccentPreset(val name: String, val color: Int, @androidx.annotation.StringRes val label: Int)
 
         val ACCENTS = listOf(
-            AccentPreset("Blue", 0xFF3D8BFF.toInt()),
-            AccentPreset("Teal", 0xFF1FC7B6.toInt()),
-            AccentPreset("Amber", 0xFFFFB020.toInt()),
-            AccentPreset("Red", 0xFFFF5A5F.toInt()),
-            AccentPreset("White", 0xFFF2F2F2.toInt()),
+            AccentPreset("Blue", 0xFF3D8BFF.toInt(), app.songhome.launcher.R.string.accent_blue),
+            AccentPreset("Teal", 0xFF1FC7B6.toInt(), app.songhome.launcher.R.string.accent_teal),
+            AccentPreset("Amber", 0xFFFFB020.toInt(), app.songhome.launcher.R.string.accent_amber),
+            AccentPreset("Red", 0xFFFF5A5F.toInt(), app.songhome.launcher.R.string.accent_red),
+            AccentPreset("White", 0xFFF2F2F2.toInt(), app.songhome.launcher.R.string.accent_white),
         )
 
         private val lock = Any()

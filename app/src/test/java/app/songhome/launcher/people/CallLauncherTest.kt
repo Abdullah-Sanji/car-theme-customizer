@@ -108,7 +108,7 @@ class CallLauncherTest {
         valet(setOf("com.whatsapp", "com.whatsapp.w4b"))
         CallLauncher.open(app, Contact("Ali", "+962791234567", app = CallApp.WHATSAPP))
         assertNull(shadowOf(app).nextStartedActivity)
-        assertEquals(Valet.VALET_ON, ShadowToast.getTextOfLatestToast())
+        assertEquals(app.getString(Valet.VALET_ON), ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun valetSkipsOnlyHiddenWhatsAppPackage() {

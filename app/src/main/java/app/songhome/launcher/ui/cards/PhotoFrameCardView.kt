@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -133,8 +134,8 @@ class PhotoFrameCardView(
         listing = false
     }
 
-    private fun showHint(text: String?) {
-        hint.text = text ?: ""
+    private fun showHint(@androidx.annotation.StringRes text: Int?) {
+        hint.text = if (text == null) "" else context.getString(text)
         hint.visibility = if (text == null) View.GONE else View.VISIBLE
     }
 
@@ -256,8 +257,8 @@ class PhotoFrameCardView(
     }
 
     companion object {
-        const val EMPTY = "No photos yet. Long-press, then Edit photos."
-        const val PAUSED = "Photos are paused in safe mode"
+        val EMPTY = R.string.photos_empty
+        val PAUSED = R.string.photos_paused
         const val FADE_MS = 800L
         private const val STEP_MS = 40L
         private const val DEFAULT_PX = 1280

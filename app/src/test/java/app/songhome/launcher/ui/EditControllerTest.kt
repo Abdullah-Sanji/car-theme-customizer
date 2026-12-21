@@ -16,6 +16,7 @@ import app.songhome.launcher.HomeActivity
 import app.songhome.launcher.R
 import app.songhome.launcher.TestSupport
 import app.songhome.launcher.settings.Prefs
+import app.songhome.launcher.util.Lang
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
@@ -1051,6 +1052,25 @@ class EditControllerTest {
     private fun openPagesMenu() {
         overlay.pagesButton.performClick()
         assertNotNull(edit.pagesMenu)
+    }
+
+    @Test fun pagePopupInArabic() {
+        io { File(app.filesDir, "language.json").writeText("{\"lang\":\"ar\",\"digits\":\"latn\"}") }
+        Lang.resetForTest()
+        try {
+            seed(seeded)
+            seedPages(p2 to secondPage)
+            start()
+            enterEdit()
+            openPagesMenu()
+            assertEquals(listOf("الصفحة 1 ✓", "الصفحة 2", "إضافة صفحة"), texts(edit.pagesMenu!!.contentView))
+            edit.pagesMenuItem("الصفحة 2")!!.performClick()
+            openPagesMenu()
+            assertEquals(listOf("الصفحة 1", "الصفحة 2 ✓", "إضافة صفحة", "إزالة هذه الصفحة"), texts(edit.pagesMenu!!.contentView))
+        } finally {
+            io { File(app.filesDir, "language.json").delete() }
+            Lang.resetForTest()
+        }
     }
 
     @Test fun pagesMenuListsPagesAndActions() {

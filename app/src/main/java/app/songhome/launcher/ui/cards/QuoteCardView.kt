@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -42,7 +43,7 @@ class QuoteCardView(
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     }
 
-    val headerView = label(Palette.textSecondary).apply { text = HEADER; maxLines = 1 }
+    val headerView = label(Palette.textSecondary).apply { text = ctx.getString(HEADER); maxLines = 1 }
 
     /** The Arabic line; always the system font. */
     val arabicView = label(Palette.textPrimary, styled = false).apply {
@@ -91,7 +92,7 @@ class QuoteCardView(
         val ar = quote.arabic.isNotEmpty()
         arabicView.text = quote.arabic
         textView.text = quote.text
-        byView.text = "— " + quote.by
+        byView.text = context.getString(R.string.quote_by, quote.by)
         val align = if (ar) View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_VIEW_START
         textView.textAlignment = align
         byView.textAlignment = align
@@ -181,6 +182,6 @@ class QuoteCardView(
     }
 
     companion object {
-        const val HEADER = "Quote of the day"
+        val HEADER = R.string.quote_header
     }
 }

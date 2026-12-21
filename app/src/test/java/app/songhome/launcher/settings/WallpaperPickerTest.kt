@@ -539,13 +539,13 @@ class WallpaperPickerTest {
         TestSupport.idleMain()
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
         TestSupport.idleMain()
-        assertTrue(texts(a.window.decorView).contains(Slideshow.NO_USABLE))
+        assertTrue(texts(a.window.decorView).contains(app.getString(Slideshow.NO_USABLE)))
         assertFalse(a.isFinishing)
         assertEquals("", prefs.wallpaperMode)
         // not stuck busy: another tap is accepted
         a.list.performItemClick(a.adapter.getView(0, null, a.list), 0, 0)
         TestSupport.idleMain()
-        assertTrue(texts(a.window.decorView).contains(Slideshow.NO_USABLE))
+        assertTrue(texts(a.window.decorView).contains(app.getString(Slideshow.NO_USABLE)))
     }
 
     @Test fun nightModeListsPicturesOnly() {

@@ -15,11 +15,13 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import app.songhome.launcher.Background
+import app.songhome.launcher.R
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.apps.UsageCounts
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.roundRect
+import app.songhome.launcher.util.Lang
 
 /**
  * Settings → Home screen options: gestures, dock and the app list (sort, hidden apps, launch counts) and the lock (with an optional PIN that guards only that section). Every control
@@ -90,61 +92,61 @@ class HomeOptionsActivity : Activity() {
     private fun buildUi(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val width = minOf(resources.displayMetrics.widthPixels - dpi(32), dpi(760))
-        col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
-        col.addView(text(PAGES_CAPTION, 16f, Palette.textSecondary), lp(top = 0, bottom = 8).apply { marginStart = dpi(8) })
+        col.addView(text(getString(TITLE), 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+        col.addView(text(getString(PAGES_CAPTION), 16f, Palette.textSecondary), lp(top = 0, bottom = 8).apply { marginStart = dpi(8) })
 
-        col.addView(sectionTitle(SECTION_GESTURES), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_GESTURES)), lp(top = 24, bottom = 8))
         val gestures = group()
-        gestures.addView(switchRow(ROW_SWIPE_UP, { it.swipeUpApps }) { p, on -> p.swipeUpApps = on })
-        gestures.addView(switchRow(ROW_DOUBLE_TAP, { it.doubleTapDim }) { p, on -> p.doubleTapDim = on })
-        gestures.addView(text(DOUBLE_TAP_CAPTION, 16f, Palette.textSecondary), rowLp())
-        gestures.addView(switchRow(ROW_QUICK, { it.cardQuickOptions }) { p, on -> p.cardQuickOptions = on })
+        gestures.addView(switchRow(getString(ROW_SWIPE_UP), { it.swipeUpApps }) { p, on -> p.swipeUpApps = on })
+        gestures.addView(switchRow(getString(ROW_DOUBLE_TAP), { it.doubleTapDim }) { p, on -> p.doubleTapDim = on })
+        gestures.addView(text(getString(DOUBLE_TAP_CAPTION), 16f, Palette.textSecondary), rowLp())
+        gestures.addView(switchRow(getString(ROW_QUICK), { it.cardQuickOptions }) { p, on -> p.cardQuickOptions = on })
         gestures.addView(View(this), LinearLayout.LayoutParams(1, dpi(12)))
         col.addView(gestures, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_DOCK), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_DOCK)), lp(top = 0, bottom = 8))
         val dockGroup = group()
-        dockGroup.addView(text(ROW_SLOTS, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        dockGroup.addView(text(getString(ROW_SLOTS), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
         dockGroup.addView(
-            chipRow((4..8).map { it.toString() to it.toString() }, { it.dockSlots.toString() }) { p, v -> p.dockSlots = v.toInt() },
+            chipRow((4..8).map { Lang.number(this, it) to it.toString() }, { it.dockSlots.toString() }) { p, v -> p.dockSlots = v.toInt() },
             rowLp().apply { topMargin = dpi(8) },
         )
-        dockGroup.addView(switchRow(ROW_LABELS, { it.dockLabels }) { p, on -> p.dockLabels = on })
-        dockGroup.addView(text(ROW_POSITION, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(8) })
+        dockGroup.addView(switchRow(getString(ROW_LABELS), { it.dockLabels }) { p, on -> p.dockLabels = on })
+        dockGroup.addView(text(getString(ROW_POSITION), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(8) })
         dockGroup.addView(
-            chipRow(listOf(CHIP_BOTTOM to Prefs.DOCK_BOTTOM, CHIP_LEFT to Prefs.DOCK_LEFT), { it.dockPortraitPosition }) { p, v -> p.dockPortraitPosition = v },
+            chipRow(listOf(getString(CHIP_BOTTOM) to Prefs.DOCK_BOTTOM, getString(CHIP_LEFT) to Prefs.DOCK_LEFT), { it.dockPortraitPosition }) { p, v -> p.dockPortraitPosition = v },
             rowLp().apply { topMargin = dpi(8) },
         )
         dockGroup.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
         col.addView(dockGroup, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_APP_LIST), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_APP_LIST)), lp(top = 0, bottom = 8))
         val appList = group()
-        appList.addView(text(ROW_SORT, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        appList.addView(text(getString(ROW_SORT), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
         appList.addView(
-            chipRow(listOf(CHIP_AZ to Prefs.SORT_AZ, CHIP_USED to Prefs.SORT_USED), { it.appSort }) { p, v -> p.appSort = v },
+            chipRow(listOf(getString(CHIP_AZ) to Prefs.SORT_AZ, getString(CHIP_USED) to Prefs.SORT_USED), { it.appSort }) { p, v -> p.appSort = v },
             rowLp().apply { topMargin = dpi(8) },
         )
         hiddenTitle = text(hiddenTitleText(0), 22f, Palette.textPrimary)
-        appList.addView(buttonRow(hiddenTitle, BTN_MANAGE) { toggleHidden() }, rowLp().apply { topMargin = dpi(16) })
+        appList.addView(buttonRow(hiddenTitle, getString(BTN_MANAGE)) { toggleHidden() }, rowLp().apply { topMargin = dpi(16) })
         hiddenList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         appList.addView(hiddenList, rowLp())
-        appList.addView(buttonRow(text(ROW_CLEAR, 22f, Palette.textPrimary), BTN_CLEAR) { UsageCounts.clear(this) }, rowLp().apply { topMargin = dpi(8) })
+        appList.addView(buttonRow(text(getString(ROW_CLEAR), 22f, Palette.textPrimary), getString(BTN_CLEAR)) { UsageCounts.clear(this) }, rowLp().apply { topMargin = dpi(8) })
         appList.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
         col.addView(appList, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_LOCK), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_LOCK)), lp(top = 0, bottom = 8))
         val lockGroup = group()
-        lockGroup.addView(switchRow(ROW_LOCK, { it.layoutLocked }) { p, on -> p.layoutLocked = on })
-        needsPrefs.remove(switches.getValue(ROW_LOCK)) // enabled by applyLockState instead
-        lockGroup.addView(text(LOCK_CAPTION, 16f, Palette.textSecondary), rowLp())
-        lockGroup.addView(lockButton(BTN_SET_PIN) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
-        lockGroup.addView(lockButton(BTN_CHANGE_PIN) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
-        lockGroup.addView(lockButton(BTN_REMOVE_PIN) { Lock.clearPin(this); pinUnlocked = false; refresh() })
-        lockGroup.addView(lockButton(BTN_UNLOCK) {
+        lockGroup.addView(switchRow(getString(ROW_LOCK), { it.layoutLocked }) { p, on -> p.layoutLocked = on })
+        needsPrefs.remove(switches.getValue(getString(ROW_LOCK))) // enabled by applyLockState instead
+        lockGroup.addView(text(getString(LOCK_CAPTION), 16f, Palette.textSecondary), rowLp())
+        lockGroup.addView(lockButton(getString(BTN_SET_PIN)) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
+        lockGroup.addView(lockButton(getString(BTN_CHANGE_PIN)) { PinDialog.show(this, PinDialog.Mode.NEW) { pin -> if (pin != null) Lock.setPin(this, pin) { refresh() } } })
+        lockGroup.addView(lockButton(getString(BTN_REMOVE_PIN)) { Lock.clearPin(this); pinUnlocked = false; refresh() })
+        lockGroup.addView(lockButton(getString(BTN_UNLOCK)) {
             PinDialog.show(this, PinDialog.Mode.ENTER) { pin -> if (pin != null) pinUnlocked = true; refresh() }
         })
         lockGroup.addView(View(this), LinearLayout.LayoutParams(1, dpi(12)))
@@ -168,7 +170,7 @@ class HomeOptionsActivity : Activity() {
     private var hiddenOpen = false
     private val labelCache = HashMap<String, String>()
 
-    private fun hiddenTitleText(n: Int) = "Hidden apps ($n)"
+    private fun hiddenTitleText(n: Int) = Lang.digits(this, getString(R.string.opt_hidden_apps, n))
 
     private fun toggleHidden() {
         hiddenOpen = !hiddenOpen
@@ -194,7 +196,7 @@ class HomeOptionsActivity : Activity() {
         hiddenList.removeAllViews()
         if (!hiddenOpen || hidden.any { it !in labelCache }) return
         for (c in hidden.sortedBy { (labelCache[it] ?: it).lowercase() }) {
-            hiddenList.addView(buttonRow(text(labelCache[c] ?: c, 20f, Palette.textPrimary), BTN_SHOW) {
+            hiddenList.addView(buttonRow(text(labelCache[c] ?: c, 20f, Palette.textPrimary), getString(BTN_SHOW)) {
                 Prefs.get(this)?.let { p -> p.hiddenApps = p.hiddenApps - c }
                 showHidden()
             }, rowLp().apply { marginStart = 0; marginEnd = 0; topMargin = dpi(4) })
@@ -317,17 +319,17 @@ class HomeOptionsActivity : Activity() {
         val p = Prefs.get(this)
         val hasPin = p?.hasPin == true
         val open = prefsReady && (!hasPin || pinUnlocked)
-        switches[ROW_LOCK]?.let { it.isEnabled = open; it.alpha = if (open) 1f else 0.4f }
+        switches[getString(ROW_LOCK)]?.let { it.isEnabled = open; it.alpha = if (open) 1f else 0.4f }
         fun show(label: String, visible: Boolean, enabled: Boolean) {
             val b = lockButtons[label] ?: return
             b.visibility = if (visible) View.VISIBLE else View.GONE
             b.isEnabled = enabled
             b.alpha = if (enabled) 1f else 0.4f
         }
-        show(BTN_SET_PIN, !hasPin, prefsReady)
-        show(BTN_CHANGE_PIN, hasPin, open)
-        show(BTN_REMOVE_PIN, hasPin, open)
-        show(BTN_UNLOCK, hasPin && !pinUnlocked, prefsReady)
+        show(getString(BTN_SET_PIN), !hasPin, prefsReady)
+        show(getString(BTN_CHANGE_PIN), hasPin, open)
+        show(getString(BTN_REMOVE_PIN), hasPin, open)
+        show(getString(BTN_UNLOCK), hasPin && !pinUnlocked, prefsReady)
     }
 
     /** `.PinReset` enabled from Remote ADB Shell: Lock clears the lock and the PIN (off main); say so. */
@@ -337,7 +339,7 @@ class HomeOptionsActivity : Activity() {
             if (Lock.checkResetBlocking(app)) Background.post {
                 if (isDestroyed) return@post
                 pinUnlocked = false
-                Toast.makeText(this, PinDialog.CLEARED, Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(PinDialog.CLEARED), Toast.LENGTH_LONG).show()
                 refresh()
             }
         }
@@ -356,33 +358,33 @@ class HomeOptionsActivity : Activity() {
     }
 
     companion object {
-        const val TITLE = "Home screen options"
-        const val PAGES_CAPTION = "Add or remove pages from edit mode: long-press the home screen, then Pages."
-        const val SECTION_GESTURES = "Gestures"
-        const val ROW_SWIPE_UP = "Swipe up for all apps"
-        const val ROW_DOUBLE_TAP = "Double-tap to dim"
-        const val DOUBLE_TAP_CAPTION = "Double-tap an empty spot to darken Song Home. Tap again to undo."
-        const val ROW_QUICK = "Long-press a card for quick options"
-        const val SECTION_DOCK = "Dock"
-        const val ROW_SLOTS = "App slots"
-        const val ROW_LABELS = "Show app names"
-        const val ROW_POSITION = "Dock position (portrait)"
-        const val CHIP_BOTTOM = "Bottom"
-        const val CHIP_LEFT = "Left side"
-        const val SECTION_APP_LIST = "App list"
-        const val ROW_SORT = "Sort"
-        const val CHIP_AZ = "A–Z"
-        const val CHIP_USED = "Most used"
-        const val BTN_MANAGE = "Manage"
-        const val BTN_SHOW = "Show"
-        const val ROW_CLEAR = "Clear launch counts"
-        const val BTN_CLEAR = "Clear"
-        const val SECTION_LOCK = "Lock"
-        const val ROW_LOCK = "Lock layout"
-        const val LOCK_CAPTION = "Stops edit mode and long-press menus. Settings and \"Use BYD home screen\" always work."
-        const val BTN_SET_PIN = "Set PIN…"
-        const val BTN_CHANGE_PIN = "Change PIN…"
-        const val BTN_REMOVE_PIN = "Remove PIN"
-        const val BTN_UNLOCK = "Unlock settings"
+        val TITLE = R.string.opt_title
+        val PAGES_CAPTION = R.string.opt_pages_caption
+        val SECTION_GESTURES = R.string.opt_sec_gestures
+        val ROW_SWIPE_UP = R.string.opt_swipe_up
+        val ROW_DOUBLE_TAP = R.string.opt_double_tap
+        val DOUBLE_TAP_CAPTION = R.string.opt_double_tap_caption
+        val ROW_QUICK = R.string.opt_quick_options
+        val SECTION_DOCK = R.string.opt_sec_dock
+        val ROW_SLOTS = R.string.opt_dock_slots
+        val ROW_LABELS = R.string.opt_dock_names
+        val ROW_POSITION = R.string.opt_dock_position
+        val CHIP_BOTTOM = R.string.opt_dock_bottom
+        val CHIP_LEFT = R.string.opt_dock_left
+        val SECTION_APP_LIST = R.string.opt_sec_applist
+        val ROW_SORT = R.string.opt_sort
+        val CHIP_AZ = R.string.opt_sort_az
+        val CHIP_USED = R.string.opt_sort_used
+        val BTN_MANAGE = R.string.btn_manage
+        val BTN_SHOW = R.string.btn_show
+        val ROW_CLEAR = R.string.opt_clear_counts
+        val BTN_CLEAR = R.string.btn_clear
+        val SECTION_LOCK = R.string.opt_sec_lock
+        val ROW_LOCK = R.string.opt_lock_layout
+        val LOCK_CAPTION = R.string.opt_lock_caption
+        val BTN_SET_PIN = R.string.opt_set_pin
+        val BTN_CHANGE_PIN = R.string.opt_change_pin
+        val BTN_REMOVE_PIN = R.string.opt_remove_pin
+        val BTN_UNLOCK = R.string.opt_unlock_settings
     }
 }

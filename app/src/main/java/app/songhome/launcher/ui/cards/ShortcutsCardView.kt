@@ -150,7 +150,7 @@ class ShortcutsCardView(
             // setText during measure requests another layout pass; only do it when the count changes.
             shownHidden = hidden
             more.text = "+" + Lang.number(context, hidden)
-            more.contentDescription = context.getString(R.string.shortcuts_more, hidden)
+            more.contentDescription = Lang.digits(context, context.getString(R.string.shortcuts_more, hidden))
         }
         more.visibility = if (hidden > 0) View.VISIBLE else View.INVISIBLE
         more.measureExactly(cellW, cellH)

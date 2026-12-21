@@ -8,19 +8,20 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import app.songhome.launcher.R
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 
 /** The small menu shown by a long-press on a card when "Long-press a card for quick options" is on. */
 object QuickOptions {
-    const val EDIT = "Edit home screen"
-    const val STYLE = "Style"
-    const val EDIT_APPS = "Edit apps"
-    const val EDIT_PLACES = "Edit places"
-    const val EDIT_NOTE = "Edit note"
-    const val EDIT_PEOPLE = "Edit people"
-    const val EDIT_PHOTOS = "Edit photos"
-    const val REMOVE = "Remove card"
+    val EDIT = R.string.quick_edit_home
+    val STYLE = R.string.quick_style
+    val EDIT_APPS = R.string.quick_edit_apps
+    val EDIT_PLACES = R.string.quick_edit_places
+    val EDIT_NOTE = R.string.pill_edit_note
+    val EDIT_PEOPLE = R.string.pill_edit_people
+    val EDIT_PHOTOS = R.string.pill_edit_photos
+    val REMOVE = R.string.quick_remove_card
 
     interface Actions {
         fun edit()
@@ -30,7 +31,7 @@ object QuickOptions {
     }
 
     /** The menu rows for [card], in order. */
-    fun items(card: Card): List<String> = listOfNotNull(
+    fun items(card: Card): List<Int> = listOfNotNull(
         EDIT,
         STYLE,
         when (card.type) {
@@ -56,7 +57,7 @@ object QuickOptions {
         popup.elevation = ctx.dp(8f)
         for (label in items(card)) {
             content.addView(TextView(ctx).apply {
-                text = label
+                text = ctx.getString(label)
                 setTextColor(Palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
                 gravity = Gravity.CENTER_VERTICAL

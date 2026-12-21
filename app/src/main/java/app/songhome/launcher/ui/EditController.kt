@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui
 
+import app.songhome.launcher.util.Lang
 import app.songhome.launcher.R
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -754,7 +755,7 @@ class EditController(
             }, LinearLayout.LayoutParams(activity.dpi(260), activity.dpi(72)))
         }
         for (i in layouts.indices) {
-            row(activity.getString(R.string.page_n, i + 1) + if (i == currentPage) " ✓" else "") { goToPage(i) }
+            row(app.songhome.launcher.util.Lang.digits(activity, activity.getString(R.string.page_n, i + 1)) + if (i == currentPage) " ✓" else "") { goToPage(i) }
         }
         row(activity.getString(R.string.page_add), enabled = canAddPage()) { addPage() }
         if (currentPage > 0) row(activity.getString(R.string.page_remove)) { confirmRemovePage() }
@@ -780,7 +781,7 @@ class EditController(
     private fun confirmRemovePage() {
         dismissPagesMenu()
         val cards = layout?.cards?.size ?: 0
-        showConfirm(activity.getString(R.string.page_remove_confirm, cards), activity.getString(R.string.btn_remove)) { removeCurrentPage() }
+        showConfirm(app.songhome.launcher.util.Lang.digits(activity, activity.getString(R.string.page_remove_confirm, cards)), activity.getString(R.string.btn_remove)) { removeCurrentPage() }
     }
 
     private fun dismissPagesMenu() {
@@ -1421,7 +1422,7 @@ class EditController(
 
     companion object {
         const val LONG_PRESS_MS = 600L
-        const val VALET_ON = app.songhome.launcher.settings.Valet.VALET_ON
+        val VALET_ON = app.songhome.launcher.settings.Valet.VALET_ON
         val LOCKED = R.string.home_locked
         private const val LOCKED_TOAST_GAP_MS = 10_000L
         const val SNAP_MS = 150L

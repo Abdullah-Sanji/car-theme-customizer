@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui
 
+import app.songhome.launcher.util.Lang
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -184,7 +185,7 @@ class AppPickerActivity : Activity() {
         if (!multi) return finishWith(listOf(c))
         if (!chosen.remove(c)) {
             if (limit > 0 && chosen.size >= limit) {
-                android.widget.Toast.makeText(this, getString(R.string.picker_limit, limit), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, app.songhome.launcher.util.Lang.digits(this, getString(R.string.picker_limit, limit)), android.widget.Toast.LENGTH_SHORT).show()
                 return
             }
             chosen.add(c)

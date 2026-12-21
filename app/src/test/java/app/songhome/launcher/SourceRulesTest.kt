@@ -6,17 +6,6 @@ import java.io.File
 
 /** Source scans that keep the Arabic work from regressing (spec: complete strings, RTL-safe layout, locale-aware formats). */
 class SourceRulesTest {
-    /** Files already moved to string resources; grows in Tasks 2-3, Task 3 removes this list. */
-    private val ALREADY_CONVERTED = setOf(
-        "util/Lang.kt",
-        // Task 2 (part 1)
-        "HomeActivity.kt", "EntryActivity.kt", "SettingsActivity.kt", "ui/EditOverlay.kt", "ui/EditController.kt", "ui/DockView.kt",
-        "ui/AppDrawerActivity.kt", "ui/AppPickerActivity.kt", "ui/AppTileView.kt", "ui/cards/ClockCardView.kt", "ui/cards/MusicCardView.kt",
-        "ui/cards/ShortcutsCardView.kt", "media/NowPlaying.kt", "settings/WallpaperPickerActivity.kt", "settings/VideoFiles.kt",
-        "places/NavLauncher.kt", "places/PlacesEditActivity.kt", "islamic/Hijri.kt", "islamic/PrayerTimes.kt", "ui/cards/PrayerCardView.kt",
-        "ui/cards/PlacesCardView.kt", "ui/cards/WidgetCardView.kt", "widgets/WidgetBackend.kt", "widgets/WidgetPickerActivity.kt",
-        "widgets/SafeWidgetHostView.kt", "ui/CopyText.kt",
-    )
     private val ALLOW_TEXT = listOf("safety/", "DebugHooks.kt")
     private val ALLOW_LITERALS = setOf("adb shell", "Song Home command")
     private val ALLOW_LTR = setOf(
@@ -42,7 +31,7 @@ class SourceRulesTest {
     @Test fun noHardcodedUiText() {
         val bad = ArrayList<String>()
         for ((path, lines) in sources()) {
-            if (path !in ALREADY_CONVERTED || ALLOW_TEXT.any { path.startsWith(it) || path == it }) continue
+            if (ALLOW_TEXT.any { path.startsWith(it) || path == it }) continue
             lines.forEachIndexed { i, l ->
                 if (!code(l)) return@forEachIndexed
                 for (m in textRules.findAll(l)) {

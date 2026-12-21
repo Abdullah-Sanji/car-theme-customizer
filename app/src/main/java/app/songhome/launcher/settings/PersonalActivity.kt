@@ -20,6 +20,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import app.songhome.launcher.Background
+import app.songhome.launcher.R
+import app.songhome.launcher.util.Lang
 import app.songhome.launcher.apps.AppCatalog
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
@@ -127,7 +129,7 @@ class PersonalActivity : Activity() {
         }
     }
 
-    private fun hiddenAppsTitle(n: Int) = String.format(java.util.Locale.ROOT, ROW_HIDDEN_APPS, n)
+    private fun hiddenAppsTitle(n: Int) = Lang.digits(this, getString(ROW_HIDDEN_APPS, n))
 
     /** Lists the installed apps (off the main thread) and lets the driver tick the ones valet mode hides. */
     private fun chooseApps() {
@@ -148,14 +150,14 @@ class PersonalActivity : Activity() {
         val chosen = p.valetApps
         val sorted = apps.sortedBy { it.second.lowercase() }
         val dialog = AlertDialog.Builder(this)
-            .setTitle(ROW_HIDDEN_APPS_DIALOG)
+            .setTitle(getString(ROW_HIDDEN_APPS_DIALOG))
             .setMultiChoiceItems(sorted.map { it.second }.toTypedArray(), BooleanArray(sorted.size) { sorted[it].first in chosen }) { _, i, on ->
                 val prefs = Prefs.get(this) ?: return@setMultiChoiceItems
                 val pkg = sorted[i].first
                 prefs.valetApps = if (on) prefs.valetApps + pkg else prefs.valetApps - pkg
                 appsTitle.text = hiddenAppsTitle(prefs.valetApps.size)
             }
-            .setPositiveButton(DONE, null)
+            .setPositiveButton(getString(DONE), null)
             .create()
         appsDialog?.dismiss()
         appsDialog = dialog
@@ -176,13 +178,13 @@ class PersonalActivity : Activity() {
     private fun buildUi(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val width = minOf(resources.displayMetrics.widthPixels - dpi(32), dpi(760))
-        col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+        col.addView(text(getString(TITLE), 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
 
-        col.addView(sectionTitle(SECTION_GREETING), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_GREETING)), lp(top = 24, bottom = 8))
         val greeting = group()
-        greeting.addView(text(ROW_NAME, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        greeting.addView(text(getString(ROW_NAME), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
         nameField = EditText(this).apply {
-            hint = NAME_HINT
+            hint = getString(NAME_HINT)
             setHintTextColor(Palette.textSecondary)
             setTextColor(Palette.textPrimary)
             textSize = 20f
@@ -201,49 +203,49 @@ class PersonalActivity : Activity() {
         }
         needsPrefs.add(nameField)
         greeting.addView(nameField, rowLp().apply { topMargin = dpi(8); height = dpi(64) })
-        greeting.addView(text(ROW_LINE, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        greeting.addView(text(getString(ROW_LINE), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
         greeting.addView(
-            chipRow(ROW_LINE, listOf(CHIP_NONE to Prefs.LINE_NONE, CHIP_DATE to Prefs.LINE_DATE, CHIP_PRAYER to Prefs.LINE_PRAYER), { it.greetingLine }) { p, v -> p.greetingLine = v },
+            chipRow(getString(ROW_LINE), listOf(getString(CHIP_NONE) to Prefs.LINE_NONE, getString(CHIP_DATE) to Prefs.LINE_DATE, getString(CHIP_PRAYER) to Prefs.LINE_PRAYER), { it.greetingLine }) { p, v -> p.greetingLine = v },
             rowLp().apply { topMargin = dpi(8) },
         )
         greeting.addView(View(this), LinearLayout.LayoutParams(1, dpi(16)))
         col.addView(greeting, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_QUOTE), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_QUOTE)), lp(top = 0, bottom = 8))
         val quote = group()
         quote.addView(
-            chipRow(SECTION_QUOTE, listOf(CHIP_ALL to Prefs.QUOTES_ALL, CHIP_EN to Prefs.QUOTES_EN, CHIP_AR to Prefs.QUOTES_AR), { it.quoteSet }) { p, v -> p.quoteSet = v },
+            chipRow(getString(SECTION_QUOTE), listOf(getString(CHIP_ALL) to Prefs.QUOTES_ALL, getString(CHIP_EN) to Prefs.QUOTES_EN, getString(CHIP_AR) to Prefs.QUOTES_AR), { it.quoteSet }) { p, v -> p.quoteSet = v },
             rowLp().apply { topMargin = dpi(16); bottomMargin = dpi(16) },
         )
         col.addView(quote, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_TIMER), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_TIMER)), lp(top = 0, bottom = 8))
         val timer = group()
-        timer.addView(switchRow(ROW_BEEP, { it.timerBeep }) { p, v -> p.timerBeep = v }, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(8) })
+        timer.addView(switchRow(getString(ROW_BEEP), { it.timerBeep }) { p, v -> p.timerBeep = v }, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(8) })
         col.addView(timer, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_IDLE), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_IDLE)), lp(top = 0, bottom = 8))
         val idle = group()
-        idle.addView(text(ROW_IDLE, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
+        idle.addView(text(getString(ROW_IDLE), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(16) })
         idle.addView(
-            chipRow(ROW_IDLE, listOf(CHIP_OFF to 0, CHIP_1 to 1, CHIP_5 to 5, CHIP_10 to 10, CHIP_30 to 30).map { it.first to it.second.toString() }, { it.idleMinutes.toString() }) { p, v -> p.idleMinutes = v.toInt() },
+            chipRow(getString(ROW_IDLE), listOf(0, 1, 5, 10, 30).map { (if (it == 0) getString(R.string.choice_off) else Lang.digits(this, getString(R.string.dur_min, it))) to it.toString() }, { it.idleMinutes.toString() }) { p, v -> p.idleMinutes = v.toInt() },
             rowLp().apply { topMargin = dpi(8) },
         )
-        idle.addView(text(IDLE_CAPTION, 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
+        idle.addView(text(getString(IDLE_CAPTION), 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(12); bottomMargin = dpi(16) })
         col.addView(idle, lp())
         col.addView(View(this), LinearLayout.LayoutParams(1, dpi(32)))
 
-        col.addView(sectionTitle(SECTION_VALET), lp(top = 0, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_VALET)), lp(top = 0, bottom = 8))
         val valet = group()
         valet.addView(valetRow(), rowLp().apply { topMargin = dpi(8) })
-        valet.addView(text(VALET_CAPTION, 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(4); bottomMargin = dpi(8) })
-        valet.addView(text(ROW_HIDDEN_CARDS, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        valet.addView(text(getString(VALET_CAPTION), 18f, Palette.textSecondary), rowLp().apply { topMargin = dpi(4); bottomMargin = dpi(8) })
+        valet.addView(text(getString(ROW_HIDDEN_CARDS), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
         for ((type, label) in Valet.CARD_CHOICES) {
             val box = CheckBox(this).apply {
-                text = label
+                text = getString(label)
                 textSize = 20f
                 setTextColor(Palette.textPrimary)
                 tag = type.name
@@ -261,10 +263,10 @@ class PersonalActivity : Activity() {
         val appsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dpi(64) }
         appsTitle = text(hiddenAppsTitle(2), 22f, Palette.textPrimary)
         appsRow.addView(appsTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        chooseButton = pillButton(BTN_CHOOSE) { chooseApps() }
+        chooseButton = pillButton(getString(BTN_CHOOSE)) { chooseApps() }
         appsRow.addView(chooseButton)
         valet.addView(appsRow, rowLp().apply { topMargin = dpi(12) })
-        unlockButton = pillButton(BTN_UNLOCK) { askPin() }
+        unlockButton = pillButton(getString(BTN_UNLOCK)) { askPin() }
         unlockButton.visibility = View.GONE
         valet.addView(unlockButton, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
         col.addView(valet, lp())
@@ -312,9 +314,9 @@ class PersonalActivity : Activity() {
 
     private fun valetRow(): View {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dpi(64) }
-        row.addView(text(ROW_VALET, 22f, Palette.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text(getString(ROW_VALET), 22f, Palette.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         valetSwitch = Switch(this).apply { setOnCheckedChangeListener { _, checked -> if (!applying) onValetToggled(checked) } }
-        switches[ROW_VALET] = valetSwitch
+        switches[getString(ROW_VALET)] = valetSwitch
         needsPrefs.add(valetSwitch)
         row.addView(valetSwitch)
         return row
@@ -379,36 +381,32 @@ class PersonalActivity : Activity() {
     }
 
     companion object {
-        const val TITLE = "Personal"
-        const val SECTION_GREETING = "Greeting"
-        const val ROW_NAME = "Your name"
-        const val NAME_HINT = "Shown on the Greeting card"
-        const val ROW_LINE = "Second line"
-        const val CHIP_NONE = "None"
-        const val CHIP_DATE = "Date"
-        const val CHIP_PRAYER = "Next prayer"
-        const val SECTION_QUOTE = "Quote of the day"
-        const val CHIP_ALL = "All"
-        const val CHIP_EN = "English"
-        const val CHIP_AR = "Arabic proverbs"
-        const val SECTION_TIMER = "Timer"
-        const val ROW_BEEP = "Beep when a timer ends"
-        const val SECTION_IDLE = "Idle clock"
-        const val ROW_IDLE = "Show a dim clock after"
-        const val CHIP_OFF = "Off"
-        const val CHIP_1 = "1 min"
-        const val CHIP_5 = "5 min"
-        const val CHIP_10 = "10 min"
-        const val CHIP_30 = "30 min"
-        const val IDLE_CAPTION = "Only while Song Home is on screen. Touch to wake."
-        const val SECTION_VALET = "Valet mode"
-        const val ROW_VALET = "Valet mode"
-        const val VALET_CAPTION = "Hides the apps and cards you choose, and locks the layout. Set a PIN in Home screen options so only you can turn it off."
-        const val ROW_HIDDEN_CARDS = "Hidden cards"
-        const val ROW_HIDDEN_APPS = "Hidden apps (%d)"
-        const val ROW_HIDDEN_APPS_DIALOG = "Hidden apps"
-        const val BTN_CHOOSE = "Choose"
-        const val BTN_UNLOCK = "Unlock settings"
-        const val DONE = "Done"
+        val TITLE = R.string.personal_title
+        val SECTION_GREETING = R.string.personal_sec_greeting
+        val ROW_NAME = R.string.personal_your_name
+        val NAME_HINT = R.string.personal_name_hint
+        val ROW_LINE = R.string.personal_second_line
+        val CHIP_NONE = R.string.line_none
+        val CHIP_DATE = R.string.line_date
+        val CHIP_PRAYER = R.string.line_prayer
+        val SECTION_QUOTE = R.string.personal_sec_quote
+        val CHIP_ALL = R.string.quotes_all
+        val CHIP_EN = R.string.quotes_english
+        val CHIP_AR = R.string.quotes_arabic
+        val SECTION_TIMER = R.string.personal_sec_timer
+        val ROW_BEEP = R.string.personal_timer_beep
+        val SECTION_IDLE = R.string.personal_sec_idle
+        val ROW_IDLE = R.string.personal_idle_after
+        val CHIP_OFF = R.string.choice_off
+        val IDLE_CAPTION = R.string.personal_idle_caption
+        val SECTION_VALET = R.string.personal_sec_valet
+        val ROW_VALET = R.string.valet_switch
+        val VALET_CAPTION = R.string.valet_caption
+        val ROW_HIDDEN_CARDS = R.string.valet_hidden_cards
+        val ROW_HIDDEN_APPS = R.string.valet_hidden_apps
+        val ROW_HIDDEN_APPS_DIALOG = R.string.valet_hidden_apps_title
+        val BTN_CHOOSE = R.string.btn_choose
+        val BTN_UNLOCK = R.string.valet_unlock
+        val DONE = R.string.btn_done
     }
 }

@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import app.songhome.launcher.R
 import app.songhome.launcher.layout.Card
 import app.songhome.launcher.layout.CardType
 import app.songhome.launcher.layout.Orientation
@@ -24,6 +25,7 @@ import app.songhome.launcher.look.CardColors
 import app.songhome.launcher.look.ClockZones
 import app.songhome.launcher.settings.Prefs
 import app.songhome.launcher.ui.cards.CardSurface
+import app.songhome.launcher.util.Lang
 import kotlinx.serialization.json.Json
 
 /**
@@ -132,7 +134,7 @@ class CardStyleActivity : Activity() {
     private fun buildUi(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val width = minOf(resources.displayMetrics.widthPixels - dpi(32), dpi(760))
-        col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(bottom = 16))
+        col.addView(text(getString(TITLE), 30f, Palette.textPrimary, bold = true), lp(bottom = 16))
 
         preview = FrameLayout(this).apply {
             setBackgroundColor(Palette.background)
@@ -142,18 +144,18 @@ class CardStyleActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     addView(text("12:45", 44f, Palette.textPrimary).apply { typeface = Style.typeface(Typeface.create("sans-serif-light", Typeface.NORMAL)) })
-                    addView(text("Sample text", 20f, Palette.textSecondary).apply { typeface = Style.typeface(typeface) })
+                    addView(text(getString(R.string.cardstyle_sample), 20f, Palette.textSecondary).apply { typeface = Style.typeface(typeface) })
                 }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpi(150)))
         }
         col.addView(preview, lp(bottom = 16))
 
         val box = group()
-        box.addView(label("Colour"), rowLp().apply { topMargin = dpi(12) })
+        box.addView(label(getString(R.string.cardstyle_colour)), rowLp().apply { topMargin = dpi(12) })
         val swRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         for (c in CardColors.PALETTE) {
             val v = View(this).apply {
-                contentDescription = c.label
+                contentDescription = getString(c.label)
                 isClickable = true
                 isFocusable = true
                 tag = c.key
@@ -164,9 +166,9 @@ class CardStyleActivity : Activity() {
         }
         box.addView(swRow, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(8) })
 
-        box.addView(label("See-through"), rowLp().apply { topMargin = dpi(12) })
+        box.addView(label(getString(R.string.cardstyle_see_through)), rowLp().apply { topMargin = dpi(12) })
         sameSwitch = Switch(this).apply {
-            text = SAME
+            text = getString(SAME)
             textSize = 20f
             setTextColor(Palette.textPrimary)
             minHeight = dpi(64)
@@ -194,10 +196,10 @@ class CardStyleActivity : Activity() {
         clockRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (card.type == CardType.CLOCK) View.VISIBLE else View.GONE
-            addView(label("Clock style"), rowLp().apply { topMargin = dpi(12) })
-            addView(chips(faceChips, listOf("Digital", "Analog", "Flip")) { i -> face = FACES[i]; refresh() }, rowLp())
-            addView(label("Second time zone"), rowLp().apply { topMargin = dpi(12) })
-            addView(chips(zoneChips, listOf("None") + ClockZones.LIST.map { it.label }) { i ->
+            addView(label(getString(R.string.cardstyle_clock)), rowLp().apply { topMargin = dpi(12) })
+            addView(chips(faceChips, listOf(R.string.clock_digital, R.string.clock_analog, R.string.clock_flip).map { getString(it) }) { i -> face = FACES[i]; refresh() }, rowLp())
+            addView(label(getString(R.string.cardstyle_zone2)), rowLp().apply { topMargin = dpi(12) })
+            addView(chips(zoneChips, listOf(getString(R.string.choice_none)) + ClockZones.LIST.map { getString(it.label) }) { i ->
                 zone2 = if (i == 0) "" else ClockZones.LIST[i - 1].id
                 refresh()
             }, rowLp().apply { bottomMargin = dpi(8) })
@@ -205,8 +207,8 @@ class CardStyleActivity : Activity() {
         box.addView(clockRows, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(box, lp())
 
-        saveButton = button("Save", filled = true) { save() }
-        cancelButton = button("Cancel", filled = false) { cancel() }
+        saveButton = button(getString(R.string.btn_save), filled = true) { save() }
+        cancelButton = button(getString(R.string.btn_cancel), filled = false) { cancel() }
         col.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -232,7 +234,7 @@ class CardStyleActivity : Activity() {
         if (seek.progress != progress) seek.progress = progress
         seek.isEnabled = !same
         seek.alpha = if (same) 0.4f else 1f
-        seekLabel.text = String.format(java.util.Locale.ROOT, "See-through  %d%%", if (same) globalProgress() * 10 else progress * 10)
+        seekLabel.text = Lang.digits(this, getString(R.string.cardstyle_see_value, if (same) globalProgress() * 10 else progress * 10))
         faceChips.forEachIndexed { i, v -> styleChip(v, FACES[i] == face) }
         zoneChips.forEachIndexed { i, v -> styleChip(v, if (i == 0) zone2.isEmpty() else ClockZones.LIST[i - 1].id == zone2) }
         // The preview is the card as it will be: the real surface over the Home background.
@@ -333,8 +335,8 @@ class CardStyleActivity : Activity() {
         const val EXTRA_CARD = "app.songhome.launcher.extra.CARD"
         const val EXTRA_CARD_ID = "app.songhome.launcher.extra.CARD_ID"
         const val EXTRA_ORIENTATION = "app.songhome.launcher.extra.ORIENTATION"
-        const val TITLE = "Card style"
-        const val SAME = "Same as other cards"
+        val TITLE = R.string.cardstyle_title
+        val SAME = R.string.cardstyle_same
         private val FACES = listOf("", "analog", "flip")
         private const val S_COLOR = "color"
         private const val S_SAME = "same"

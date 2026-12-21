@@ -131,7 +131,7 @@ class WallpaperPickerActivity : Activity() {
             busy = false
             WallpaperFiles.endPick(choice)
             if (t !is WallpaperCancelledException && !isDestroyed) {
-                status.text = getString(if (t is java.io.IOException && t.message == Slideshow.NO_USABLE) R.string.slideshow_no_usable else R.string.wp_folder_failed)
+                status.text = getString(if (t is java.io.IOException && t.message == Slideshow.NO_USABLE_ERROR) R.string.slideshow_no_usable else R.string.wp_folder_failed)
             }
         }) {
             Slideshow.install(ctx, folder, choice) { done, total ->

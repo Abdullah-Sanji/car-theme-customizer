@@ -1,5 +1,6 @@
 package app.songhome.launcher.ui.cards
 
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
@@ -53,14 +54,14 @@ class GreetingCardViewTest {
     }
 
     @Test fun bands() {
-        assertEquals("Good evening", GreetingCardView.greeting(4))
-        assertEquals("Good morning", GreetingCardView.greeting(5))
-        assertEquals("Good morning", GreetingCardView.greeting(11))
-        assertEquals("Good afternoon", GreetingCardView.greeting(12))
-        assertEquals("Good afternoon", GreetingCardView.greeting(16))
-        assertEquals("Good evening", GreetingCardView.greeting(17))
-        assertEquals("Good evening", GreetingCardView.greeting(23))
-        assertEquals("Good evening", GreetingCardView.greeting(0))
+        assertEquals(R.string.greet_evening, GreetingCardView.greeting(4))
+        assertEquals(R.string.greet_morning, GreetingCardView.greeting(5))
+        assertEquals(R.string.greet_morning, GreetingCardView.greeting(11))
+        assertEquals(R.string.greet_afternoon, GreetingCardView.greeting(12))
+        assertEquals(R.string.greet_afternoon, GreetingCardView.greeting(16))
+        assertEquals(R.string.greet_evening, GreetingCardView.greeting(17))
+        assertEquals(R.string.greet_evening, GreetingCardView.greeting(23))
+        assertEquals(R.string.greet_evening, GreetingCardView.greeting(0))
     }
 
     @Test fun nameAppended() {

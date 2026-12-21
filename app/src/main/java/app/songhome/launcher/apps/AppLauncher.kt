@@ -5,10 +5,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import app.songhome.launcher.R
+import app.songhome.launcher.util.Lang
 
 /** Starts apps from the home screen. Never throws: a missing app shows a short toast. */
 object AppLauncher {
-    const val NOT_AVAILABLE = "App not available"
+    val NOT_AVAILABLE = R.string.app_not_available
 
     fun launch(ctx: Context, component: String): Boolean {
         val cn = ComponentName.unflattenFromString(component)
@@ -33,7 +35,7 @@ object AppLauncher {
         } catch (e: SecurityException) {
             // not exported or otherwise refused
         }
-        Toast.makeText(ctx, NOT_AVAILABLE, Toast.LENGTH_SHORT).show()
+        Toast.makeText(Lang.wrap(ctx), NOT_AVAILABLE, Toast.LENGTH_SHORT).show()
         return false
     }
 }

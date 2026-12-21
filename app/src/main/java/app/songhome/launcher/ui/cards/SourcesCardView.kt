@@ -33,7 +33,7 @@ class SourcesCardView(
 ) : CardView(ctx) {
 
     val hint = TextView(ctx).apply {
-        text = EMPTY
+        text = ctx.getString(EMPTY)
         typeface = Style.typeface(typeface)
         setTextColor(Palette.textSecondary)
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Style.sp(ctx, 20f))
@@ -177,7 +177,7 @@ class SourcesCardView(
 
     companion object {
         const val MAX = 6
-        const val EMPTY = "No music apps yet. Long-press, then Edit apps."
+        val EMPTY = R.string.sources_empty
         private const val EDIT_ALPHA = 0.3f
     }
 }

@@ -139,7 +139,7 @@ class ClockCardView(
             ClockFace.DIGITAL -> {}
         }
         zone?.let {
-            val z = ClockZones.line(it, now(), is24)
+            val z = ClockZones.line(context, it, now(), is24)
             if (zoneView.text.toString() != z) zoneView.text = z
         }
         val pattern = DateFormat.getBestDateTimePattern(loc, "EEEEdMMMM")

@@ -1,5 +1,6 @@
 package app.songhome.launcher.settings
 
+import app.songhome.launcher.R
 import android.content.Context
 import java.io.File
 import java.io.IOException
@@ -17,7 +18,9 @@ object Slideshow {
     const val SLIDE_MAX_SIDE = 1920
     const val JPEG_QUALITY = SlideImporter.JPEG_QUALITY
     const val DIR = "slideshow"
-    const val NO_USABLE = "No usable pictures in this folder."
+    /** The exception message for "fewer than two usable pictures" (not shown: screens map it to [R.string.slideshow_no_usable]). */
+    const val NO_USABLE_ERROR = "no usable pictures"
+    val NO_USABLE = R.string.slideshow_no_usable
     private const val TMP_SUFFIX = ".tmpdir"
     private val SLIDE_NAME = Regex("slide-\\d+\\.jpg")
 
@@ -64,7 +67,7 @@ object Slideshow {
      * Copies the pictures of [folder] (up to [MAX_SLIDES], by name) into a temp dir as JPEGs no longer than
      * [SLIDE_MAX_SIDE] on a side, upright, then commits: the temp dir becomes `files/slideshow`, the mode becomes
      * "slideshow" and the stored photo and video are deleted. Files that cannot be decoded are skipped. [progress]
-     * gets (files looked at, files in the folder) after each. Throws [IOException] ([NO_USABLE]) with fewer than two
+     * gets (files looked at, files in the folder) after each. Throws [IOException] ([NO_USABLE_ERROR]) with fewer than two
      * usable, and [WallpaperCancelledException] as soon as [choice] is no longer current; either way nothing changed.
      * Wallpaper thread only.
      */
@@ -79,7 +82,7 @@ object Slideshow {
             val saved = SlideImporter.importInto(
                 folder, tmp, SLIDE_MAX_SIDE, MAX_SLIDES, { WallpaperFiles.isCurrent(choice) }, progress,
             )
-            if (saved < 2) throw IOException(NO_USABLE)
+            if (saved < 2) throw IOException(NO_USABLE_ERROR)
             WallpaperFiles.commit(choice) {
                 val show = File(dir, DIR)
                 val aside = newTmpDir(dir)

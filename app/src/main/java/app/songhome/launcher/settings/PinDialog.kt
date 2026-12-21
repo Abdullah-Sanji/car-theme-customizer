@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import app.songhome.launcher.R
 import app.songhome.launcher.ui.CopyText
 import app.songhome.launcher.ui.Palette
 import app.songhome.launcher.ui.dpi
@@ -24,19 +25,20 @@ import app.songhome.launcher.ui.dpi
 object PinDialog {
     enum class Mode { ENTER, NEW }
 
-    const val TITLE_ENTER = "Enter PIN"
-    const val TITLE_NEW = "New PIN"
-    const val TITLE_REPEAT = "Repeat PIN"
-    const val WRONG = "Wrong PIN"
-    const val MISMATCH = "PINs don't match"
-    const val WAIT = "Too many tries — wait 30 seconds"
-    const val FORGOT = "Forgot PIN?"
-    const val FORGOT_TEXT = "Works only if your ADB shell has root (it is often refused). Run this command, then open this screen again:"
-    const val COPY = "Copy"
-    const val HOLD_CLEAR = "Hold for 10 seconds to clear the PIN"
+    val TITLE_ENTER = R.string.pin_enter
+    val TITLE_NEW = R.string.pin_new
+    val TITLE_REPEAT = R.string.pin_repeat
+    val WRONG = R.string.pin_wrong
+    val MISMATCH = R.string.pin_mismatch
+    val WAIT = R.string.pin_wait
+    val FORGOT = R.string.pin_forgot
+    val FORGOT_TEXT = R.string.pin_forgot_text
+    val COPY = R.string.btn_copy
+    val HOLD_CLEAR = R.string.pin_hold_clear
+    val ENTER_4 = R.string.pin_enter_4
     const val HOLD_MS = 10_000L
-    const val CONFIRM_CLEAR = "Clear the PIN and unlock the layout?"
-    const val CLEARED = "PIN cleared — layout unlocked"
+    val CONFIRM_CLEAR = R.string.pin_confirm_clear
+    val CLEARED = R.string.pin_cleared
 
     /** A button that fires [onConfirmed] only after being held [HOLD_MS] and then confirmed in a dialog. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -44,13 +46,13 @@ object PinDialog {
         val handler = Handler(Looper.getMainLooper())
         val fire = Runnable {
             if (activity.isFinishing || activity.isDestroyed) return@Runnable
-            AlertDialog.Builder(activity).setMessage(CONFIRM_CLEAR)
-                .setPositiveButton("Clear") { _, _ -> onConfirmed() }
-                .setNegativeButton("Cancel", null)
+            AlertDialog.Builder(activity).setMessage(activity.getString(CONFIRM_CLEAR))
+                .setPositiveButton(activity.getString(R.string.btn_clear)) { _, _ -> onConfirmed() }
+                .setNegativeButton(activity.getString(R.string.btn_cancel), null)
                 .show()
         }
         return TextView(activity).apply {
-            text = HOLD_CLEAR
+            text = activity.getString(HOLD_CLEAR)
             textSize = 16f
             setTextColor(Palette.textSecondary)
             setPadding(0, dpi(12), 0, dpi(12))
@@ -71,7 +73,8 @@ object PinDialog {
             filters = arrayOf(InputFilter.LengthFilter(4))
             textSize = 28f
             isSingleLine = true
-            contentDescription = "PIN"
+            contentDescription = activity.getString(R.string.pin_field_desc)
+            textDirection = View.TEXT_DIRECTION_LTR
         }
         val error = TextView(activity).apply { textSize = 18f; setTextColor(0xFFFF5A5F.toInt()); visibility = View.GONE }
         val extra = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -82,20 +85,20 @@ object PinDialog {
             addView(error)
             addView(extra)
         }
-        val title = if (mode == Mode.ENTER) TITLE_ENTER else TITLE_NEW
+        val title = if (mode == Mode.ENTER) activity.getString(TITLE_ENTER) else activity.getString(TITLE_NEW)
         val dialog = AlertDialog.Builder(activity).setTitle(title).setView(col)
-            .setPositiveButton("OK", null)
-            .setNegativeButton("Cancel") { _, _ -> done(null) }
+            .setPositiveButton(activity.getString(R.string.btn_ok), null)
+            .setNegativeButton(activity.getString(R.string.btn_cancel)) { _, _ -> done(null) }
             .setOnCancelListener { done(null) }
             .create()
         var first: String? = null
         var busy = false
 
-        fun fail(msg: String) { error.text = msg; error.visibility = View.VISIBLE; input.setText(""); busy = false }
+        fun fail(msg: Int) { error.text = activity.getString(msg); error.visibility = View.VISIBLE; input.setText(""); busy = false }
 
         if (mode == Mode.ENTER) {
             val forgot = TextView(activity).apply {
-                text = FORGOT
+                text = activity.getString(FORGOT)
                 textSize = 18f
                 setTextColor(Palette.accent)
                 setPadding(0, dpi(16), 0, dpi(8))
@@ -106,14 +109,14 @@ object PinDialog {
                     extra.addView(holdToClear(activity) {
                         dialog.dismiss()
                         Lock.clearAll(activity)
-                        Toast.makeText(activity, CLEARED, Toast.LENGTH_LONG).show()
+                        Toast.makeText(activity, activity.getString(CLEARED), Toast.LENGTH_LONG).show()
                         done(null)
                     })
                     // Secondary: only works when the shell may enable the alias (needs root).
-                    extra.addView(TextView(activity).apply { text = FORGOT_TEXT; textSize = 16f; setPadding(0, dpi(16), 0, 0) })
-                    extra.addView(TextView(activity).apply { text = Lock.RESET_COMMAND; textSize = 16f; setTextIsSelectable(true) })
+                    extra.addView(TextView(activity).apply { text = activity.getString(FORGOT_TEXT); textSize = 16f; setPadding(0, dpi(16), 0, 0) })
+                    extra.addView(TextView(activity).apply { text = Lock.RESET_COMMAND; textSize = 16f; setTextIsSelectable(true); textDirection = View.TEXT_DIRECTION_LTR; layoutDirection = View.LAYOUT_DIRECTION_LTR; typeface = android.graphics.Typeface.MONOSPACE })
                     extra.addView(TextView(activity).apply {
-                        text = COPY
+                        text = activity.getString(COPY)
                         textSize = 18f
                         setTextColor(Palette.accent)
                         setPadding(0, dpi(8), 0, dpi(8))
@@ -129,7 +132,7 @@ object PinDialog {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (busy) return@setOnClickListener
             val pin = input.text.toString()
-            if (!Lock.isValidPin(pin)) return@setOnClickListener fail(if (mode == Mode.ENTER) WRONG else "Enter 4 digits")
+            if (!Lock.isValidPin(pin)) return@setOnClickListener fail(if (mode == Mode.ENTER) WRONG else ENTER_4)
             when (mode) {
                 Mode.ENTER -> {
                     busy = true
@@ -148,13 +151,13 @@ object PinDialog {
                         first = pin
                         error.visibility = View.GONE
                         input.setText("")
-                        dialog.setTitle(TITLE_REPEAT)
+                        dialog.setTitle(activity.getString(TITLE_REPEAT))
                     } else if (f == pin) {
                         dialog.dismiss()
                         done(pin)
                     } else {
                         first = null
-                        dialog.setTitle(TITLE_NEW)
+                        dialog.setTitle(activity.getString(TITLE_NEW))
                         fail(MISMATCH)
                     }
                 }

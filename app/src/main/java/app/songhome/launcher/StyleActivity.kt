@@ -32,6 +32,7 @@ import app.songhome.launcher.ui.TextSize
 import app.songhome.launcher.ui.dpi
 import app.songhome.launcher.ui.ripple
 import app.songhome.launcher.ui.roundRect
+import app.songhome.launcher.util.Lang
 
 /**
  * Settings → Style: how cards, their text and (in later versions) icons and backgrounds look. Every control
@@ -94,7 +95,7 @@ class StyleActivity : Activity() {
         }
         refreshPackStatus(p.iconPack)
         slideshowSection?.visibility = if (p.wallpaperMode == "slideshow") View.VISIBLE else View.GONE
-        nightStatus?.text = if (p.nightWallpaperPath != null) NIGHT_SET else NIGHT_NONE
+        nightStatus?.text = if (p.nightWallpaperPath != null) getString(NIGHT_SET) else getString(NIGHT_NONE)
         for ((color, v) in nightSwatches) styleNightSwatch(v, color, color == p.nightAccent)
     }
 
@@ -109,11 +110,11 @@ class StyleActivity : Activity() {
         Background.run {
             val now = System.currentTimeMillis()
             val sun = DayNight.sun(PrayerTimes.cityDate(now))
-            val line = if (sun == null) SUN_NONE else {
+            val line = if (sun == null) getString(SUN_NONE) else {
                 val fmt = android.text.format.DateFormat.getTimeFormat(this).apply {
                     timeZone = java.util.TimeZone.getTimeZone("GMT+03:00") // Amman, as the prayer times are
                 }
-                String.format(java.util.Locale.ROOT, SUN_LINE, fmt.format(java.util.Date(sun.first)), fmt.format(java.util.Date(sun.second)))
+                Lang.digits(this, getString(SUN_LINE, fmt.format(java.util.Date(sun.first)), fmt.format(java.util.Date(sun.second))))
             }
             Background.post { if (!isDestroyed) sunLine?.text = line }
         }
@@ -131,11 +132,11 @@ class StyleActivity : Activity() {
     /** "None", the pack's label, or the missing text; the label needs PackageManager, so it is read off the main thread. */
     private fun refreshPackStatus(pkg: String) {
         val view = packStatus ?: return
-        if (pkg.isEmpty()) { view.text = PACK_NONE; return }
+        if (pkg.isEmpty()) { view.text = getString(PACK_NONE); return }
         val r = ++packRequest
         Background.run {
             val label = IconPacks.installed(this).firstOrNull { it.pkg == pkg }?.label
-            Background.post { if (r == packRequest && !isDestroyed) view.text = label ?: PACK_MISSING }
+            Background.post { if (r == packRequest && !isDestroyed) view.text = label ?: getString(PACK_MISSING) }
         }
     }
 
@@ -148,11 +149,11 @@ class StyleActivity : Activity() {
 
     private fun showIconPackDialog(packs: List<IconPackInfo>) {
         packDialog?.dismiss()
-        val b = AlertDialog.Builder(this).setTitle(ROW_ICON_PACK)
+        val b = AlertDialog.Builder(this).setTitle(getString(ROW_ICON_PACK))
         if (packs.isEmpty()) {
-            b.setMessage(NO_PACKS).setPositiveButton("OK", null)
+            b.setMessage(getString(NO_PACKS)).setPositiveButton(getString(R.string.btn_ok), null)
         } else {
-            val rows = (listOf(PACK_NONE_ROW) + packs.map { it.label }).toTypedArray()
+            val rows = (listOf(getString(PACK_NONE_ROW)) + packs.map { it.label }).toTypedArray()
             b.setItems(rows) { _, which -> pick { p -> p.iconPack = if (which == 0) "" else packs[which - 1].pkg } }
         }
         packDialog = b.show()
@@ -180,43 +181,43 @@ class StyleActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val dm = resources.displayMetrics
         val width = minOf(dm.widthPixels - dpi(32), dpi(760))
-        col.addView(text(TITLE, 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
+        col.addView(text(getString(TITLE), 30f, Palette.textPrimary, bold = true), lp(top = 0, bottom = 8))
 
-        col.addView(sectionTitle(SECTION_CARDS), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_CARDS)), lp(top = 24, bottom = 8))
         val cards = group()
-        cards.addView(chipRow(ROW_CORNER, listOf("Square", "Small", "Medium", "Large")) { p -> Corner.values().indexOf(p.cardCorner) }
+        cards.addView(chipRow(getString(ROW_CORNER), listOf(R.string.style_corner_square, R.string.style_corner_small, R.string.style_corner_medium, R.string.style_corner_large).map { getString(it) }) { p -> Corner.values().indexOf(p.cardCorner) }
             .also { it.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.cardCorner = Corner.values()[i] } } } }
             .first)
-        cards.addView(switchRow(ROW_GLOW, { it.cardGlow }) { p, on -> p.cardGlow = on })
-        cards.addView(switchRow(ROW_SHADOW, { it.cardShadow }) { p, on -> p.cardShadow = on })
-        cards.addView(text(SHADOW_CAPTION, 16f, Palette.textSecondary), rowLp())
-        cards.addView(text(CARD_CAPTION, 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
+        cards.addView(switchRow(getString(ROW_GLOW), { it.cardGlow }) { p, on -> p.cardGlow = on })
+        cards.addView(switchRow(getString(ROW_SHADOW), { it.cardShadow }) { p, on -> p.cardShadow = on })
+        cards.addView(text(getString(SHADOW_CAPTION), 16f, Palette.textSecondary), rowLp())
+        cards.addView(text(getString(CARD_CAPTION), 16f, Palette.textSecondary), rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
         col.addView(cards, lp())
 
-        col.addView(sectionTitle(SECTION_TEXT), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_TEXT)), lp(top = 24, bottom = 8))
         val textGroup = group()
-        val fonts = chipRow(ROW_FONT, listOf("Default", "Light", "Medium", "Condensed", "Serif", "Mono")) { p -> Font.values().indexOf(p.cardFont) }
+        val fonts = chipRow(getString(ROW_FONT), listOf(R.string.font_default, R.string.font_light, R.string.font_medium, R.string.font_condensed, R.string.font_serif, R.string.font_mono).map { getString(it) }) { p -> Font.values().indexOf(p.cardFont) }
         fonts.second.forEachIndexed { i, v ->
             v.typeface = Font.values()[i].family?.let { Typeface.create(it, Typeface.NORMAL) } ?: v.typeface
             v.setOnClickListener { pick { p -> p.cardFont = Font.values()[i] } }
         }
         textGroup.addView(fonts.first)
-        val sizes = chipRow(ROW_TEXT_SIZE, listOf("Normal", "Large", "Extra large")) { p -> TextSize.values().indexOf(p.cardTextSize) }
+        val sizes = chipRow(getString(ROW_TEXT_SIZE), listOf(R.string.text_normal, R.string.text_large, R.string.text_xlarge).map { getString(it) }) { p -> TextSize.values().indexOf(p.cardTextSize) }
         sizes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.cardTextSize = TextSize.values()[i] } } }
         textGroup.addView(sizes.first)
         col.addView(textGroup, lp())
 
-        col.addView(sectionTitle(SECTION_ICONS), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_ICONS)), lp(top = 24, bottom = 8))
         val icons = group()
-        val iconSizes = chipRow(ROW_ICON_SIZE, listOf("Small", "Medium", "Large")) { p -> IconSize.values().indexOf(p.iconSize) }
+        val iconSizes = chipRow(getString(ROW_ICON_SIZE), listOf(R.string.icon_small, R.string.icon_medium, R.string.icon_large).map { getString(it) }) { p -> IconSize.values().indexOf(p.iconSize) }
         iconSizes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.iconSize = IconSize.values()[i] } } }
         icons.addView(iconSizes.first)
-        val shapes = chipRow(ROW_ICON_SHAPE, listOf("Original", "Round", "Squircle", "Square")) { p -> IconShape.values().indexOf(p.iconShape) }
+        val shapes = chipRow(getString(ROW_ICON_SHAPE), listOf(R.string.shape_original, R.string.shape_round, R.string.shape_squircle, R.string.shape_square).map { getString(it) }) { p -> IconShape.values().indexOf(p.iconShape) }
         shapes.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.iconShape = IconShape.values()[i] } } }
         icons.addView(shapes.first)
-        icons.addView(switchRow(ROW_LABELS, { it.iconLabels }) { p, on -> p.iconLabels = on })
-        val status = text(PACK_NONE, 18f, Palette.textSecondary).also { packStatus = it }
-        val choose = button(CHOOSE) { askIconPack() }
+        icons.addView(switchRow(getString(ROW_LABELS), { it.iconLabels }) { p, on -> p.iconLabels = on })
+        val status = text(getString(PACK_NONE), 18f, Palette.textSecondary).also { packStatus = it }
+        val choose = button(getString(CHOOSE)) { askIconPack() }
         needsPrefs.add(choose)
         icons.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -224,7 +225,7 @@ class StyleActivity : Activity() {
             minimumHeight = dpi(72)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ROW_ICON_PACK, 22f, Palette.textPrimary))
+                addView(text(getString(ROW_ICON_PACK), 22f, Palette.textPrimary))
                 addView(status)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(choose)
@@ -234,9 +235,9 @@ class StyleActivity : Activity() {
 
         // Only while the wallpaper is a slideshow.
         val show = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        show.addView(sectionTitle(SECTION_SLIDESHOW), lp(top = 24, bottom = 8))
+        show.addView(sectionTitle(getString(SECTION_SLIDESHOW)), lp(top = 24, bottom = 8))
         val showGroup = group()
-        val intervals = chipRow(ROW_INTERVAL, listOf("1 min", "5 min", "15 min", "1 hour")) { p -> SLIDESHOW_MINUTES.indexOf(p.slideshowMinutes) }
+        val intervals = chipRow(getString(ROW_INTERVAL), listOf(getString(R.string.dur_min, 1), getString(R.string.dur_min, 5), getString(R.string.dur_min, 15), getString(R.string.dur_hour, 1)).map { Lang.digits(this, it) }) { p -> SLIDESHOW_MINUTES.indexOf(p.slideshowMinutes) }
         intervals.second.forEachIndexed { i, v -> v.setOnClickListener { pick { p -> p.slideshowMinutes = SLIDESHOW_MINUTES[i] } } }
         showGroup.addView(intervals.first)
         show.addView(showGroup, lp())
@@ -244,37 +245,37 @@ class StyleActivity : Activity() {
         slideshowSection = show
         col.addView(show, lp())
 
-        col.addView(sectionTitle(SECTION_DAY_NIGHT), lp(top = 24, bottom = 8))
+        col.addView(sectionTitle(getString(SECTION_DAY_NIGHT)), lp(top = 24, bottom = 8))
         val dn = group()
-        dn.addView(switchRow(ROW_SUNSET, { it.dayNight }) { p, on -> p.dayNight = on })
+        dn.addView(switchRow(getString(ROW_SUNSET), { it.dayNight }) { p, on -> p.dayNight = on })
         sunLine = text("", 16f, Palette.textSecondary).also { dn.addView(it, rowLp()) }
-        val nightChoose = button(CHOOSE) { chooseNightPicture() }
-        val nightRemove = button(REMOVE) { Prefs.get(this)?.let { WallpaperFiles.removeNight(applicationContext, it); refresh() } }
+        val nightChoose = button(getString(CHOOSE)) { chooseNightPicture() }
+        val nightRemove = button(getString(REMOVE)) { Prefs.get(this)?.let { WallpaperFiles.removeNight(applicationContext, it); refresh() } }
         needsPrefs.add(nightChoose)
         needsPrefs.add(nightRemove)
-        val nightStatusView = text(NIGHT_NONE, 18f, Palette.textSecondary).also { nightStatus = it }
+        val nightStatusView = text(getString(NIGHT_NONE), 18f, Palette.textSecondary).also { nightStatus = it }
         dn.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dpi(72)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(text(ROW_NIGHT_PICTURE, 22f, Palette.textPrimary))
+                addView(text(getString(ROW_NIGHT_PICTURE), 22f, Palette.textPrimary))
                 addView(nightStatusView)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(nightChoose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(12) })
             addView(nightRemove)
             layoutParams = rowLp().apply { topMargin = dpi(12) }
         })
-        dn.addView(text(ROW_NIGHT_ACCENT, 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
+        dn.addView(text(getString(ROW_NIGHT_ACCENT), 22f, Palette.textPrimary), rowLp().apply { topMargin = dpi(12) })
         val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val same = chip(SAME_AS_DAY).apply { contentDescription = SAME_AS_DAY; setOnClickListener { pick { p -> p.nightAccent = 0 } } }
+        val same = chip(getString(SAME_AS_DAY)).apply { contentDescription = getString(SAME_AS_DAY); setOnClickListener { pick { p -> p.nightAccent = 0 } } }
         nightSwatches.add(0 to same)
         needsPrefs.add(same)
         sw.addView(same, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dpi(16) })
         for (a in Prefs.ACCENTS) {
             val v = View(this).apply {
-                contentDescription = a.name
+                contentDescription = getString(a.label)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { pick { p -> p.nightAccent = a.color } }
@@ -286,7 +287,7 @@ class StyleActivity : Activity() {
         dn.addView(sw, rowLp().apply { topMargin = dpi(8); bottomMargin = dpi(16) })
         col.addView(dn, lp())
 
-        val reset = button(RESET) { askReset() }
+        val reset = button(getString(RESET)) { askReset() }
         needsPrefs.add(reset)
         col.addView(reset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dpi(32); bottomMargin = dpi(32); gravity = Gravity.CENTER_HORIZONTAL })
@@ -380,12 +381,12 @@ class StyleActivity : Activity() {
     private fun askReset() {
         resetDialog?.dismiss()
         resetDialog = AlertDialog.Builder(this)
-            .setMessage(RESET_CONFIRM)
-            .setPositiveButton("Reset") { _, _ ->
+            .setMessage(getString(RESET_CONFIRM))
+            .setPositiveButton(getString(R.string.btn_reset)) { _, _ ->
                 Prefs.get(this)?.resetStyle()
                 refresh()
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(getString(R.string.btn_cancel), null)
             .show()
     }
 
@@ -428,41 +429,41 @@ class StyleActivity : Activity() {
     private fun onAccent(c: Int) = if (Color.luminance(c) > 0.45f) 0xFF0E1116.toInt() else Color.WHITE
 
     companion object {
-        const val TITLE = "Style"
-        const val SECTION_CARDS = "Cards"
-        const val SECTION_TEXT = "Text on cards"
-        const val ROW_CORNER = "Corner roundness"
-        const val ROW_GLOW = "Border glow"
-        const val ROW_SHADOW = "Shadow"
-        const val ROW_FONT = "Font"
-        const val ROW_TEXT_SIZE = "Text size"
-        const val SHADOW_CAPTION = "Shadows show on cards that are at most 40 % see-through."
-        const val CARD_CAPTION = "To change one card's colour or see-through: long-press Home, then tap Style on the card."
-        const val SECTION_ICONS = "App icons"
-        const val ROW_ICON_SIZE = "Icon size"
-        const val ROW_ICON_SHAPE = "Icon shape"
-        const val ROW_LABELS = "Show app names"
-        const val ROW_ICON_PACK = "Icon pack"
-        const val CHOOSE = "Choose"
-        const val PACK_NONE = "None"
-        const val PACK_NONE_ROW = "None (app icons)"
-        const val NO_PACKS = "No icon packs installed. Icon packs that support Nova or ADW launcher work here."
-        const val PACK_MISSING = "Icon pack not installed — using app icons"
-        const val SECTION_SLIDESHOW = "Slideshow"
-        const val ROW_INTERVAL = "Slideshow interval"
+        val TITLE = R.string.style_title
+        val SECTION_CARDS = R.string.style_sec_cards
+        val SECTION_TEXT = R.string.style_sec_text
+        val ROW_CORNER = R.string.style_corner
+        val ROW_GLOW = R.string.style_glow
+        val ROW_SHADOW = R.string.style_shadow
+        val ROW_FONT = R.string.style_font
+        val ROW_TEXT_SIZE = R.string.style_text_size
+        val SHADOW_CAPTION = R.string.style_shadow_caption
+        val CARD_CAPTION = R.string.style_one_card_caption
+        val SECTION_ICONS = R.string.style_sec_icons
+        val ROW_ICON_SIZE = R.string.style_icon_size
+        val ROW_ICON_SHAPE = R.string.style_icon_shape
+        val ROW_LABELS = R.string.style_show_names
+        val ROW_ICON_PACK = R.string.style_icon_pack
+        val CHOOSE = R.string.btn_choose
+        val PACK_NONE = R.string.choice_none
+        val PACK_NONE_ROW = R.string.iconpack_none
+        val NO_PACKS = R.string.iconpack_empty
+        val PACK_MISSING = R.string.iconpack_missing
+        val SECTION_SLIDESHOW = R.string.style_sec_slideshow
+        val ROW_INTERVAL = R.string.style_slide_interval
         private val SLIDESHOW_MINUTES = listOf(1, 5, 15, 60)
-        const val SECTION_DAY_NIGHT = "Day and night"
-        const val ROW_SUNSET = "Change look at sunset"
-        const val SUN_LINE = "Today in Amman: sunrise %s, sunset %s"
-        const val SUN_NONE = "Today in Amman: no sunrise or sunset"
-        const val ROW_NIGHT_PICTURE = "Night picture"
-        const val NIGHT_NONE = "None"
-        const val NIGHT_SET = "Set"
-        const val REMOVE = "Remove"
-        const val ROW_NIGHT_ACCENT = "Night accent colour"
-        const val SAME_AS_DAY = "Same as day"
+        val SECTION_DAY_NIGHT = R.string.style_sec_daynight
+        val ROW_SUNSET = R.string.style_sunset
+        val SUN_LINE = R.string.style_sun_line
+        val SUN_NONE = R.string.style_sun_none
+        val ROW_NIGHT_PICTURE = R.string.style_night_picture
+        val NIGHT_NONE = R.string.choice_none
+        val NIGHT_SET = R.string.choice_set
+        val REMOVE = R.string.btn_remove
+        val ROW_NIGHT_ACCENT = R.string.style_night_accent
+        val SAME_AS_DAY = R.string.style_same_as_day
         private const val REQ_NIGHT = 1
-        const val RESET = "Reset style"
-        const val RESET_CONFIRM = "Reset all style settings to the original look? Wallpaper, layouts and single-card colours are kept."
+        val RESET = R.string.style_reset
+        val RESET_CONFIRM = R.string.style_reset_confirm
     }
 }

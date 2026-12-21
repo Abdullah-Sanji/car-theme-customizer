@@ -1,5 +1,7 @@
 package app.songhome.launcher.note
 
+import app.songhome.launcher.util.Lang
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -52,15 +54,15 @@ class NoteEditActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = "Sticky note"
+            text = getString(R.string.note_title)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cancelButton = button("Cancel", filled = false).apply {
+        cancelButton = button(getString(R.string.btn_cancel), filled = false).apply {
             setOnClickListener { setResult(RESULT_CANCELED); finish() }
         }
         bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
-        saveButton = button("Save", filled = true).apply { setOnClickListener { save() } }
+        saveButton = button(getString(R.string.btn_save), filled = true).apply { setOnClickListener { save() } }
         bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
         root.addView(bar)
 
@@ -69,7 +71,7 @@ class NoteEditActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(40), dpi(24))
         }
         editText = EditText(this).apply {
-            hint = "Write a short note"
+            hint = getString(R.string.note_hint)
             setHintTextColor(Palette.textSecondary)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
@@ -102,7 +104,7 @@ class NoteEditActivity : Activity() {
     }
 
     private fun showCount() {
-        counter.text = "${editText.text.length} / ${Card.MAX_TEXT}"
+        counter.text = Lang.digits(this, getString(R.string.note_counter, editText.text.length, Card.MAX_TEXT))
     }
 
     private fun save() {

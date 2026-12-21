@@ -1,5 +1,7 @@
 package app.songhome.launcher.photos
 
+import app.songhome.launcher.util.Lang
+import app.songhome.launcher.R
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -87,13 +89,13 @@ class PhotoFrameEditActivity : Activity() {
             setPadding(dpi(40), dpi(8), dpi(24), dpi(8))
         }
         bar.addView(TextView(this).apply {
-            text = "Photo frame"
+            text = getString(R.string.photos_title)
             setTextColor(Palette.textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cancelButton = button("Cancel", filled = false).apply { setOnClickListener { leave() } }
+        cancelButton = button(getString(R.string.btn_cancel), filled = false).apply { setOnClickListener { leave() } }
         bar.addView(cancelButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
-        saveButton = button("Save", filled = true).apply { setOnClickListener { save() } }
+        saveButton = button(getString(R.string.btn_save), filled = true).apply { setOnClickListener { save() } }
         bar.addView(saveButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)).apply { marginStart = dpi(12) })
         root.addView(bar)
 
@@ -107,11 +109,11 @@ class PhotoFrameEditActivity : Activity() {
             setPadding(0, dpi(8), 0, dpi(12))
         }
         body.addView(status)
-        chooseButton = button("Choose folder…", filled = false).apply { setOnClickListener { listFolders() } }
+        chooseButton = button(getString(R.string.photos_choose_folder), filled = false).apply { setOnClickListener { listFolders() } }
         body.addView(chooseButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dpi(64)))
 
         val chipRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        for ((secs, label) in listOf(10 to "10 s", 30 to "30 s", 60 to "1 min", 300 to "5 min")) {
+        for ((secs, label) in listOf(10 to getString(R.string.dur_sec, 10), 30 to getString(R.string.dur_sec, 30), 60 to getString(R.string.dur_min, 1), 300 to getString(R.string.dur_min, 5)).map { it.first to Lang.digits(this, it.second) }) {
             val c = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
@@ -141,7 +143,7 @@ class PhotoFrameEditActivity : Activity() {
         val app = applicationContext
         Background.run {
             val n = PhotoFrames.slides(app, id).size
-            Background.post { if (!isDestroyed && copying == null && status.text.isEmpty() && n > 0) status.text = "$n photos" }
+            Background.post { if (!isDestroyed && copying == null && status.text.isEmpty() && n > 0) status.text = Lang.digits(this, getString(R.string.photos_count, n)) }
         }
     }
 
@@ -157,15 +159,15 @@ class PhotoFrameEditActivity : Activity() {
     private fun listFolders() {
         if (copying != null) return
         val gen = ++listGeneration
-        status.text = "Looking for folders…"
+        status.text = getString(R.string.wp_looking_folders)
         val finder = WallpaperFiles.factory()
-        Background.run(onError = { if (!isDestroyed && gen == listGeneration) status.text = "Could not read the folders" }) {
+        Background.run(onError = { if (!isDestroyed && gen == listGeneration) status.text = getString(R.string.wp_folders_read_failed) }) {
             val found = finder.folders()
             Background.post {
                 if (isDestroyed || gen != listGeneration || copying != null) return@post
                 folders = found
                 showFolders()
-                status.text = if (found.isEmpty()) "No folder with at least two pictures found." else "Tap a folder to use its pictures."
+                status.text = getString(if (found.isEmpty()) R.string.wp_no_folders else R.string.photos_tap_folder)
             }
         }
     }
@@ -175,7 +177,7 @@ class PhotoFrameEditActivity : Activity() {
         folderRows.clear()
         for ((dir, n) in folders) {
             val row = TextView(this).apply {
-                text = "${dir.name}\n${dir.parentFile?.path ?: ""} · $n pictures"
+                text = Lang.digits(this@PhotoFrameEditActivity, getString(R.string.wp_folder_row, dir.name, dir.parentFile?.path ?: "", n))
                 setTextColor(Palette.textPrimary)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                 gravity = Gravity.CENTER_VERTICAL
@@ -216,7 +218,7 @@ class PhotoFrameEditActivity : Activity() {
                     Background.post { if (!isDestroyed && copying === job) status.text = progressText(done, total) }
                     progressSeam?.invoke(done, total)
                 }
-                if (count < 2) throw IOException(Slideshow.NO_USABLE)
+                if (count < 2) throw IOException(Slideshow.NO_USABLE_ERROR)
                 synchronized(job.lock) {
                     if (job.cancelled) throw WallpaperCancelledException()
                     move(tmp, dest)
@@ -237,16 +239,15 @@ class PhotoFrameEditActivity : Activity() {
         if (isDestroyed) return
         if (error == null) {
             newFrame = job.id
-            status.text = "$count photos"
+            status.text = Lang.digits(this, getString(R.string.photos_count, count))
         } else {
             newFrame = null
             if (error is WallpaperCancelledException) return
-            status.text = if (error is IOException && error.message == Slideshow.NO_USABLE) Slideshow.NO_USABLE
-            else "Could not use this folder. Choose another folder."
+            status.text = getString(if (error is IOException && error.message == Slideshow.NO_USABLE_ERROR) R.string.slideshow_no_usable else R.string.wp_folder_failed)
         }
     }
 
-    private fun progressText(done: Int, total: Int) = "Copying $done of $total…"
+    private fun progressText(done: Int, total: Int) = Lang.digits(this, getString(R.string.wp_copying_progress, done, total))
 
     private fun move(from: File, to: File) {
         try {

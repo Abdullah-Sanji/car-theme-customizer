@@ -199,7 +199,7 @@ class SettingsActivity : Activity() {
             val now = System.currentTimeMillis()
             val recent = log.count { it.atMillis <= now && it.atMillis >= now - SafetyPolicy.WINDOW_MS }
             Background.post {
-                if (!isDestroyed) logText.text = getString(R.string.set_log_counts, recent, log.size)
+                if (!isDestroyed) logText.text = Lang.digits(this, getString(R.string.set_log_counts, recent, log.size))
             }
         }
     }
@@ -419,7 +419,7 @@ class SettingsActivity : Activity() {
         val sw = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         for (p in Prefs.ACCENTS) {
             val v = View(this).apply {
-                contentDescription = p.name
+                contentDescription = getString(p.label)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { pickAccent(p.color) }
